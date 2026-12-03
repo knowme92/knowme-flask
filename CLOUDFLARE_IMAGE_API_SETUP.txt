@@ -1,0 +1,21 @@
+KNOWME Studio — Cloudflare Workers AI image generation
+
+The existing Flask endpoint is already implemented:
+  POST /api/start-project/generate-image
+
+It reads these values from the project's .env file:
+
+CLOUDFLARE_ACCOUNT_ID=PASTE_YOUR_CLOUDFLARE_ACCOUNT_ID
+CLOUDFLARE_API_TOKEN=PASTE_YOUR_WORKERS_AI_API_TOKEN
+CLOUDFLARE_AI_IMAGE_MODEL=@cf/black-forest-labs/flux-1-schnell
+
+Create the token in the Cloudflare Dashboard:
+  Workers & Pages -> AI -> Workers AI -> Use REST API
+  -> Create a Workers AI API Token -> Create API Token
+
+Copy both the API token and Account ID into .env. Do not paste either secret
+into chat, source code, GitHub, or this ZIP. Keep .env in .gitignore.
+
+After saving .env, fully restart Flask. The image-generation button will use
+Cloudflare FLUX.1 Schnell through the existing backend endpoint. It does not
+need a separate OpenRouter key. Existing OpenRouter keys must remain unchanged.

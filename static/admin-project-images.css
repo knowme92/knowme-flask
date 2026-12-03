@@ -1,0 +1,128 @@
+/* Route-specific styles for private AI Builder reference images in admin.html. */
+.admin-project-reference-images {
+    margin-top: 22px;
+    padding: 18px;
+    border: 1px solid rgba(124, 155, 207, 0.24);
+    border-radius: 16px;
+    background: linear-gradient(145deg, rgba(23, 34, 54, 0.82), rgba(10, 16, 28, 0.72));
+}
+
+.admin-project-reference-images-heading {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 14px;
+    margin-bottom: 14px;
+}
+
+.admin-project-reference-images-heading h3 {
+    margin: 5px 0 0;
+    color: #f3f6ff;
+    font-size: 1.05rem;
+    line-height: 1.35;
+}
+
+.admin-project-reference-kicker {
+    color: #91b8ff;
+    font-size: 0.68rem;
+    font-weight: 800;
+    letter-spacing: 0.14em;
+}
+
+.admin-project-reference-count {
+    flex: 0 0 auto;
+    padding: 5px 9px;
+    border: 1px solid rgba(133, 170, 230, 0.24);
+    border-radius: 999px;
+    color: #c8d8f5;
+    background: rgba(82, 123, 190, 0.12);
+    font-size: 0.75rem;
+    font-weight: 700;
+}
+
+.admin-project-reference-images-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr));
+    gap: 12px;
+}
+
+.admin-project-reference-image {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    overflow: hidden;
+    border: 1px solid rgba(173, 194, 228, 0.2);
+    border-radius: 12px;
+    background: rgba(5, 10, 20, 0.68);
+    color: #eaf0ff;
+    text-decoration: none;
+    transition: border-color 180ms ease, transform 180ms ease, box-shadow 180ms ease;
+}
+
+.admin-project-reference-image:hover {
+    transform: translateY(-2px);
+    border-color: rgba(112, 165, 255, 0.72);
+    box-shadow: 0 9px 26px rgba(0, 0, 0, 0.24), 0 0 18px rgba(67, 132, 235, 0.14);
+}
+
+.admin-project-reference-image:focus-visible {
+    outline: 2px solid #8db8ff;
+    outline-offset: 3px;
+}
+
+.admin-project-reference-image img {
+    display: block;
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    object-fit: cover;
+    background: #101a2b;
+}
+
+.admin-project-reference-image-caption {
+    overflow: hidden;
+    padding: 8px 10px;
+    color: #d3def2;
+    font-size: 0.76rem;
+    line-height: 1.4;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+@media (max-width: 600px) {
+    .admin-project-reference-images {
+        padding: 14px;
+    }
+
+    .admin-project-reference-images-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 9px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .admin-project-reference-image {
+        transition: none;
+    }
+
+    .admin-project-reference-image:hover {
+        transform: none;
+    }
+}
+
+
+.admin-project-package {
+    display: flex; align-items: center; justify-content: space-between; gap: 14px;
+    margin-top: 16px; padding: 14px 15px; border: 1px solid rgba(116, 161, 229, .3);
+    border-radius: 12px; background: linear-gradient(135deg, rgba(40, 78, 133, .2), rgba(80, 55, 130, .14));
+}
+.admin-project-package strong, .admin-project-package small { display: block; }
+.admin-project-package strong { color: #edf4ff; font-size: .9rem; }
+.admin-project-package small { margin-top: 4px; color: rgba(204, 219, 242, .62); font-size: .72rem; line-height: 1.5; }
+.admin-project-package a {
+    flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center;
+    min-height: 34px; padding: 0 12px; border: 1px solid rgba(117, 173, 255, .48);
+    border-radius: 8px; background: rgba(52, 104, 177, .26); color: #e7f1ff;
+    font-size: .76rem; font-weight: 800; text-decoration: none;
+}
+.admin-project-package a:hover { border-color: rgba(139, 190, 255, .85); background: rgba(52, 104, 177, .42); }
+@media (max-width: 620px) { .admin-project-package { align-items: stretch; flex-direction: column; } }

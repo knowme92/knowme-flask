@@ -14,49 +14,28 @@ from sqlalchemy import (
     CheckConstraint,
     text,
 )
-
-from sqlalchemy.orm import (
-    Mapped,
-    mapped_column,
-)
+from sqlalchemy.orm import Mapped, mapped_column
 
 from database import Base
 
 
 class ContactMessage(Base):
-
     __tablename__ = "contact_messages"
 
-    id: Mapped[int] = mapped_column(
-        primary_key=True
-    )
-
-    name: Mapped[str] = mapped_column(
-        String(80),
-        nullable=False
-    )
-
-    email: Mapped[str] = mapped_column(
-        String(120),
-        nullable=False
-    )
-
-    message: Mapped[str] = mapped_column(
-        Text,
-        nullable=False
-    )
-
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(80), nullable=False)
+    email: Mapped[str] = mapped_column(String(120), nullable=False)
+    message: Mapped[str] = mapped_column(Text, nullable=False)
     is_read: Mapped[bool] = mapped_column(
         Boolean,
         nullable=False,
         default=False,
-        server_default=text("false")
+        server_default=text("false"),
     )
-
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
-        nullable=False
+        nullable=False,
     )
 
 
@@ -78,23 +57,48 @@ class ProjectRequest(Base):
     website_goal: Mapped[str] = mapped_column(String(40), nullable=False)
     design_style: Mapped[str] = mapped_column(String(40), nullable=False)
     pages_scope: Mapped[str] = mapped_column(String(40), nullable=False)
-    layout_style: Mapped[str] = mapped_column(String(40), nullable=False, default="balanced", server_default="balanced")
-    font_style: Mapped[str] = mapped_column(String(40), nullable=False, default="modern", server_default="modern")
-    animation_level: Mapped[str] = mapped_column(String(20), nullable=False, default="subtle", server_default="subtle")
-    preferred_domain: Mapped[str] = mapped_column(String(253), nullable=False, default="", server_default="")
-    security_requirements: Mapped[list] = mapped_column(JSON, nullable=False, default=list, server_default=text("'[]'"))
+    layout_style: Mapped[str] = mapped_column(
+        String(40), nullable=False, default="balanced", server_default="balanced"
+    )
+    font_style: Mapped[str] = mapped_column(
+        String(40), nullable=False, default="modern", server_default="modern"
+    )
+    animation_level: Mapped[str] = mapped_column(
+        String(20), nullable=False, default="subtle", server_default="subtle"
+    )
+    preferred_domain: Mapped[str] = mapped_column(
+        String(253), nullable=False, default="", server_default=""
+    )
+    security_requirements: Mapped[list] = mapped_column(
+        JSON, nullable=False, default=list, server_default=text("'[]'")
+    )
     required_pages: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
     features: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
     selected_3d_models: Mapped[list] = mapped_column(
-        JSON,
-        nullable=False,
-        default=list,
-        server_default=text("'[]'")
+        JSON, nullable=False, default=list, server_default=text("'[]'")
     )
-    primary_color: Mapped[str] = mapped_column(String(7), nullable=False, default="#ef4444")
-    secondary_color: Mapped[str] = mapped_column(String(7), nullable=False, default="#006eff")
-    reference_url: Mapped[str] = mapped_column(String(500), nullable=False, default="")
-    target_audience: Mapped[str] = mapped_column(String(500), nullable=False, default="")
+    # Private uploads are stored outside /static. This JSON field contains only
+    # opaque filenames and safe metadata; the actual files are served to admins
+    # through an authenticated route.
+    reference_images: Mapped[list] = mapped_column(
+        JSON, nullable=False, default=list, server_default=text("'[]'")
+    )
+    # Normalized AI design specification used to create the private website ZIP.
+    ai_blueprint: Mapped[dict] = mapped_column(
+        JSON, nullable=False, default=dict, server_default=text("'{}'")
+    )
+    primary_color: Mapped[str] = mapped_column(
+        String(7), nullable=False, default="#ef4444"
+    )
+    secondary_color: Mapped[str] = mapped_column(
+        String(7), nullable=False, default="#006eff"
+    )
+    reference_url: Mapped[str] = mapped_column(
+        String(500), nullable=False, default=""
+    )
+    target_audience: Mapped[str] = mapped_column(
+        String(500), nullable=False, default=""
+    )
     budget: Mapped[str] = mapped_column(String(40), nullable=False)
     deadline: Mapped[str] = mapped_column(String(40), nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=False)
@@ -103,13 +107,12 @@ class ProjectRequest(Base):
         Boolean,
         nullable=False,
         default=False,
-        server_default=text("false")
+        server_default=text("false"),
     )
-
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
-        nullable=False
+        nullable=False,
     )
 
 
@@ -118,7 +121,10 @@ class AIQuotaBucket(Base):
 
     __tablename__ = "ai_quota_buckets"
     __table_args__ = (
-        UniqueConstraint("scope", "quota_date", "subject_hash", name="uq_ai_quota_bucket_identity"),
+        UniqueConstraint(
+            "scope", "quota_date", "subject_hash",
+            name="uq_ai_quota_bucket_identity",
+        ),
         CheckConstraint("request_count >= 0", name="ck_ai_quota_bucket_requests_nonnegative"),
         CheckConstraint("used_tokens >= 0", name="ck_ai_quota_bucket_used_nonnegative"),
         CheckConstraint("reserved_tokens >= 0", name="ck_ai_quota_bucket_reserved_nonnegative"),
@@ -131,10 +137,18 @@ class AIQuotaBucket(Base):
     quota_date: Mapped[date] = mapped_column(Date, nullable=False)
     # Empty only for global/concurrency rows; visitor and IP hashes are HMAC-SHA256.
     subject_hash: Mapped[str] = mapped_column(String(64), nullable=False, default="")
-    request_count: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0, server_default=text("0"))
-    used_tokens: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0, server_default=text("0"))
-    reserved_tokens: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0, server_default=text("0"))
-    current_concurrent: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default=text("0"))
+    request_count: Mapped[int] = mapped_column(
+        BigInteger, nullable=False, default=0, server_default=text("0")
+    )
+    used_tokens: Mapped[int] = mapped_column(
+        BigInteger, nullable=False, default=0, server_default=text("0")
+    )
+    reserved_tokens: Mapped[int] = mapped_column(
+        BigInteger, nullable=False, default=0, server_default=text("0")
+    )
+    current_concurrent: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default=text("0")
+    )
 
 
 class AIUsageRequest(Base):
@@ -181,6 +195,8 @@ class AIQuotaEvent(Base):
     error_code: Mapped[str] = mapped_column(String(48), nullable=False)
     visitor_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     ip_hash: Mapped[str] = mapped_column(String(64), nullable=False)
-    event_count: Mapped[int] = mapped_column(BigInteger, nullable=False, default=1, server_default=text("1"))
+    event_count: Mapped[int] = mapped_column(
+        BigInteger, nullable=False, default=1, server_default=text("1")
+    )
     first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

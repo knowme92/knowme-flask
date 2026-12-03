@@ -2,6 +2,10 @@
 
 {% block title %}KNOWME Studio | Admin{% endblock %}
 
+{% block page_head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='admin-project-images.css') }}?v=1">
+{% endblock %}
+
 {% block content %}
 <section class="admin-page">
     <div class="admin-container">
@@ -19,7 +23,7 @@
 
         {% with flash_messages = get_flashed_messages(with_categories=true) %}
             {% if flash_messages %}
-                <div class="contact-flash-container">
+                <div class="contact-flash-container" role="status" aria-live="polite">
                     {% for category, flash_message in flash_messages %}
                         <div class="contact-flash {{ category }}">{{ flash_message }}</div>
                     {% endfor %}
@@ -101,6 +105,46 @@
                                         {% endfor %}
                                     </div>
                                 </div>
+                            {% endif %}
+
+                            {# AI Builder reference images: served only through the authenticated admin route. #}
+                            {% if project.reference_images %}
+                                <section class="admin-project-reference-images" aria-label="AI Builder reference images">
+                                    <div class="admin-project-reference-images-heading">
+                                        <div>
+                                            <span class="admin-project-reference-kicker">AI WEBSITE BUILDER</span>
+                                            <h3>Reference images</h3>
+                                        </div>
+                                        <span class="admin-project-reference-count">{{ project.reference_images|length }} file{% if project.reference_images|length != 1 %}s{% endif %}</span>
+                                    </div>
+                                    <div class="admin-project-reference-images-grid">
+                                        {% for image in project.reference_images %}
+                                            {% if image is mapping and image.storage_name %}
+                                                <a class="admin-project-reference-image"
+                                                   href="{{ url_for('admin_project_reference_image', project_id=project.id, filename=image.storage_name) }}"
+                                                   target="_blank"
+                                                   rel="noopener noreferrer"
+                                                   aria-label="Open reference image {{ loop.index }} in a new tab">
+                                                    <img src="{{ url_for('admin_project_reference_image', project_id=project.id, filename=image.storage_name) }}"
+                                                         alt="{{ image.original_name or ('Project reference image ' ~ loop.index) }}"
+                                                         loading="lazy"
+                                                         decoding="async">
+                                                    <span class="admin-project-reference-image-caption">{{ image.original_name or ('Reference image ' ~ loop.index) }}</span>
+                                                </a>
+                                            {% endif %}
+                                        {% endfor %}
+                                    </div>
+                                </section>
+                            {% endif %}
+
+                            {% if project.ai_blueprint and project.ai_blueprint.package_ready %}
+                                <section class="admin-project-package" aria-label="AI generated website package">
+                                    <div>
+                                        <strong>AI website starter package</strong>
+                                        <small>Editable index.html, blueprint.json and attached reference images</small>
+                                    </div>
+                                    <a href="{{ url_for('admin_project_website_package', project_id=project.id) }}">Download website ZIP</a>
+                                </section>
                             {% endif %}
                         </article>
                     {% endfor %}

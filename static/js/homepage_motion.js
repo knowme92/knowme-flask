@@ -1,3 +1,323 @@
+/* KNOWME Studio homepage bundle.
+ * Includes shared adaptive performance policy and Security Lab text-well.
+ * Consolidated from homepage_motion.js + home_performance.js + security_text_well.js.
+ */
+import * as THREE from "./vendor/three.module.js";
+
+/* ===== Shared Adaptive Performance Engine ===== */
+/* Shared adaptive renderer policy for the KNOWME Studio homepage.
+ * Uses the browser's native display-synchronised RAF cadence (up to 144 Hz),
+ * with a shared live governor for graphics quality and GPU pixel budgets.
+ */
+const nav = window.navigator;
+const cores = Math.max(0, Number(nav.hardwareConcurrency) || 0);
+const memory = Math.max(0, Number(nav.deviceMemory) || 0);
+const dpr = Math.max(1, Number(window.devicePixelRatio) || 1);
+const viewportWidth = Math.max(1, window.innerWidth || window.screen?.width || 1);
+const viewportHeight = Math.max(1, window.innerHeight || window.screen?.height || 1);
+const estimatedPixels = viewportWidth * viewportHeight * dpr * dpr;
+const coarsePointer = window.matchMedia?.("(pointer: coarse)").matches ?? false;
+const mobileLike = coarsePointer && Number(nav.maxTouchPoints || 0) > 0;
+const connection = nav.connection || nav.mozConnection || nav.webkitConnection || null;
+const dataSaver = Boolean(connection?.saveData) ||
+  ["slow-2g", "2g"].includes(connection?.effectiveType) ||
+  (window.matchMedia?.("(prefers-reduced-data: reduce)").matches ?? false);
+const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+
+// A touch screen is not automatically a weak device. Hardware and pixel
+// workload set the graphics tier; explicit Data Saver / Reduced Motion settings
+// govern background-video playback independently of FPS-driven quality changes.
+let capabilityScore = 4;
+if (cores > 0) {
+  if (cores <= 4) capabilityScore -= 2;
+  else if (cores <= 6) capabilityScore -= 1;
+  else if (cores <= 8) capabilityScore -= 0.5;
+}
+if (memory > 0) {
+  if (memory <= 4) capabilityScore -= 2;
+  else if (memory <= 6) capabilityScore -= 1;
+  else if (memory <= 8) capabilityScore -= 0.5;
+}
+if (estimatedPixels >= 20_000_000) capabilityScore -= 2;
+else if (estimatedPixels >= 14_000_000) capabilityScore -= 1;
+else if (estimatedPixels >= 10_000_000) capabilityScore -= 0.5;
+
+let baseQuality = "high";
+if (reducedMotion || capabilityScore <= 0) baseQuality = "low";
+else if (capabilityScore <= 2 || (!cores && !memory)) baseQuality = "balanced";
+
+const PROFILES = {
+  low: {
+    quality: "low",
+    eyePixelRatio: 1.0,
+    eyeAntialias: false,
+    eyeEnvironmentMap: false,
+    eyePowerPreference: "low-power",
+    eyeFloatAmplitude: 0.008,
+    landscapeEnabled: true,
+    landscapePixelRatio: 0.50,
+    landscapeColumns: 24,
+    landscapeRows: 14,
+    textPixelRatio: 0.38,
+    textRadiusScale: 0.30,
+    textMaxActive: 38,
+    textDepth: 82,
+    textTilt: 13,
+    textSegmentsX: 26,
+    textSegmentsY: 14,
+    textCharMode: "none",
+    // Keep the secondary process montage available only when motion/data policy allows.
+    // The main hero background video is never controlled by this profile.
+    processVideo: true
+  },
+  balanced: {
+    quality: "balanced",
+    eyePixelRatio: 1.25,
+    eyeAntialias: false,
+    eyeEnvironmentMap: false,
+    eyePowerPreference: "low-power",
+    eyeFloatAmplitude: 0.013,
+    landscapeEnabled: true,
+    landscapePixelRatio: 0.62,
+    landscapeColumns: 48,
+    landscapeRows: 26,
+    textPixelRatio: 0.62,
+    textRadiusScale: 0.35,
+    textMaxActive: 84,
+    textDepth: 88,
+    textTilt: 15,
+    textSegmentsX: 42,
+    textSegmentsY: 24,
+    textCharMode: "title",
+    processVideo: true
+  },
+  high: {
+    quality: "high",
+    eyePixelRatio: 1.6,
+    eyeAntialias: true,
+    eyeEnvironmentMap: true,
+    eyePowerPreference: "high-performance",
+    eyeFloatAmplitude: 0.018,
+    landscapeEnabled: true,
+    landscapePixelRatio: 0.90,
+    landscapeColumns: 72,
+    landscapeRows: 38,
+    textPixelRatio: 0.84,
+    textRadiusScale: 0.40,
+    textMaxActive: 144,
+    textDepth: 96,
+    textTilt: 17,
+    textSegmentsX: 58,
+    textSegmentsY: 34,
+    textCharMode: "title-lead",
+    processVideo: true
+  }
+};
+
+let currentQuality = baseQuality;
+const HOME_PERFORMANCE = {
+  ...PROFILES[currentQuality],
+  baseQuality,
+  cores,
+  memory: memory || null,
+  estimatedPixels,
+  mobileLike,
+  dataSaver,
+  reducedMotion,
+  displayFps: 60,
+  maxDisplayFps: 144,
+  refreshRateReady: false
+};
+
+const qualityOrder = ["low", "balanced", "high"];
+const subscribers = new Map();
+const clientStats = new Map();
+const MAX_DISPLAY_FPS = 144;
+let displayFps = 60;
+let refreshRateReady = false;
+let lastTierChange = 0;
+let calibrationFrame = 0;
+let calibrationTimer = 0;
+let calibrationRunning = false;
+
+function notifyPerformanceClients(reason) {
+  subscribers.forEach((callback) => {
+    try { callback(HOME_PERFORMANCE, reason); }
+    catch (error) { console.warn("[KNOWME Performance] Renderer update failed:", error); }
+  });
+}
+
+function estimateDisplayRate(samples) {
+  if (samples.length < 24) return 60;
+  const sorted = samples.slice().sort((a, b) => a - b);
+  // The lower quartile ignores occasional missed frames while still tracking
+  // the actual vsync cadence on 60/90/120/144 Hz panels.
+  const interval = sorted[Math.floor((sorted.length - 1) * 0.25)];
+  const rawRate = 1000 / Math.max(1, interval);
+  const commonRates = [40, 48, 50, 60, 72, 75, 80, 90, 96, 100, 120, 144];
+  const nearest = commonRates.reduce((best, rate) =>
+    Math.abs(rate - rawRate) < Math.abs(best - rawRate) ? rate : best, commonRates[0]);
+  const normalized = Math.abs(nearest - rawRate) / nearest < 0.08 ? nearest : Math.round(rawRate);
+  return Math.min(MAX_DISPLAY_FPS, Math.max(30, normalized));
+}
+
+function calibrateDisplayRefresh() {
+  if (calibrationRunning || document.hidden || typeof requestAnimationFrame !== "function") return;
+  calibrationRunning = true;
+  const samples = [];
+  let previous = 0;
+  let collected = 0;
+  const requiredSamples = 48;
+
+  const sample = (timestamp) => {
+    calibrationFrame = 0;
+    if (document.hidden) {
+      calibrationRunning = false;
+      return;
+    }
+    if (previous) {
+      const delta = timestamp - previous;
+      if (delta >= 3 && delta <= 40) samples.push(delta);
+      collected += 1;
+    }
+    previous = timestamp;
+    if (collected < requiredSamples) {
+      calibrationFrame = requestAnimationFrame(sample);
+      return;
+    }
+
+    calibrationRunning = false;
+    const detected = estimateDisplayRate(samples);
+    const changed = Math.abs(detected - displayFps) >= 4;
+    const firstCalibration = !refreshRateReady;
+    displayFps = detected;
+    refreshRateReady = true;
+    HOME_PERFORMANCE.displayFps = displayFps;
+    HOME_PERFORMANCE.maxDisplayFps = MAX_DISPLAY_FPS;
+    HOME_PERFORMANCE.refreshRateReady = true;
+    if (changed || firstCalibration) {
+      clientStats.clear();
+      notifyPerformanceClients("display-refresh");
+    }
+  };
+
+  calibrationFrame = requestAnimationFrame(sample);
+}
+
+function scheduleDisplayCalibration() {
+  if (calibrationTimer) clearTimeout(calibrationTimer);
+  calibrationTimer = window.setTimeout(() => {
+    calibrationTimer = 0;
+    calibrateDisplayRefresh();
+  }, 650);
+}
+
+function publishQualityChange(nextQuality, reason) {
+  if (!PROFILES[nextQuality] || nextQuality === currentQuality) return false;
+  currentQuality = nextQuality;
+  Object.assign(HOME_PERFORMANCE, PROFILES[nextQuality], {
+    quality: nextQuality,
+    baseQuality,
+    cores,
+    memory: memory || null,
+    estimatedPixels,
+    mobileLike,
+    dataSaver,
+    reducedMotion,
+    displayFps,
+    maxDisplayFps: 144,
+    refreshRateReady
+  });
+
+  const root = document.getElementById("kmHome");
+  if (root) {
+    qualityOrder.forEach((tier) => root.classList.remove(`km-performance-${tier}`));
+    root.classList.add(`km-performance-${nextQuality}`);
+    root.dataset.kmPerformanceTier = nextQuality;
+    root.dataset.kmPerformanceReason = reason;
+  }
+
+  clientStats.clear();
+  lastTierChange = performance.now();
+  notifyPerformanceClients(reason);
+  return true;
+}
+
+function registerHomePerformanceClient(name, callback) {
+  if (typeof callback !== "function") return () => {};
+  subscribers.set(name, callback);
+  try { callback(HOME_PERFORMANCE, "initial"); }
+  catch (error) { console.warn(`[KNOWME Performance] ${name} could not apply initial profile:`, error); }
+  return () => {
+    if (subscribers.get(name) === callback) subscribers.delete(name);
+    clientStats.delete(name);
+  };
+}
+
+// Each visible renderer reports a measured FPS window, not its requested cap.
+// Two slow windows lower the shared tier; several consistently fast windows
+// may recover one tier, but never above the device's initial capability tier.
+function reportHomePerformance(name, measuredFps, targetFps) {
+  if (HOME_PERFORMANCE.reducedMotion || !Number.isFinite(measuredFps) ||
+      !Number.isFinite(targetFps) || targetFps < 18) return;
+
+  let stats = clientStats.get(name);
+  if (!stats) {
+    stats = { slow: 0, fast: 0, lastSample: 0, recentFps: 0, targetFps: 0 };
+    clientStats.set(name, stats);
+  }
+
+  const now = performance.now();
+  stats.lastSample = now;
+  stats.recentFps = measuredFps;
+  stats.targetFps = targetFps;
+  const currentIndex = qualityOrder.indexOf(currentQuality);
+  const baseIndex = qualityOrder.indexOf(baseQuality);
+  const isSlow = measuredFps < Math.max(20, targetFps * 0.84);
+  const isFast = measuredFps >= targetFps * 0.95;
+
+  if (isSlow) {
+    stats.slow += 1;
+    stats.fast = 0;
+    if (stats.slow >= 2 && currentIndex > 0 && now - lastTierChange > 2200) {
+      publishQualityChange(qualityOrder[currentIndex - 1], `${name}-fps-drop`);
+    }
+  } else if (isFast) {
+    stats.fast += 1;
+    stats.slow = 0;
+    const activeClients = Array.from(clientStats.values()).filter(
+      (client) => now - client.lastSample < 4000
+    );
+    const allActiveClientsStable = activeClients.length > 0 && activeClients.every(
+      (client) => client.fast >= 7 && client.recentFps >= client.targetFps * 0.95
+    );
+    if (allActiveClientsStable && currentIndex < baseIndex && now - lastTierChange > 5000) {
+      publishQualityChange(qualityOrder[currentIndex + 1], `${name}-fps-recovered`);
+    }
+  } else {
+    stats.slow = Math.max(0, stats.slow - 1);
+    stats.fast = 0;
+  }
+}
+
+
+// RAF is synchronised to the active display. Calibrate its cadence instead of
+// hard-capping animations at 30/45/60 FPS. Browsers that expose only 60 Hz will
+// naturally remain at 60; 120/144 Hz displays can use their full refresh rate.
+calibrateDisplayRefresh();
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) {
+    if (calibrationFrame) cancelAnimationFrame(calibrationFrame);
+    calibrationFrame = 0;
+    calibrationRunning = false;
+  } else {
+    scheduleDisplayCalibration();
+  }
+});
+window.addEventListener("resize", scheduleDisplayCalibration, { passive: true });
+window.addEventListener("pageshow", scheduleDisplayCalibration);
+
+/* ===== Homepage Motion and Security Lab Layout ===== */
 /* KNOWME Studio homepage motion + Security Lab.
  * Isolated to #kmHome. The shared AI chat code and its DOM are not touched.
  */
@@ -6,6 +326,10 @@
 
   const root = document.getElementById("kmHome");
   if (!root) return;
+
+  root.dataset.kmPerformanceTier = HOME_PERFORMANCE.quality;
+  root.classList.add(`km-performance-${HOME_PERFORMANCE.quality}`);
+  if (HOME_PERFORMANCE.reducedMotion) root.classList.add("km-reduced-motion");
 
   const UI = {
     en: {
@@ -144,6 +468,307 @@
 
   const $ = (selector, parent = root) => parent.querySelector(selector);
   const $$ = (selector, parent = root) => Array.from(parent.querySelectorAll(selector));
+
+  // The hero background video has its own playback controller. It is deliberately
+  // excluded from the adaptive performance / visibility policy so the main hero
+  // visual cannot be paused by Low, Data Saver, Reduced Motion or scroll state.
+  function initAlwaysOnHeroVideo() {
+    const video = $('video.km-hero-video');
+    if (!video) return;
+
+    const restoreSources = () => {
+      const lazyVideoSrc = video.dataset.src || video.dataset.lazySrc;
+      if (!video.getAttribute('src') && lazyVideoSrc) {
+        video.setAttribute('src', lazyVideoSrc);
+      }
+      video.querySelectorAll('source').forEach((source) => {
+        const lazySource = source.dataset.src || source.dataset.lazySrc;
+        if (!source.getAttribute('src') && lazySource) {
+          source.setAttribute('src', lazySource);
+        }
+      });
+    };
+
+    const sourceExists = () => Boolean(
+      video.getAttribute('src') || video.querySelector('source[src]') || video.currentSrc
+    );
+
+    let playPending = false;
+    let autoplayBlocked = false;
+    let resumeFrame = 0;
+    let recoveryLoads = 0;
+    let unlockAutoplay = null;
+
+    const removeAutoplayUnlockListeners = () => {
+      if (!unlockAutoplay) return;
+      window.removeEventListener('pointerdown', unlockAutoplay, true);
+      window.removeEventListener('touchstart', unlockAutoplay, true);
+      window.removeEventListener('keydown', unlockAutoplay, true);
+      unlockAutoplay = null;
+    };
+
+    video.muted = true;
+    video.defaultMuted = true;
+    video.volume = 0;
+    video.playsInline = true;
+    video.loop = true;
+    video.autoplay = true;
+    video.preload = 'auto';
+    video.controls = false;
+    video.setAttribute('muted', '');
+    video.setAttribute('playsinline', '');
+    video.setAttribute('webkit-playsinline', '');
+    video.setAttribute('loop', '');
+    video.setAttribute('autoplay', '');
+    restoreSources();
+
+    if (!sourceExists()) {
+      console.error('[KNOWME Hero Video] No video source is configured.', video);
+      return;
+    }
+
+    const tryPlay = (reason, fromUserGesture = false) => {
+      if (!video.isConnected || document.hidden) return;
+      if (fromUserGesture) autoplayBlocked = false;
+      if (autoplayBlocked || playPending || (!video.paused && !video.ended)) return;
+
+      if (video.error && recoveryLoads < 1) {
+        recoveryLoads += 1;
+        // One guarded recovery attempt for a transient media/network error.
+        // The original source URL is retained; no src is removed or rewritten.
+        video.load();
+      } else if (video.readyState === 0 && video.networkState === HTMLMediaElement.NETWORK_EMPTY) {
+        video.load();
+      }
+
+      playPending = true;
+      let result;
+      try {
+        result = video.play();
+      } catch (error) {
+        playPending = false;
+        if (error?.name === 'NotAllowedError') autoplayBlocked = true;
+        console.warn(`[KNOWME Hero Video] Playback attempt failed (${reason}).`, error);
+        return;
+      }
+
+      if (result && typeof result.then === 'function') {
+        result.then(() => {
+          autoplayBlocked = false;
+          removeAutoplayUnlockListeners();
+        }).catch((error) => {
+          if (error?.name === 'NotAllowedError') autoplayBlocked = true;
+          console.warn(`[KNOWME Hero Video] Playback attempt failed (${reason}).`, {
+            source: video.currentSrc || video.querySelector('source[src]')?.src || video.src,
+            readyState: video.readyState,
+            networkState: video.networkState,
+            error
+          });
+        }).finally(() => {
+          playPending = false;
+        });
+      } else {
+        playPending = false;
+      }
+    };
+
+    const queueResume = (reason) => {
+      if (document.hidden || autoplayBlocked || resumeFrame) return;
+      resumeFrame = requestAnimationFrame(() => {
+        resumeFrame = 0;
+        if (video.paused || video.ended) tryPlay(reason);
+      });
+    };
+
+    // Do not pause this video from JavaScript. When a browser suspends media in
+    // a background tab, restart it as soon as the page becomes visible again.
+    video.addEventListener('loadedmetadata', () => tryPlay('loadedmetadata'));
+    video.addEventListener('loadeddata', () => tryPlay('loadeddata'));
+    video.addEventListener('canplay', () => tryPlay('canplay'));
+    video.addEventListener('pause', () => {
+      if (!video.ended) queueResume('unexpected-pause');
+    });
+    video.addEventListener('ended', () => {
+      try { video.currentTime = 0; } catch (_) {}
+      queueResume('loop-fallback');
+    });
+    video.addEventListener('error', () => {
+      console.error('[KNOWME Hero Video] Media resource error.', {
+        source: video.currentSrc || video.querySelector('source[src]')?.src || video.src,
+        mediaError: video.error
+      });
+      if (recoveryLoads < 1 && !document.hidden) queueResume('media-error-recovery');
+    });
+
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) tryPlay('tab-visible');
+    });
+    window.addEventListener('pageshow', () => tryPlay('pageshow'));
+
+    // If a browser blocks autoplay even while muted, the first real user input
+    // retries playback within the gesture activation window.
+    unlockAutoplay = () => {
+      if (!video.paused && !video.ended) {
+        removeAutoplayUnlockListeners();
+        return;
+      }
+      // Keep listening until a gesture actually starts playback. A gesture that
+      // arrives while a previous play() promise is pending must not consume the
+      // only retry opportunity.
+      tryPlay('user-gesture', true);
+    };
+    window.addEventListener('pointerdown', unlockAutoplay, { capture: true, passive: true });
+    window.addEventListener('touchstart', unlockAutoplay, { capture: true, passive: true });
+    window.addEventListener('keydown', unlockAutoplay, { capture: true });
+
+    // Native autoplay starts as early as possible; this call also recovers if
+    // the browser had already paused the element before this module executed.
+    tryPlay('initialization');
+
+    // Narrow watchdog for the actual hero video only. It does not search for,
+    // pause, or modify any other video on the page.
+    window.setInterval(() => {
+      if (!document.hidden && video.isConnected && (video.paused || video.ended)) {
+        if (video.ended) {
+          try { video.currentTime = 0; } catch (_) {}
+        }
+        tryPlay('hero-video-watchdog');
+      }
+    }, 1200);
+  }
+
+  function initHomepageMedia() {
+    // The process montage may remain adaptive. The hero video is managed above
+    // and is never paused by this performance policy.
+    const videos = $$('video.km-process-montage');
+    if (!videos.length) return;
+
+    // Both homepage videos are intentionally enabled in every graphics tier.
+    // The process montage pauses only when it is outside the viewport or the tab is hidden.
+    let mediaEnabled = true;
+    const inView = new WeakMap();
+    let observer = null;
+
+    const restoreLazySources = (video) => {
+      const lazyVideoSrc = video.dataset.src || video.dataset.lazySrc;
+      if (!video.getAttribute('src') && lazyVideoSrc) {
+        video.setAttribute('src', lazyVideoSrc);
+      }
+      video.querySelectorAll('source').forEach((source) => {
+        const lazySource = source.dataset.src || source.dataset.lazySrc;
+        if (!source.getAttribute('src') && lazySource) {
+          source.setAttribute('src', lazySource);
+        }
+      });
+    };
+
+    const hasSource = (video) => Boolean(
+      video.getAttribute('src') || video.querySelector('source[src]') || video.currentSrc
+    );
+
+    const syncPlayback = (video) => {
+      if (!mediaEnabled || document.hidden || !inView.get(video)) {
+        if (!video.paused) video.pause();
+        return;
+      }
+      restoreLazySources(video);
+      if (!hasSource(video)) return;
+      video.muted = true;
+      video.defaultMuted = true;
+      video.playsInline = true;
+      video.loop = true;
+      video.autoplay = true;
+      video.setAttribute('muted', '');
+      video.setAttribute('playsinline', '');
+      video.setAttribute('loop', '');
+      video.setAttribute('autoplay', '');
+      video.preload = 'auto';
+      if (video.readyState === 0) video.load();
+      if (!video.paused && !video.ended) return;
+      const playback = video.play();
+      if (playback && typeof playback.catch === 'function') {
+        playback.catch((error) => console.warn('[KNOWME Process Video] Playback attempt failed.', error));
+      }
+    };
+
+    function applyMediaPolicy(_profile) {
+      // Keep the homepage's secondary video enabled in Low, Data Saver and
+      // Reduced Motion modes. It is still paused off-screen to avoid wasting
+      // resources, then resumed when it enters the viewport again.
+      mediaEnabled = true;
+      videos.forEach((video) => {
+        restoreLazySources(video);
+        video.muted = true;
+        video.defaultMuted = true;
+        video.playsInline = true;
+        video.loop = true;
+        video.autoplay = true;
+        video.setAttribute('muted', '');
+        video.setAttribute('playsinline', '');
+        video.setAttribute('loop', '');
+        video.setAttribute('autoplay', '');
+        video.preload = 'auto';
+        syncPlayback(video);
+      });
+    }
+
+    videos.forEach((video) => {
+      restoreLazySources(video);
+      video.muted = true;
+      video.defaultMuted = true;
+      video.playsInline = true;
+      video.loop = true;
+      video.setAttribute('muted', '');
+      video.setAttribute('playsinline', '');
+      video.setAttribute('loop', '');
+      const bounds = video.getBoundingClientRect();
+      inView.set(video, bounds.bottom >= -100 && bounds.top <= window.innerHeight + 100);
+      video.preload = inView.get(video) ? 'auto' : 'metadata';
+    });
+
+    if ('IntersectionObserver' in window) {
+      observer = new IntersectionObserver((entries) => {
+        entries.forEach((entry) => {
+          inView.set(entry.target, entry.isIntersecting);
+          if (entry.isIntersecting) entry.target.preload = 'auto';
+          syncPlayback(entry.target);
+        });
+      }, { threshold: 0.02, rootMargin: '160px 0px' });
+      videos.forEach((video) => observer.observe(video));
+    } else {
+      videos.forEach((video) => inView.set(video, true));
+    }
+
+    videos.forEach((video) => {
+      video.addEventListener('loadedmetadata', () => syncPlayback(video));
+      video.addEventListener('canplay', () => syncPlayback(video));
+      video.addEventListener('pause', () => {
+        if (mediaEnabled && !document.hidden && inView.get(video)) {
+          window.setTimeout(() => syncPlayback(video), 250);
+        }
+      });
+      video.addEventListener('error', () => console.error('[KNOWME Process Video] Media resource failed.', video.error));
+      syncPlayback(video);
+    });
+
+    const unregister = registerHomePerformanceClient('homepage-process-media', applyMediaPolicy);
+    document.addEventListener('visibilitychange', () => videos.forEach(syncPlayback));
+    const processVideoWatchdog = window.setInterval(() => {
+      if (document.hidden || !mediaEnabled) return;
+      videos.forEach((video) => {
+        if (inView.get(video) && (video.paused || video.ended)) syncPlayback(video);
+      });
+    }, 1500);
+    window.addEventListener('pagehide', () => {
+      window.clearInterval(processVideoWatchdog);
+      videos.forEach((video) => video.pause());
+      observer?.disconnect();
+      unregister();
+    }, { once: true });
+  }
+
+  initAlwaysOnHeroVideo();
+  initHomepageMedia();
   const languageCodes = ["en", "hy", "ru"];
   const getLanguage = () => {
     const activeButton = document.querySelector(".lang-btn.active");
@@ -352,7 +977,7 @@
     // A damped follow keeps the book moving with the wheel, but removes the
     // abrupt, step-like feeling of a raw scroll-to-transform mapping.
     if (securityVisualProgress === null) securityVisualProgress = targetProgress;
-    const frameDelta = securityLastFrameTime ? Math.max(8, Math.min(34, now - securityLastFrameTime)) : 16;
+    const frameDelta = securityLastFrameTime ? Math.max(1, Math.min(34, now - securityLastFrameTime)) : 16;
     securityLastFrameTime = now;
     const follow = reduceMotion ? 1 : 1 - Math.exp(-frameDelta / 92);
     securityVisualProgress += (targetProgress - securityVisualProgress) * follow;
@@ -442,7 +1067,7 @@
     const canvas = $("#kmSecurityLandscape");
     const sticky = $("#kmSecuritySticky");
     const section = $(".km-security-book-section");
-    if (!canvas || !sticky || !section || reduceMotion) {
+    if (!canvas || !sticky || !section || reduceMotion || !HOME_PERFORMANCE.landscapeEnabled) {
       section?.classList.add("is-landscape-fallback");
       return null;
     }
@@ -451,8 +1076,8 @@
     try {
       gl = canvas.getContext("webgl", {
         alpha: true,
-        antialias: true,
-        powerPreference: "low-power",
+        antialias: false,
+        powerPreference: HOME_PERFORMANCE.quality === "high" ? "high-performance" : "low-power",
         premultipliedAlpha: false
       });
     } catch (error) {
@@ -464,6 +1089,7 @@
     }
 
     const vertexSource = `
+      precision mediump float;
       attribute vec2 aPosition;
       uniform float uTime;
       uniform float uAspect;
@@ -599,31 +1225,47 @@
       return null;
     }
 
-    const columns = 72;
-    const rows = 38;
-    const vertices = [];
-    const indices = [];
-    for (let y = 0; y <= rows; y += 1) {
-      for (let x = 0; x <= columns; x += 1) {
-        vertices.push((x / columns) * 2 - 1, (y / rows) * 2 - 1);
+    let columns = Math.max(16, HOME_PERFORMANCE.landscapeColumns);
+    let rows = Math.max(12, HOME_PERFORMANCE.landscapeRows);
+    const vertexBuffer = gl.createBuffer();
+    const indexBuffer = gl.createBuffer();
+    let indexCount = 0;
+
+    function rebuildLandscapeGeometry(nextColumns, nextRows) {
+      columns = Math.max(16, Math.min(100, Math.round(nextColumns)));
+      rows = Math.max(12, Math.min(64, Math.round(nextRows)));
+      const vertices = new Float32Array((columns + 1) * (rows + 1) * 2);
+      const indices = new Uint16Array(columns * rows * 6);
+      let vertexOffset = 0;
+      for (let y = 0; y <= rows; y += 1) {
+        for (let x = 0; x <= columns; x += 1) {
+          vertices[vertexOffset++] = (x / columns) * 2 - 1;
+          vertices[vertexOffset++] = (y / rows) * 2 - 1;
+        }
       }
-    }
-    for (let y = 0; y < rows; y += 1) {
-      for (let x = 0; x < columns; x += 1) {
-        const a = y * (columns + 1) + x;
-        const b = a + 1;
-        const c = a + columns + 1;
-        const d = c + 1;
-        indices.push(a, c, b, b, c, d);
+      let indexOffset = 0;
+      for (let y = 0; y < rows; y += 1) {
+        for (let x = 0; x < columns; x += 1) {
+          const a = y * (columns + 1) + x;
+          const b = a + 1;
+          const c = a + columns + 1;
+          const d = c + 1;
+          indices[indexOffset++] = a;
+          indices[indexOffset++] = c;
+          indices[indexOffset++] = b;
+          indices[indexOffset++] = b;
+          indices[indexOffset++] = c;
+          indices[indexOffset++] = d;
+        }
       }
+      gl.bindBuffer(gl.ARRAY_BUFFER, vertexBuffer);
+      gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.STATIC_DRAW);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indexBuffer);
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW);
+      indexCount = indices.length;
     }
 
-    const vertexBuffer = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, vertexBuffer);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(vertices), gl.STATIC_DRAW);
-    const indexBuffer = gl.createBuffer();
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indexBuffer);
-    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(indices), gl.STATIC_DRAW);
+    rebuildLandscapeGeometry(columns, rows);
 
     gl.useProgram(program);
     const positionLocation = gl.getAttribLocation(program, "aPosition");
@@ -650,22 +1292,36 @@
     let pageVisible = !document.hidden;
     let frameId = 0;
     let lastDraw = 0;
+    let landscapeEnabled = Boolean(HOME_PERFORMANCE.landscapeEnabled);
+    let displayTargetFps = Math.min(144, HOME_PERFORMANCE.displayFps || 60);
+    let fpsWindowStart = 0;
+    let fpsWindowFrames = 0;
+    let slowLandscapeWindows = 0;
+    let fastLandscapeWindows = 0;
     let pointer = { x: 0.5, y: 0.45, inside: false };
     let scrollBend = 0;
     let lastPointerPoint = null;
     let lastPointerTime = 0;
     const dents = [];
     const maxDents = 8;
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.35);
+    const dentData = new Float32Array(maxDents * 4);
+    let profileDpr = Math.min(window.devicePixelRatio || 1, HOME_PERFORMANCE.landscapePixelRatio);
+    let dpr = profileDpr;
+
+    function applyCanvasResolution() {
+      canvas.width = Math.max(1, Math.round(width * dpr));
+      canvas.height = Math.max(1, Math.round(height * dpr));
+      gl.viewport(0, 0, canvas.width, canvas.height);
+      canvas.dataset.kmLandscapeScale = dpr.toFixed(2);
+    }
 
     function resize() {
+      if (!landscapeEnabled) return;
       const rect = sticky.getBoundingClientRect();
       width = Math.max(1, Math.round(rect.width));
       height = Math.max(1, Math.round(rect.height));
       aspect = width / height;
-      canvas.width = Math.max(1, Math.round(width * dpr));
-      canvas.height = Math.max(1, Math.round(height * dpr));
-      gl.viewport(0, 0, canvas.width, canvas.height);
+      applyCanvasResolution();
       requestDraw();
     }
 
@@ -698,14 +1354,11 @@
 
     function draw(now) {
       frameId = 0;
-      if (!visible || !pageVisible) return;
-      if (now - lastDraw < 30) {
-        requestDraw();
-        return;
-      }
+      if (!visible || !pageVisible || !landscapeEnabled) return;
+      const delta = lastDraw ? Math.min(0.05, Math.max(0.001, (now - lastDraw) / 1000)) : 1 / 60;
       lastDraw = now;
       const time = now * .001;
-      const dentData = new Float32Array(maxDents * 4);
+      dentData.fill(0);
       let activeDentCount = 0;
       for (let i = 0; i < dents.length; i += 1) {
         const dent = dents[i];
@@ -727,18 +1380,85 @@
       gl.uniform1f(uniforms.pointerActive, pointer.inside ? 1 : 0);
       gl.uniform2f(uniforms.pointer, pointer.x, pointer.y);
       gl.uniform4fv(uniforms.dents, dentData);
-      gl.drawElements(gl.TRIANGLES, indices.length, gl.UNSIGNED_SHORT, 0);
+      gl.drawElements(gl.TRIANGLES, indexCount, gl.UNSIGNED_SHORT, 0);
+
+      fpsWindowFrames += 1;
+      if (!fpsWindowStart) fpsWindowStart = now;
+      const fpsElapsed = now - fpsWindowStart;
+      if (fpsElapsed >= 1000) {
+        const measuredFps = (fpsWindowFrames * 1000) / Math.max(1, fpsElapsed);
+        reportHomePerformance("security-landscape", measuredFps, displayTargetFps);
+        fpsWindowStart = now;
+        fpsWindowFrames = 0;
+
+        // Reduce fragment workload on weak GPUs without turning off the
+        // atmospheric terrain. Restore resolution gradually after stable input.
+        if (measuredFps < displayTargetFps * 0.70) {
+          slowLandscapeWindows += 1;
+          fastLandscapeWindows = 0;
+          if (slowLandscapeWindows >= 2 && dpr > 0.26) {
+            dpr = Math.max(0.26, dpr * 0.88);
+            applyCanvasResolution();
+            slowLandscapeWindows = 0;
+          }
+        } else if (measuredFps >= displayTargetFps * 0.94) {
+          fastLandscapeWindows += 1;
+          slowLandscapeWindows = 0;
+          if (fastLandscapeWindows >= 5 && dpr < profileDpr - 0.015) {
+            dpr = Math.min(profileDpr, dpr * 1.06);
+            applyCanvasResolution();
+            fastLandscapeWindows = 0;
+          }
+        } else {
+          slowLandscapeWindows = 0;
+          fastLandscapeWindows = 0;
+        }
+      }
 
       const hasFadingDents = dents.some((dent) => now - dent.born < 1050);
-      if (hasFadingDents || pointer.inside || Math.abs(scrollBend) > .01) {
-        scrollBend *= .91;
+      if (hasFadingDents || Math.abs(scrollBend) > .01) {
+        // Time-based easing keeps the same physical motion at 60, 120 and 144 Hz.
+        scrollBend *= Math.pow(0.91, delta / (1 / 60));
         requestDraw();
+      } else {
+        lastDraw = 0;
+        fpsWindowStart = 0;
+        fpsWindowFrames = 0;
       }
     }
 
     function requestDraw() {
-      if (!frameId && visible && pageVisible) frameId = requestAnimationFrame(draw);
+      if (!frameId && visible && pageVisible && landscapeEnabled && HOME_PERFORMANCE.refreshRateReady) {
+        frameId = requestAnimationFrame(draw);
+      }
     }
+
+    const unregisterPerformance = registerHomePerformanceClient("security-landscape", (profile) => {
+      const nextEnabled = Boolean(profile.landscapeEnabled) && !reduceMotion;
+      profileDpr = Math.min(window.devicePixelRatio || 1, profile.landscapePixelRatio || 0.01);
+      dpr = Math.min(dpr || profileDpr, profileDpr);
+      displayTargetFps = Math.min(144, Math.max(30, profile.displayFps || 60));
+      if (profile.landscapeColumns && profile.landscapeRows &&
+          (profile.landscapeColumns !== columns || profile.landscapeRows !== rows)) {
+        rebuildLandscapeGeometry(profile.landscapeColumns, profile.landscapeRows);
+      }
+      section.classList.toggle("is-landscape-fallback", !nextEnabled);
+      canvas.style.display = nextEnabled ? "" : "none";
+      landscapeEnabled = nextEnabled;
+      fpsWindowStart = 0;
+      fpsWindowFrames = 0;
+      slowLandscapeWindows = 0;
+      fastLandscapeWindows = 0;
+
+      if (!landscapeEnabled) {
+        if (frameId) cancelAnimationFrame(frameId);
+        frameId = 0;
+        lastDraw = 0;
+        return;
+      }
+      resize();
+      requestDraw();
+    });
 
     const resizeObserver = new ResizeObserver(resize);
     resizeObserver.observe(sticky);
@@ -748,6 +1468,7 @@
       else if (frameId) {
         cancelAnimationFrame(frameId);
         frameId = 0;
+        lastDraw = 0;
       }
     }, { threshold: 0.01 });
     intersectionObserver.observe(sticky);
@@ -772,6 +1493,7 @@
       else if (frameId) {
         cancelAnimationFrame(frameId);
         frameId = 0;
+        lastDraw = 0;
       }
     });
 
@@ -781,6 +1503,16 @@
       setScrollBend(value) {
         scrollBend = Math.max(-1, Math.min(1, value));
         requestDraw();
+      },
+      dispose() {
+        unregisterPerformance();
+        resizeObserver.disconnect();
+        intersectionObserver.disconnect();
+        if (frameId) cancelAnimationFrame(frameId);
+        frameId = 0;
+        gl.deleteBuffer(vertexBuffer);
+        gl.deleteBuffer(indexBuffer);
+        gl.deleteProgram(program);
       }
     };
   }
@@ -1070,4 +1802,550 @@
       });
     }, { passive: true });
   }
+})();
+
+/* ===== Security Lab Three.js Text Well ===== */
+(() => {
+  "use strict";
+
+  const home = document.getElementById("kmHome");
+  const stage = home?.querySelector(".km-security-book-stage");
+  const chaptersRoot = document.getElementById("kmSecurityChapters");
+  if (!home || !stage || !chaptersRoot) return;
+
+  const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+  const finePointer = window.matchMedia?.("(hover: hover) and (pointer: fine)").matches ?? false;
+  if (reducedMotion || (!finePointer && !HOME_PERFORMANCE.mobileLike)) return;
+
+  const clamp = THREE.MathUtils.clamp;
+  const QUALITY_SETTINGS = {
+    low: { pixelRatio: 0.38, radiusScale: 0.30, maxActive: 38, depth: 82, tilt: 13, segmentsX: 26, segmentsY: 14 },
+    balanced: { pixelRatio: 0.62, radiusScale: 0.35, maxActive: 84, depth: 88, tilt: 15, segmentsX: 42, segmentsY: 24 },
+    high: { pixelRatio: 0.84, radiusScale: 0.40, maxActive: 144, depth: 96, tilt: 17, segmentsX: 58, segmentsY: 34 }
+  };
+  function makeQuality(profile) {
+    const fallback = QUALITY_SETTINGS[profile.quality] || QUALITY_SETTINGS.balanced;
+    return {
+      ...fallback,
+      pixelRatio: profile.textPixelRatio || fallback.pixelRatio,
+      radiusScale: profile.textRadiusScale || fallback.radiusScale,
+      maxActive: profile.textMaxActive || fallback.maxActive,
+      depth: profile.textDepth || fallback.depth,
+      tilt: profile.textTilt || fallback.tilt,
+      segmentsX: profile.textSegmentsX || fallback.segmentsX,
+      segmentsY: profile.textSegmentsY || fallback.segmentsY
+    };
+  }
+  let qualityTier = HOME_PERFORMANCE.quality;
+  let quality = makeQuality(HOME_PERFORMANCE);
+  let displayTargetFps = Math.min(144, HOME_PERFORMANCE.displayFps || 60);
+  let fpsWindowStart = 0;
+  let fpsWindowFrames = 0;
+  const pointer = new THREE.Vector2(-10000, -10000);
+  const targetPointer = new THREE.Vector2(-10000, -10000);
+  let hasPointerPosition = false;
+  const uvPointer = new THREE.Vector2(-1, -1);
+  let targetStrength = 0;
+  let strength = 0;
+  let frameId = 0;
+  let lastFrame = 0;
+  let geometryFrame = 0;
+  let prepareFrame = 0;
+  let glyphRecords = [];
+  const activeGlyphs = new Set();
+  let stageRect = stage.getBoundingClientRect();
+  let renderer = null;
+  let scene = null;
+  let camera = null;
+  let material = null;
+  let mesh = null;
+  let resizeObserver = null;
+  let disposed = false;
+
+  const TEXT_ROOTS = [
+    ".km-security-chapter-meta",
+    ".km-book-page-head",
+    ".km-book-left-content",
+    ".km-book-left-bottom",
+    ".km-book-detail-scroll",
+    ".km-book-page-footer"
+  ].join(",");
+
+  function splitGraphemes(value) {
+    if (typeof Intl.Segmenter === "function") {
+      const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+      return Array.from(segmenter.segment(value), (entry) => entry.segment);
+    }
+    return Array.from(value);
+  }
+
+  function wrapTextNode(textNode, charByChar) {
+    const value = textNode.nodeValue || "";
+    if (!value.trim()) return;
+
+    const fragment = document.createDocumentFragment();
+    const tokens = value.match(/\s+|[^\s]+/gu) || [];
+    for (const token of tokens) {
+      if (/^\s+$/u.test(token)) {
+        fragment.append(document.createTextNode(token));
+        continue;
+      }
+      const word = document.createElement("span");
+      word.className = "km-well-word";
+      if (charByChar) {
+        for (const grapheme of splitGraphemes(token)) {
+          const glyph = document.createElement("span");
+          glyph.className = "km-well-unit km-well-glyph";
+          glyph.textContent = grapheme;
+          word.append(glyph);
+        }
+      } else {
+        // Dense technical copy moves as small word tiles. Headings and short
+        // labels use individual graphemes for a more detailed deformation.
+        word.classList.add("km-well-unit");
+        word.textContent = token;
+      }
+      fragment.append(word);
+    }
+    textNode.replaceWith(fragment);
+  }
+
+  function prepareText() {
+    prepareFrame = 0;
+    // Only prepare the visible chapter and its neighbor. The other nine
+    // chapters stay as compact text nodes until the visitor scrolls to them.
+    const roots = activeChapters().flatMap((chapter) =>
+      Array.from(chapter.querySelectorAll(TEXT_ROOTS))
+    );
+    roots.forEach((textRoot) => {
+      if (textRoot.dataset.kmTextWellPrepared === "1") return;
+      textRoot.dataset.kmTextWellPrepared = "1";
+      textRoot.classList.add("km-text-well-surface");
+
+      const walker = document.createTreeWalker(textRoot, NodeFilter.SHOW_TEXT, {
+        acceptNode(node) {
+          if (!node.nodeValue?.trim()) return NodeFilter.FILTER_REJECT;
+          const parent = node.parentElement;
+          if (!parent || parent.closest("a, button, script, style, .km-well-word, [aria-hidden='true']")) {
+            return NodeFilter.FILTER_REJECT;
+          }
+          return NodeFilter.FILTER_ACCEPT;
+        }
+      });
+      const textNodes = [];
+      while (walker.nextNode()) textNodes.push(walker.currentNode);
+      textNodes.forEach((node) => {
+        const isTitle = Boolean(node.parentElement?.closest(".km-book-topic-title"));
+        const isLead = Boolean(node.parentElement?.closest(".km-security-lead"));
+        const charByChar =
+          (HOME_PERFORMANCE.textCharMode === "title-lead" && (isTitle || isLead)) ||
+          (HOME_PERFORMANCE.textCharMode === "title" && isTitle);
+        wrapTextNode(node, charByChar);
+      });
+    });
+    scheduleGeometry();
+  }
+
+  function schedulePrepare() {
+    if (!prepareFrame) prepareFrame = requestAnimationFrame(prepareText);
+  }
+
+  function activeChapters() {
+    let chapters = Array.from(chaptersRoot.querySelectorAll(
+      ".km-security-chapter.is-active, .km-security-chapter.is-next"
+    ));
+    if (!chapters.length) chapters = Array.from(chaptersRoot.querySelectorAll(".km-security-chapter")).slice(0, 2);
+    return chapters;
+  }
+
+  function scheduleGeometry() {
+    if (geometryFrame || disposed) return;
+    geometryFrame = requestAnimationFrame(() => {
+      geometryFrame = 0;
+      refreshGeometry();
+    });
+  }
+
+  function isVisibleInsideClip(element, rect, stageBounds, clipCache) {
+    const centerX = rect.left + rect.width * 0.5;
+    const centerY = rect.top + rect.height * 0.5;
+    let node = element.parentElement;
+    while (node && node !== stage.parentElement) {
+      let clip = clipCache.get(node);
+      if (!clip) {
+        const style = getComputedStyle(node);
+        const clipsX = /^(hidden|clip|auto|scroll)$/.test(style.overflowX);
+        const clipsY = /^(hidden|clip|auto|scroll)$/.test(style.overflowY);
+        const bounds = (clipsX || clipsY) ? node.getBoundingClientRect() : null;
+        clip = { clipsX, clipsY, bounds };
+        clipCache.set(node, clip);
+      }
+      if (clip.bounds) {
+        if (clip.clipsX && (centerX < clip.bounds.left - 1 || centerX > clip.bounds.right + 1)) return false;
+        if (clip.clipsY && (centerY < clip.bounds.top - 1 || centerY > clip.bounds.bottom + 1)) return false;
+      }
+      if (node === stage) break;
+      node = node.parentElement;
+    }
+    return centerX >= stageBounds.left - 12 && centerX <= stageBounds.right + 12 &&
+      centerY >= stageBounds.top - 12 && centerY <= stageBounds.bottom + 12;
+  }
+
+  function refreshGeometry() {
+    // Clear the prior frame's letter transforms before measuring the book's
+    // current scroll/tilt position. This prevents the deformation feeding back
+    // into its own next-frame coordinates.
+    activeGlyphs.forEach((glyph) => { glyph.style.transform = ""; });
+    activeGlyphs.clear();
+    glyphRecords = [];
+
+    stageRect = stage.getBoundingClientRect();
+    const stageBounds = stageRect;
+    const candidates = activeChapters();
+    const glyphs = candidates.flatMap((chapter) => Array.from(chapter.querySelectorAll(".km-well-unit")));
+    const clipCache = new Map();
+
+    for (const glyph of glyphs) {
+      const rect = glyph.getBoundingClientRect();
+      if (!rect.width || !rect.height) continue;
+      if (!isVisibleInsideClip(glyph, rect, stageBounds, clipCache)) continue;
+      glyphRecords.push({
+        element: glyph,
+        x: rect.left + rect.width * 0.5,
+        y: rect.top + rect.height * 0.5,
+        width: rect.width,
+        height: rect.height
+      });
+    }
+    if (targetStrength > 0.01 || strength > 0.01) requestFrame();
+  }
+
+  function createThreeDepthLens() {
+    try {
+      renderer = new THREE.WebGLRenderer({
+        alpha: true,
+        antialias: false,
+        powerPreference: "low-power",
+        premultipliedAlpha: false
+      });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, quality.pixelRatio));
+      renderer.setClearColor(0x000000, 0);
+      renderer.domElement.className = "km-security-text-well-canvas";
+      renderer.domElement.setAttribute("aria-hidden", "true");
+      stage.append(renderer.domElement);
+
+      scene = new THREE.Scene();
+      camera = new THREE.PerspectiveCamera(32, 1, 1, 5000);
+      material = new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        uniforms: {
+          uPointer: { value: new THREE.Vector2(-1, -1) },
+          uAspect: { value: 1 },
+          uRadius: { value: 0.42 },
+          uStrength: { value: 0 }
+        },
+        vertexShader: `
+          precision mediump float;
+          uniform vec2 uPointer;
+          uniform float uAspect;
+          uniform float uRadius;
+          uniform float uStrength;
+          varying float vBowl;
+          varying float vDistance;
+          void main() {
+            vec2 delta = (uv - uPointer) * vec2(uAspect, 1.0);
+            float distanceToPointer = length(delta);
+            float radial = distanceToPointer / max(0.08, uRadius);
+            float bowl = exp(-radial * radial * 2.0) * uStrength;
+            vec3 displaced = position;
+            displaced.z -= bowl * 76.0;
+            displaced.xy += normalize(delta + vec2(0.00001)) * bowl * 5.0;
+            vBowl = bowl;
+            vDistance = radial;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(displaced, 1.0);
+          }
+        `,
+        fragmentShader: `
+          precision mediump float;
+          varying float vBowl;
+          varying float vDistance;
+          void main() {
+            // A diffuse shadow deepens the well without a bright circular rim,
+            // ripple, or outline that would form a visible ring around the cursor.
+            float softDepth = exp(-vDistance * 2.1);
+            vec3 deepBlue = vec3(0.012, 0.026, 0.055);
+            float alpha = clamp(vBowl * 0.012 + softDepth * vBowl * 0.0015, 0.0, 0.014);
+            gl_FragColor = vec4(deepBlue, alpha);
+          }
+        `
+      });
+      resizeLens();
+    } catch (error) {
+      console.warn("[KNOWME Text Well] WebGL lens unavailable; retaining DOM 3D deformation.", error);
+      renderer?.dispose();
+      renderer?.domElement.remove();
+      renderer = null;
+      scene = null;
+      camera = null;
+      material = null;
+      mesh = null;
+    }
+  }
+
+  function createLensGeometry(width, height) {
+    return new THREE.PlaneGeometry(
+      width,
+      height,
+      quality.segmentsX,
+      quality.segmentsY
+    );
+  }
+
+  function applyQuality(nextTier, profile = HOME_PERFORMANCE) {
+    const nextQuality = QUALITY_SETTINGS[nextTier] ? nextTier : qualityTier;
+    const tierChanged = nextQuality !== qualityTier;
+    const previousPixelRatio = quality.pixelRatio;
+    qualityTier = nextQuality;
+    quality = makeQuality({ ...profile, quality: qualityTier });
+    displayTargetFps = Math.min(144, Math.max(30, profile.displayFps || 60));
+    stage.dataset.kmTextWellQuality = qualityTier;
+    stage.dataset.kmTextWellTarget = `${displayTargetFps}fps`;
+
+    if (renderer && (tierChanged || Math.abs(previousPixelRatio - quality.pixelRatio) > 0.015)) {
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, quality.pixelRatio));
+      const width = Math.max(1, stageRect.width);
+      const height = Math.max(1, stageRect.height);
+      renderer.setSize(width, height, false);
+      if (mesh) {
+        mesh.geometry.dispose();
+        mesh.geometry = createLensGeometry(width, height);
+      }
+    }
+    fpsWindowStart = 0;
+    fpsWindowFrames = 0;
+    if (frameId) cancelAnimationFrame(frameId);
+    frameId = 0;
+    lastFrame = 0;
+    scheduleGeometry();
+  }
+
+  function monitorFrameRate(now) {
+    fpsWindowFrames += 1;
+    if (!fpsWindowStart) fpsWindowStart = now;
+    const elapsed = now - fpsWindowStart;
+    if (elapsed < 1000) return;
+
+    const measuredFps = (fpsWindowFrames * 1000) / Math.max(1, elapsed);
+    fpsWindowStart = now;
+    fpsWindowFrames = 0;
+    reportHomePerformance("text-well", measuredFps, displayTargetFps);
+  }
+
+  function resizeLens() {
+    stageRect = stage.getBoundingClientRect();
+    const width = Math.max(1, stageRect.width);
+    const height = Math.max(1, stageRect.height);
+    if (renderer) {
+      renderer.setSize(width, height, false);
+      const cameraDistance = Math.max(900, Math.max(width, height) * 1.65);
+      camera.position.set(0, 0, cameraDistance);
+      camera.lookAt(0, 0, 0);
+      camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(height / (2 * cameraDistance)));
+      camera.aspect = width / height;
+      camera.updateProjectionMatrix();
+      const geometry = createLensGeometry(width, height);
+      if (mesh) {
+        mesh.geometry.dispose();
+        mesh.geometry = geometry;
+      } else {
+        mesh = new THREE.Mesh(
+          geometry,
+          material
+        );
+        mesh.position.z = 0;
+        scene.add(mesh);
+      }
+      if (material) material.uniforms.uAspect.value = width / height;
+    }
+    scheduleGeometry();
+    requestFrame();
+  }
+
+  function updateGlyphs() {
+    const radius = clamp(stageRect.height * quality.radiusScale, 130, 295);
+    const radiusSquared = radius * radius;
+    const candidates = [];
+    for (const record of glyphRecords) {
+      const dx = record.x - pointer.x;
+      const dy = record.y - pointer.y;
+      const distanceSquared = dx * dx + dy * dy;
+      if (distanceSquared <= radiusSquared * 2.02) {
+        record.distanceSquared = distanceSquared;
+        candidates.push(record);
+      }
+    }
+    if (candidates.length > quality.maxActive) {
+      candidates.sort((a, b) => a.distanceSquared - b.distanceSquared);
+      candidates.length = quality.maxActive;
+    }
+
+    const selected = new Set(candidates.map((record) => record.element));
+    for (const glyph of activeGlyphs) {
+      if (!selected.has(glyph)) {
+        glyph.style.transform = "";
+        activeGlyphs.delete(glyph);
+      }
+    }
+
+    for (const record of candidates) {
+      const dx = record.x - pointer.x;
+      const dy = record.y - pointer.y;
+      const distanceSquared = record.distanceSquared;
+      const radial = Math.sqrt(distanceSquared) / radius;
+      const bowl = Math.exp(-radial * radial * 2.85) * strength;
+      const length = Math.max(0.001, Math.sqrt(distanceSquared));
+      const nx = dx / length;
+      const ny = dy / length;
+      const push = bowl * 7.4;
+      const x = nx * push;
+      const y = ny * push;
+      const z = -quality.depth * bowl;
+      const tiltX = clamp((dy / radius) * quality.tilt * bowl, -quality.tilt, quality.tilt);
+      const tiltY = clamp(-(dx / radius) * quality.tilt * bowl, -quality.tilt, quality.tilt);
+      const scale = 1 - bowl * 0.105;
+      record.element.style.transform =
+        `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, ${z.toFixed(2)}px) ` +
+        `rotateX(${tiltX.toFixed(2)}deg) rotateY(${tiltY.toFixed(2)}deg) scale(${scale.toFixed(4)})`;
+      activeGlyphs.add(record.element);
+    }
+  }
+
+  function renderLens() {
+    if (!renderer || !material || !camera || !scene) return;
+    if (strength > 0.001) {
+      const x = clamp((pointer.x - stageRect.left) / Math.max(1, stageRect.width), 0, 1);
+      const y = 1 - clamp((pointer.y - stageRect.top) / Math.max(1, stageRect.height), 0, 1);
+      uvPointer.set(x, y);
+    }
+    material.uniforms.uPointer.value.copy(uvPointer);
+    material.uniforms.uStrength.value = strength;
+    renderer.render(scene, camera);
+  }
+
+  function animate(now) {
+    frameId = 0;
+    if (disposed || document.hidden) return;
+
+    const delta = lastFrame ? Math.min(0.05, Math.max(0.001, (now - lastFrame) / 1000)) : 1 / 60;
+    lastFrame = now;
+    monitorFrameRate(now);
+    pointer.lerp(targetPointer, 1 - Math.exp(-delta * 14));
+    strength = THREE.MathUtils.damp(strength, targetStrength, 12.5, delta);
+
+    if (strength > 0.002) updateGlyphs();
+    const pointerSettled = pointer.distanceToSquared(targetPointer) < 0.04;
+    const strengthSettled = Math.abs(strength - targetStrength) < 0.002;
+
+    if (strengthSettled && pointerSettled) {
+      strength = targetStrength;
+      if (targetStrength <= 0) {
+        activeGlyphs.forEach((glyph) => { glyph.style.transform = ""; });
+        activeGlyphs.clear();
+      }
+      renderLens();
+      lastFrame = 0;
+      fpsWindowStart = 0;
+      fpsWindowFrames = 0;
+      return;
+    }
+
+    renderLens();
+    requestFrame();
+  }
+
+  function requestFrame() {
+    if (!frameId && !disposed && !document.hidden && HOME_PERFORMANCE.refreshRateReady) {
+      frameId = requestAnimationFrame(animate);
+    }
+  }
+
+  function onPointerMove(event) {
+    targetPointer.set(event.clientX, event.clientY);
+    // Avoid easing from the off-screen sentinel on the first touch/mouse entry.
+    // Start the bowl at the actual pointer location, then smooth subsequent moves.
+    if (!hasPointerPosition) {
+      pointer.copy(targetPointer);
+      hasPointerPosition = true;
+    }
+    targetStrength = 1;
+    requestFrame();
+  }
+
+  function onPointerLeave() {
+    targetStrength = 0;
+    requestFrame();
+  }
+
+  const mutationObserver = new MutationObserver((records) => {
+    if (records.some((record) =>
+      record.type === "attributes" || record.addedNodes.length || record.removedNodes.length
+    )) {
+      schedulePrepare();
+    }
+  });
+  mutationObserver.observe(chaptersRoot, {
+    childList: true,
+    attributes: true,
+    attributeFilter: ["class"],
+    subtree: true
+  });
+
+  stage.addEventListener("pointerdown", onPointerMove, { passive: true });
+  stage.addEventListener("pointermove", onPointerMove, { passive: true });
+  stage.addEventListener("pointerleave", onPointerLeave, { passive: true });
+  stage.addEventListener("pointerup", onPointerLeave, { passive: true });
+  stage.addEventListener("pointercancel", onPointerLeave, { passive: true });
+  window.addEventListener("scroll", scheduleGeometry, { passive: true });
+  window.addEventListener("resize", resizeLens, { passive: true });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      if (frameId) cancelAnimationFrame(frameId);
+      frameId = 0;
+      activeGlyphs.forEach((glyph) => { glyph.style.transform = ""; });
+      activeGlyphs.clear();
+      lastFrame = 0;
+    } else {
+      scheduleGeometry();
+      requestFrame();
+    }
+  });
+
+  if (typeof ResizeObserver !== "undefined") {
+    resizeObserver = new ResizeObserver(resizeLens);
+    resizeObserver.observe(stage);
+  }
+
+  stage.dataset.kmTextWellQuality = qualityTier;
+  const unregisterPerformance = registerHomePerformanceClient(
+    "text-well",
+    (profile) => applyQuality(profile.quality, profile)
+  );
+  createThreeDepthLens();
+  prepareText();
+  scheduleGeometry();
+
+  window.addEventListener("pagehide", () => {
+    disposed = true;
+    mutationObserver.disconnect();
+    resizeObserver?.disconnect();
+    if (frameId) cancelAnimationFrame(frameId);
+    if (geometryFrame) cancelAnimationFrame(geometryFrame);
+    if (prepareFrame) cancelAnimationFrame(prepareFrame);
+    unregisterPerformance();
+    renderer?.dispose();
+    material?.dispose();
+    mesh?.geometry?.dispose();
+  }, { once: true });
 })();

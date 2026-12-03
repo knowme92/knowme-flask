@@ -9,10 +9,16 @@ import { RoomEnvironment } from
     "use strict";
 
     const canvas = document.getElementById("roboticEyeCanvas");
-    if (!canvas) return;
+    if (!canvas) {
+        console.warn("[KNOWME Eye] Canvas #roboticEyeCanvas was not found.");
+        return;
+    }
+    canvas.setAttribute("aria-busy", "true");
+    console.info("[KNOWME Eye] Renderer module started.");
 
     const stage = canvas.closest(".robotic-eye-stage");
     if (!stage) {
+        canvas.setAttribute("aria-busy", "false");
         console.error("[KNOWME Eye] .robotic-eye-stage was not found.");
         return;
     }
@@ -21,15 +27,18 @@ import { RoomEnvironment } from
     const statusLabel = stage.querySelector(".robotic-eye-label span:last-child");
     const statusWrap = stage.querySelector(".robotic-eye-label");
 
-    if (!modelUrl) {
-        console.error("[KNOWME Eye] Missing data-model-url on stage.");
-        setStatus("MODEL PATH MISSING", true);
-        return;
-    }
-
     function setStatus(message, failed = false) {
         if (statusLabel) statusLabel.textContent = message;
         if (statusWrap) statusWrap.classList.toggle("is-error", failed);
+    }
+
+    setStatus("LOADING ROBOTIC EYE · INITIALIZING");
+
+    if (!modelUrl) {
+        canvas.setAttribute("aria-busy", "false");
+        console.error("[KNOWME Eye] Missing data-model-url on stage.");
+        setStatus("MODEL PATH MISSING", true);
+        return;
     }
 
     let renderer;
@@ -42,6 +51,7 @@ import { RoomEnvironment } from
         });
     } catch (error) {
         console.error("[KNOWME Eye] WebGL renderer could not initialize:", error);
+        canvas.setAttribute("aria-busy", "false");
         setStatus("3D GRAPHICS UNAVAILABLE", true);
         return;
     }
@@ -131,6 +141,19 @@ scene.add(blueRim);
     let lastPointerY = 0;
     let modelRadius = 1.35;
 
+    // Cursor-local surface response. The hit point is raycast from the actual
+    // canvas pointer coordinates, so the deformation centre never drifts away
+    // from the cursor or uses a hard-coded screen-space offset.
+    const eyeRaycaster = new THREE.Raycaster();
+    const eyePointerNdc = new THREE.Vector2();
+    const deformableMeshes = [];
+    const deformationRecords = new Map();
+    let deformationObject = null;
+    const deformationPoint = new THREE.Vector3();
+    const deformationNormal = new THREE.Vector3(0, 0, 1);
+    let deformationStrength = 0;
+    let targetDeformationStrength = 0;
+
     const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
     const clock = new THREE.Clock();
 
@@ -141,13 +164,14 @@ scene.add(blueRim);
         modelUrl,
         (gltf) => {
             if (disposed) return;
-
+            try {
             const model = gltf.scene;
             loadedModel = model;
             model.updateMatrixWorld(true);
 
             const bounds = new THREE.Box3().setFromObject(model);
             if (bounds.isEmpty()) {
+                canvas.setAttribute("aria-busy", "false");
                 setStatus("MODEL HAS NO VISIBLE MESH", true);
                 console.error("[KNOWME Eye] The GLB loaded but contains no measurable geometry.");
                 return;
@@ -157,6 +181,7 @@ scene.add(blueRim);
             const center = bounds.getCenter(new THREE.Vector3());
             const maxDimension = Math.max(size.x, size.y, size.z);
             if (!Number.isFinite(maxDimension) || maxDimension <= 0) {
+                canvas.setAttribute("aria-busy", "false");
                 setStatus("INVALID MODEL DIMENSIONS", true);
                 return;
             }
@@ -167,9 +192,12 @@ scene.add(blueRim);
             const targetSize = 2.65;
             const normalizationScale = targetSize / maxDimension;
             model.scale.multiplyScalar(normalizationScale);
+            modelPivot.add(model);
+            model.updateMatrixWorld(true);
 
-
-
+            // Add the core model before optional LED/material polish.
+            // A cosmetic material issue must never leave the entire eye invisible.
+            try {
 model.traverse((object) => {
 
     if (!object.isMesh) return;
@@ -218,7 +246,7 @@ model.traverse((object) => {
     const ledMaterial = materials.find(
         material =>
             material &&
-            material.name.trim().toLowerCase() === "light"
+            String(material.name || "").trim().toLowerCase() === "light"
     );
 
     if (!ledMaterial) return;
@@ -244,17 +272,16 @@ model.traverse((object) => {
 
 }
 
-ledMaterial.emissive.setRGB(1, 1, 1);
-ledMaterial.emissiveIntensity = 2.5;
-ledMaterial.toneMapped = false;
-
-// Draw LED geometry above the dark lens geometry.
-ledMaterial.depthTest = false;
-ledMaterial.depthWrite = false;
-
+if (ledMaterial.emissive) {
+    ledMaterial.emissive.setRGB(1, 1, 1);
+    ledMaterial.emissiveIntensity = 2.5;
+    ledMaterial.toneMapped = false;
+    // Draw LED geometry above the dark lens geometry.
+    ledMaterial.depthTest = false;
+    ledMaterial.depthWrite = false;
+    ledMaterial.needsUpdate = true;
+}
 object.renderOrder = 100;
-
-ledMaterial.needsUpdate = true;
 
 
 });
@@ -292,25 +319,36 @@ if (ledMeshes.length > 0) {
 
 }
 
+            } catch (materialError) {
+                console.warn("[KNOWME Eye] Optional LED/material enhancement failed; showing the base model.", materialError);
+            }
 
-
-
-
-
-
-            modelPivot.add(model);
+            model.updateMatrixWorld(true);
+            const normalizedBounds = new THREE.Box3().setFromObject(model);
+            const normalizedSphere = normalizedBounds.getBoundingSphere(new THREE.Sphere());
+            buildDeformationTargets(model);
             modelReady = true;
-            modelRadius = targetSize * 0.5;
+            modelRadius = Number.isFinite(normalizedSphere.radius) && normalizedSphere.radius > 0
+                ? normalizedSphere.radius
+                : targetSize * 0.5;
             fitCamera();
+            canvas.setAttribute("aria-busy", "false");
             setStatus("KNOWME · VISUAL INTELLIGENCE");
+            renderOnce();
             startRendering();
             console.info("[KNOWME Eye] GLB loaded successfully.", {
                 url: modelUrl,
                 meshes: countMeshes(model),
                 materials: countMaterials(model),
                 sourceDimensions: size.toArray(),
-                normalizationScale
+                normalizationScale,
+                normalizedRadius: modelRadius
             });
+            } catch (error) {
+                canvas.setAttribute("aria-busy", "false");
+                setStatus("3D MODEL INITIALIZATION FAILED", true);
+                console.error("[KNOWME Eye] Model initialization failed:", error);
+            }
         },
         (event) => {
             if (event.total > 0) {
@@ -320,6 +358,7 @@ if (ledMeshes.length > 0) {
         },
         (error) => {
             if (disposed) return;
+            canvas.setAttribute("aria-busy", "false");
             setStatus("3D MODEL COULD NOT LOAD", true);
             console.error("[KNOWME Eye] GLB load failed. Check the URL and Network tab:", modelUrl, error);
         }
@@ -341,6 +380,143 @@ if (ledMeshes.length > 0) {
         });
         return found.size;
     }
+    function buildDeformationTargets(root) {
+        deformableMeshes.length = 0;
+        deformationRecords.clear();
+
+        root.traverse((object) => {
+            if (!object.isMesh || !object.geometry?.getAttribute("position")) return;
+
+            const materialNames = (Array.isArray(object.material) ? object.material : [object.material])
+                .filter(Boolean)
+                .map((material) => material.name || "")
+                .join(" ");
+            const descriptor = `${object.name || ""} ${materialNames}`.toLowerCase();
+
+            // Respond on the actual optical/eye surfaces, not on distant
+            // decorative parts of the mechanical housing.
+            if (!/(eyeball|lens|glass|light)/i.test(descriptor)) return;
+
+            // Give each interactive mesh its own position buffer so the
+            // deformation does not mutate shared GLTF geometry elsewhere.
+            object.geometry = object.geometry.clone();
+            const geometry = object.geometry;
+            const position = geometry.getAttribute("position");
+            deformationRecords.set(object, {
+                geometry,
+                position,
+                basePositions: new Float32Array(position.array),
+                wasDeformed: false
+            });
+            deformableMeshes.push(object);
+        });
+
+        console.info("[KNOWME Eye] Cursor deformation targets prepared:",
+            deformableMeshes.map((mesh) => mesh.name));
+    }
+
+    function setDeformationFromPointer(event) {
+        if (!modelReady || !deformableMeshes.length || !renderer) return;
+
+        const rect = canvas.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return;
+
+        // NDC derives directly from the canvas bounds, not the page or stage,
+        // preventing the common offset caused by using window coordinates.
+        eyePointerNdc.set(
+            ((event.clientX - rect.left) / rect.width) * 2 - 1,
+            -(((event.clientY - rect.top) / rect.height) * 2 - 1)
+        );
+
+        camera.updateMatrixWorld();
+        modelPivot.updateMatrixWorld(true);
+        eyeRaycaster.setFromCamera(eyePointerNdc, camera);
+        const intersections = eyeRaycaster.intersectObjects(deformableMeshes, false);
+        const hit = intersections[0];
+
+        if (!hit || !hit.face) {
+            targetDeformationStrength = 0;
+            return;
+        }
+
+        deformationObject = hit.object;
+        deformationPoint.copy(hit.object.worldToLocal(hit.point.clone()));
+        deformationNormal.copy(hit.face.normal).normalize();
+        targetDeformationStrength = 1;
+    }
+
+    function releaseLocalDeformation() {
+        targetDeformationStrength = 0;
+    }
+
+    function updateLocalDeformation(deltaSeconds) {
+        if (!deformationRecords.size) return;
+
+        // The cursor centre is updated immediately; only the indentation
+        // strength eases in/out. This avoids a visible lag or displaced centre.
+        deformationStrength = THREE.MathUtils.damp(
+            deformationStrength,
+            targetDeformationStrength,
+            18,
+            deltaSeconds
+        );
+        if (deformationStrength < 0.001 && targetDeformationStrength === 0) {
+            deformationStrength = 0;
+        }
+
+        for (const [object, record] of deformationRecords) {
+            const active = object === deformationObject && deformationStrength > 0;
+            if (!active && !record.wasDeformed) continue;
+
+            const array = record.position.array;
+            if (!active) {
+                array.set(record.basePositions);
+                record.wasDeformed = false;
+            } else {
+                const worldScale = object.getWorldScale(new THREE.Vector3());
+                const localScale = Math.max(0.0001, (Math.abs(worldScale.x) + Math.abs(worldScale.y) + Math.abs(worldScale.z)) / 3);
+                const radius = (modelRadius * 0.19) / localScale;
+                const maxDepth = (modelRadius * 0.045) / localScale;
+                const radiusSquared = radius * radius;
+                const base = record.basePositions;
+
+                for (let i = 0; i < array.length; i += 3) {
+                    const dx = base[i] - deformationPoint.x;
+                    const dy = base[i + 1] - deformationPoint.y;
+                    const dz = base[i + 2] - deformationPoint.z;
+                    const distanceSquared = dx * dx + dy * dy + dz * dz;
+
+                    if (distanceSquared >= radiusSquared) {
+                        array[i] = base[i];
+                        array[i + 1] = base[i + 1];
+                        array[i + 2] = base[i + 2];
+                        continue;
+                    }
+
+                    const normalizedDistance = Math.sqrt(distanceSquared) / radius;
+                    const falloffBase = Math.max(0, 1 - normalizedDistance * normalizedDistance);
+                    const falloff = falloffBase * falloffBase;
+                    const depth = maxDepth * falloff * deformationStrength;
+
+                    // A shallow, soft indentation follows the raycast surface
+                    // normal at the exact cursor hit point.
+                    array[i] = base[i] - deformationNormal.x * depth;
+                    array[i + 1] = base[i + 1] - deformationNormal.y * depth;
+                    array[i + 2] = base[i + 2] - deformationNormal.z * depth;
+                }
+                record.wasDeformed = true;
+            }
+
+            record.position.needsUpdate = true;
+            record.geometry.computeVertexNormals();
+            record.geometry.computeBoundingSphere();
+        }
+
+        if (deformationStrength === 0 && targetDeformationStrength === 0) {
+            deformationObject = null;
+        }
+    }
+
     function updateOrbitCamera() {
 
     const sinPolar = Math.sin(orbitPolar);
@@ -375,7 +551,8 @@ if (ledMeshes.length > 0) {
     const distance =
         modelRadius / Math.sin(limitingFov / 2);
 
-    cameraDistance = Math.max(3.6, distance * 1.16);
+    // A further ~5% enlargement over R11, retaining the existing viewport guard.
+    cameraDistance = Math.max(3.15, distance * 0.94);
 
     camera.aspect = aspect;
     camera.updateProjectionMatrix();
@@ -394,8 +571,13 @@ if (ledMeshes.length > 0) {
         renderOnce();
     }
 
-    const resizeObserver = new ResizeObserver(resize);
-    resizeObserver.observe(stage);
+    let resizeObserver = null;
+    if ("ResizeObserver" in window) {
+        resizeObserver = new ResizeObserver(resize);
+        resizeObserver.observe(stage);
+    } else {
+        window.addEventListener("resize", resize, { passive: true });
+    }
 
     // =====================================================
 
@@ -406,58 +588,48 @@ if (ledMeshes.length > 0) {
     canvas.style.cursor = "grab";
 
     canvas.addEventListener("pointerdown", (event) => {
-
         if (event.button !== 0) return;
 
         isDragging = true;
-
         lastPointerX = event.clientX;
         lastPointerY = event.clientY;
-
         canvas.style.cursor = "grabbing";
-
         canvas.setPointerCapture(event.pointerId);
-
+        setDeformationFromPointer(event);
         event.preventDefault();
     });
 
     canvas.addEventListener("pointermove", (event) => {
+        if (isDragging) {
+            const deltaX = event.clientX - lastPointerX;
+            const deltaY = event.clientY - lastPointerY;
+            lastPointerX = event.clientX;
+            lastPointerY = event.clientY;
 
-    if (!isDragging) return;
+            const sensitivity = 0.0045;
+            orbitAzimuth -= deltaX * sensitivity;
+            orbitPolar -= deltaY * sensitivity;
+            orbitPolar = THREE.MathUtils.clamp(orbitPolar, 0.25, Math.PI - 0.25);
+            updateOrbitCamera();
+            event.preventDefault();
+        }
 
-    const deltaX = event.clientX - lastPointerX;
-    const deltaY = event.clientY - lastPointerY;
+        // Hovering alone now produces a local response on the exact surface
+        // under the pointer; dragging keeps the same point locked to the cursor.
+        setDeformationFromPointer(event);
+        renderOnce();
+    }, { passive: false });
 
-    lastPointerX = event.clientX;
-    lastPointerY = event.clientY;
-
-    const sensitivity = 0.0045;
-
-    // Horizontal mouse movement.
-    orbitAzimuth -= deltaX * sensitivity;
-
-    // Vertical mouse movement.
-    orbitPolar -= deltaY * sensitivity;
-
-    orbitPolar = THREE.MathUtils.clamp(
-        orbitPolar,
-        0.25,
-        Math.PI - 0.25
-    );
-
-    updateOrbitCamera();
-    renderOnce();
-
-    event.preventDefault();
-
-}, { passive: false });
+    canvas.addEventListener("pointerleave", () => {
+        if (!isDragging) releaseLocalDeformation();
+    }, { passive: true });
 
     function stopCameraDrag(event) {
 
         if (!isDragging) return;
 
         isDragging = false;
-
+        releaseLocalDeformation();
         canvas.style.cursor = "grab";
 
         if (
@@ -472,10 +644,9 @@ if (ledMeshes.length > 0) {
     canvas.addEventListener("pointercancel", stopCameraDrag);
 
     canvas.addEventListener("lostpointercapture", () => {
-
         isDragging = false;
+        releaseLocalDeformation();
         canvas.style.cursor = "grab";
-
     });
 
 
@@ -485,20 +656,25 @@ if (ledMeshes.length > 0) {
         }
     }
 
-    function animate() {
+    let previousAnimationTime = 0;
+    function animate(now = performance.now()) {
         animationFrame = 0;
         if (disposed || !isPageVisible || !isIntersecting) return;
 
+        const deltaSeconds = previousAnimationTime
+            ? Math.min(0.05, Math.max(0.001, (now - previousAnimationTime) / 1000))
+            : 1 / 60;
+        previousAnimationTime = now;
+
         const elapsed = clock.getElapsedTime();
         if (modelReady) {
-
-    // Keep the eye facing forward by default.
-    // Only subtle vertical floating remains.
-
-    modelPivot.position.y = reducedMotion
-        ? 0
-        : Math.sin(elapsed * 0.72) * 0.018;
-}
+            // Keep the eye facing forward by default. Only subtle vertical
+            // floating remains; pointer response is handled locally on-surface.
+            modelPivot.position.y = reducedMotion
+                ? 0
+                : Math.sin(elapsed * 0.72) * 0.018;
+            updateLocalDeformation(deltaSeconds);
+        }
 
         renderer.render(scene, camera);
         animationFrame = requestAnimationFrame(animate);
@@ -514,14 +690,24 @@ if (ledMeshes.length > 0) {
         if (!animationFrame) return;
         cancelAnimationFrame(animationFrame);
         animationFrame = 0;
+        previousAnimationTime = 0;
     }
 
-    const intersectionObserver = new IntersectionObserver(([entry]) => {
-        isIntersecting = entry.isIntersecting;
-        if (isIntersecting) startRendering();
-        else stopRendering();
-    }, { threshold: 0.02 });
-    intersectionObserver.observe(stage);
+    let intersectionObserver = null;
+    if ("IntersectionObserver" in window) {
+        intersectionObserver = new IntersectionObserver(([entry]) => {
+            isIntersecting = Boolean(entry?.isIntersecting);
+            if (isIntersecting) {
+                renderOnce();
+                startRendering();
+            } else {
+                stopRendering();
+            }
+        }, { threshold: 0.02 });
+        intersectionObserver.observe(stage);
+    } else {
+        isIntersecting = true;
+    }
 
     document.addEventListener("visibilitychange", () => {
         isPageVisible = !document.hidden;
@@ -529,11 +715,13 @@ if (ledMeshes.length > 0) {
         else stopRendering();
     });
 
-    window.addEventListener("pagehide", () => {
-        disposed = true;
+    window.addEventListener("pagehide", (event) => {
         stopRendering();
-        resizeObserver.disconnect();
-        intersectionObserver.disconnect();
+        if (event.persisted) return;
+        disposed = true;
+        resizeObserver?.disconnect();
+        intersectionObserver?.disconnect();
+        window.removeEventListener("resize", resize);
         if (loadedModel) {
             const geometries = new Set();
             const materials = new Set();
@@ -557,7 +745,16 @@ if (ledMeshes.length > 0) {
         if (environmentTarget) environmentTarget.dispose();
         if (pmremGenerator) pmremGenerator.dispose();
         renderer.dispose();
-    }, { once: true });
+    });
+
+    window.addEventListener("pageshow", (event) => {
+        if (!event.persisted || disposed) return;
+        isPageVisible = !document.hidden;
+        isIntersecting = true;
+        resize();
+        renderOnce();
+        startRendering();
+    });
 
     // Initial layout; GLB callback repeats fitCamera after bounds are known.
     resize();

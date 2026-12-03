@@ -4,7 +4,7 @@
 {% block meta_description %}KNOWME Studio designs and engineers modern websites and web applications, with focused attention to user experience, reliable architecture and practical security.{% endblock %}
 
 {% block page_head %}
-<link rel="stylesheet" href="{{ url_for('static', filename='homepage-motion.css', v='20261123-rwd2') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='homepage-motion.css', v='20261203-two-video-r15') }}">
 {% endblock %}
 
 {% block content %}
@@ -14,8 +14,8 @@
     </div>
     <!-- HERO: keep the existing background video and robotic-eye model. -->
     <section class="hero km-hero" id="home" aria-labelledby="kmHeroTitle">
-        <video class="hero-video km-hero-video" autoplay muted loop playsinline preload="auto" aria-hidden="true">
-            <source src="{{ url_for('static', filename='videos/hero-bg.mp4') }}" type="video/mp4">
+        <video class="hero-video km-hero-video" autoplay muted loop playsinline preload="auto" poster="{{ url_for('static', filename='videos/hero-bg-poster.jpg', v='20261203-two-video-r15') }}" aria-hidden="true">
+            <source src="{{ url_for('static', filename='videos/hero-bg.mp4', v='20261203-two-video-r15') }}" type="video/mp4">
         </video>
         <div class="km-hero-overlay" aria-hidden="true"></div>
         <div class="km-hero-grid" aria-hidden="true"></div>
@@ -44,7 +44,7 @@
                 <canvas id="roboticEyeCanvas" aria-label="Interactive 3D KNOWME robotic eye model"></canvas>
                 <div class="robotic-eye-label">
                     <span class="eye-status-dot"></span>
-                    <span>KNOWME · VISUAL INTELLIGENCE</span>
+                    <span>LOADING ROBOTIC EYE</span>
                 </div>
                 <div class="km-eye-coordinate" aria-hidden="true">K / 01<br>VISUAL SYSTEM</div>
                 <a class="robotic-eye-credit" target="_blank" rel="noopener noreferrer" aria-label="Robotic Eye 3D model by Oleksii Rozumnyi, licensed under Creative Commons Attribution 4.0"></a>
@@ -203,10 +203,10 @@
             playsinline
             preload="auto"
             disablepictureinpicture
-            poster="{{ url_for('static', filename='videos/security-archive-poster.jpg') }}"
+            poster="{{ url_for('static', filename='videos/security-archive-poster.jpg', v='20261203-two-video-r15') }}"
             aria-hidden="true"
         >
-            <source src="{{ url_for('static', filename='videos/security-archive-montage.mp4') }}" type="video/mp4">
+            <source src="{{ url_for('static', filename='videos/security-archive-poster.mp4', v='20261203-two-video-r15') }}" type="video/mp4">
         </video>
         <div class="km-process-film-overlay" aria-hidden="true"></div>
         <div class="km-process-film-light km-process-film-light--red" aria-hidden="true"></div>
@@ -437,7 +437,7 @@
 
 </div>
 
-<script type="module" src="{{ url_for('static', filename='js/robotic_eye.js') }}"></script>
-<script defer src="{{ url_for('static', filename='js/homepage_motion.js', v='20261123-rwd2') }}"></script>
+<script type="module" src="{{ url_for('static', filename='js/homepage_motion.js', v='20261203-two-video-r15') }}"></script>
+<script type="module" src="{{ url_for('static', filename='js/robotic_eye.js', v='20261203-eye-r12') }}"></script>
 {% endblock %}
 

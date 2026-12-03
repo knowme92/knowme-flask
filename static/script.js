@@ -3222,66 +3222,7 @@ if (
 })();
 
 
-/* =========================================================
-   START PROJECT — INTERACTIVE NEON POINTER LIGHT
-   Decorative only; uses one animation frame at a time.
-========================================================= */
-
-(function initStartProjectPointerLight() {
-    "use strict";
-
-    const page = document.querySelector(".start-project-page");
-    const atmosphere = page?.querySelector(".sp-neon-atmosphere");
-    if (!page || !atmosphere) return;
-
-    const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-    const finePointer = window.matchMedia?.("(hover: hover) and (pointer: fine)").matches ?? false;
-    if (reducedMotion || !finePointer) return;
-
-    let frameId = 0;
-    let currentX = window.innerWidth * 0.5;
-    let currentY = window.innerHeight * 0.42;
-    let targetX = currentX;
-    let targetY = currentY;
-    let currentOpacity = 0;
-    let targetOpacity = 0;
-
-    function animatePointerLight() {
-        frameId = 0;
-        currentX += (targetX - currentX) * 0.14;
-        currentY += (targetY - currentY) * 0.14;
-        currentOpacity += (targetOpacity - currentOpacity) * 0.12;
-
-        const bounds = atmosphere.getBoundingClientRect();
-        atmosphere.style.setProperty("--sp-pointer-x", `${currentX - bounds.left}px`);
-        atmosphere.style.setProperty("--sp-pointer-y", `${currentY - bounds.top}px`);
-        atmosphere.style.setProperty("--sp-pointer-opacity", currentOpacity.toFixed(3));
-
-        const stillMoving = Math.abs(targetX - currentX) > 0.7
-            || Math.abs(targetY - currentY) > 0.7
-            || Math.abs(targetOpacity - currentOpacity) > 0.01;
-
-        if (stillMoving) frameId = window.requestAnimationFrame(animatePointerLight);
-    }
-
-    page.addEventListener("pointermove", (event) => {
-        if (event.pointerType === "touch") return;
-        targetX = event.clientX;
-        targetY = event.clientY;
-        targetOpacity = 1;
-        if (!frameId) frameId = window.requestAnimationFrame(animatePointerLight);
-    }, { passive: true });
-
-    page.addEventListener("pointerleave", () => {
-        targetOpacity = 0;
-        if (!frameId) frameId = window.requestAnimationFrame(animatePointerLight);
-    }, { passive: true });
-
-    window.addEventListener("blur", () => {
-        targetOpacity = 0;
-        if (!frameId) frameId = window.requestAnimationFrame(animatePointerLight);
-    });
-})();
+/* Route-only pointer water motion is owned by start_project_ai_builder.js. */
 
 /* =========================================================
    START PROJECT — LIVE MOBILE HEADER OFFSET

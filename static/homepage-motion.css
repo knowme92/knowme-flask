@@ -2382,7 +2382,6 @@
 .km-home .km-architecture-orbit { transform: none !important; border-radius: 50% !important; }
 .km-home .km-architecture-orbit::before,
 .km-home .km-architecture-orbit::after { animation: none !important; opacity: 0 !important; }
-.km-home .km-security-landscape { display: none !important; }
 .km-home .km-security-book-section.is-landscape-fallback .km-security-sticky {
     background-image:
       radial-gradient(ellipse at 50% 58%, rgba(54,112,190,.08), transparent 54%),
@@ -3582,4 +3581,105 @@
     .km-home .km-service-card,
     .km-home .km-architecture-motion-track,
     .km-home .km-architecture-motion-dot { scroll-behavior: auto !important; }
+}
+
+/* ================================================================
+   POINTER-DRIVEN THREE.JS TEXT WELL
+   Real DOM text stays selectable and accessible; each glyph moves on a
+   shallow 3D surface while the transparent Three.js lens shades the bowl.
+================================================================ */
+.km-home .km-security-text-well-canvas {
+    position: absolute;
+    z-index: 3;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    opacity: .88;
+}
+.km-home .km-text-well-surface {
+    perspective: 980px;
+    transform-style: preserve-3d;
+}
+.km-home .km-well-word {
+    display: inline-block;
+    white-space: nowrap;
+    transform-style: preserve-3d;
+}
+.km-home .km-well-glyph {
+    display: inline-block;
+    position: relative;
+    transform-origin: 50% 58%;
+    transform-style: preserve-3d;
+    backface-visibility: hidden;
+}
+@media (max-width: 900px), (prefers-reduced-motion: reduce) {
+    .km-home .km-security-text-well-canvas { display: none !important; }
+}
+.km-home .km-well-word.km-well-unit {
+    transform-origin: 50% 58%;
+    transform-style: preserve-3d;
+    backface-visibility: hidden;
+}
+
+
+/* Adaptive rendering profile: preserve both homepage video surfaces in every
+   graphics tier; only nonessential decorative animation is reduced. */
+.km-home.km-performance-low .km-hero {
+    background:
+      radial-gradient(ellipse at 18% 46%, rgba(183, 30, 60, .22), transparent 38%),
+      radial-gradient(ellipse at 78% 42%, rgba(36, 105, 205, .18), transparent 40%),
+      linear-gradient(135deg, #030711, #08172b 58%, #050914);
+}
+.km-home.km-performance-low .km-process-montage {
+    display: block !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+}
+.km-home.km-performance-low .km-process-film {
+    background: #071329 url("videos/security-archive-poster.jpg") center / cover no-repeat;
+}
+.km-home.km-performance-low .km-process-film-overlay {
+    opacity: .82;
+}
+.km-home.km-performance-low .km-security-book-glow,
+.km-home.km-performance-low .km-security-book-stage::before,
+.km-home.km-performance-low .km-book-page--left::after,
+.km-home.km-performance-low .km-book-page--right::after,
+.km-home.km-performance-low .km-service-card,
+.km-home.km-performance-low .km-architecture-orbit {
+    animation: none !important;
+}
+.km-home.km-performance-balanced .km-book-page--left::after,
+.km-home.km-performance-balanced .km-book-page--right::after,
+.km-home.km-performance-balanced .km-security-book-glow {
+    animation-duration: 14s;
+}
+
+.km-home.km-performance-low *,
+.km-home.km-performance-low *::before,
+.km-home.km-performance-low *::after {
+    animation-play-state: paused !important;
+}
+
+.km-home.km-reduced-motion *,
+.km-home.km-reduced-motion *::before,
+.km-home.km-reduced-motion *::after {
+    animation: none !important;
+    scroll-behavior: auto !important;
+}
+
+/* Balanced tier keeps the book and primary 3D interactions, while pausing
+   secondary ambient loops that compete for compositing and GPU time. */
+.km-home.km-performance-balanced .km-service-card,
+.km-home.km-performance-balanced .km-service-visual--ui i,
+.km-home.km-performance-balanced .km-service-visual--app,
+.km-home.km-performance-balanced .km-service-visual--app::after,
+.km-home.km-performance-balanced .km-service-visual--data i,
+.km-home.km-performance-balanced .km-service-visual--ai div,
+.km-home.km-performance-balanced .km-services-wave-mark,
+.km-home.km-performance-balanced .km-architecture-wave,
+.km-home.km-performance-balanced .km-architecture-orbit {
+    animation: none !important;
 }

@@ -1,0 +1,710 @@
+/* KNOWME Start Project — Chat Visual Layer
+   Route-only appearance. Existing chat/API behavior and global styles are unchanged. */
+.start-project-page .sp-ai-chat-panel {
+    position: relative !important;
+    isolation: isolate !important;
+    overflow: hidden !important;
+    border: 1px solid transparent !important;
+    border-radius: 19px !important;
+    background:
+        linear-gradient(145deg, rgba(8, 15, 27, .68), rgba(5, 11, 21, .72)) padding-box,
+        linear-gradient(128deg,
+            rgba(255, 61, 88, .88) 0%,
+            rgba(245, 249, 255, .62) 43%,
+            rgba(54, 157, 255, .82) 76%,
+            rgba(255, 61, 88, .48) 100%) border-box !important;
+    box-shadow:
+        0 22px 60px rgba(0, 0, 0, .30),
+        0 0 24px rgba(50, 151, 255, .08),
+        0 0 22px rgba(255, 55, 82, .06),
+        inset 0 1px 0 rgba(255, 255, 255, .12) !important;
+    -webkit-backdrop-filter: blur(24px) saturate(155%) !important;
+    backdrop-filter: blur(24px) saturate(155%) !important;
+}
+
+.start-project-page .sp-ai-chat-panel::before {
+    content: "" !important;
+    display: block !important;
+    position: absolute !important;
+    z-index: 0 !important;
+    inset: 0 !important;
+    pointer-events: none !important;
+    opacity: .76 !important;
+    background:
+        radial-gradient(ellipse at 4% 0%, rgba(255, 58, 83, .13), transparent 38%),
+        radial-gradient(ellipse at 100% 100%, rgba(44, 145, 255, .15), transparent 42%),
+        linear-gradient(rgba(209, 231, 255, .035) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(209, 231, 255, .035) 1px, transparent 1px);
+    background-size: auto, auto, 34px 34px, 34px 34px;
+    mask-image: linear-gradient(180deg, #000 0%, rgba(0,0,0,.72) 55%, transparent 100%);
+}
+
+.start-project-page .sp-ai-chat-panel::after {
+    content: "" !important;
+    display: block !important;
+    position: absolute !important;
+    z-index: 2 !important;
+    right: 5% !important;
+    bottom: 0 !important;
+    left: 5% !important;
+    height: 1px !important;
+    pointer-events: none !important;
+    background: linear-gradient(90deg, transparent, rgba(255, 62, 88, .88), rgba(255,255,255,.86) 48%, rgba(56, 158, 255, .92), transparent) !important;
+    box-shadow: 0 0 10px rgba(255,255,255,.20), 0 0 18px rgba(56,158,255,.22) !important;
+    opacity: .88 !important;
+}
+
+.start-project-page .sp-ai-chat-panel > .sp-ai-chat-three-canvas {
+    display: block !important;
+    position: absolute !important;
+    z-index: 1 !important;
+    inset: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    border: 0 !important;
+    opacity: .68 !important;
+    pointer-events: none !important;
+    mix-blend-mode: screen;
+    filter: drop-shadow(0 0 7px rgba(50, 151, 255, .18)) drop-shadow(0 0 5px rgba(255, 58, 83, .12));
+}
+
+.start-project-page .sp-ai-chat-panel[data-sp-chat-three="fallback"] > .sp-ai-chat-three-canvas {
+    display: none !important;
+}
+
+.start-project-page .sp-ai-chat-panel > *:not(.sp-ai-chat-three-canvas) {
+    position: relative;
+    z-index: 3;
+}
+
+.start-project-page .sp-ai-chat-panel > .sp-ai-model-picker-chat {
+    border-color: rgba(219, 232, 248, .24) !important;
+    background:
+        linear-gradient(115deg, rgba(255, 58, 83, .075), transparent 42%, rgba(53, 157, 255, .09)),
+        rgba(5, 13, 24, .58) !important;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.09), 0 8px 24px rgba(0,0,0,.16) !important;
+}
+
+.start-project-page .sp-ai-model-picker-chat select,
+.start-project-page .sp-ai-model-picker-chat .sp-ai-select-trigger {
+    border-color: rgba(180, 211, 240, .30) !important;
+    background: rgba(5, 13, 25, .80) !important;
+    color: #f4f8ff !important;
+}
+
+.start-project-page .sp-ai-panel-top {
+    border-bottom: 1px solid rgba(227, 238, 250, .17) !important;
+    padding-bottom: 14px !important;
+}
+
+.start-project-page .sp-ai-panel-title h3 {
+    color: #fff !important;
+    text-shadow: 0 0 14px rgba(255,255,255,.14), 0 0 18px rgba(54,157,255,.12);
+}
+
+.start-project-page .sp-ai-panel-icon {
+    border: 1px solid rgba(237, 246, 255, .64) !important;
+    background: linear-gradient(145deg, rgba(255, 55, 82, .88), rgba(50, 141, 232, .86)) !important;
+    color: #fff !important;
+    box-shadow: 0 0 13px rgba(255, 55, 82, .25), 0 0 21px rgba(52, 150, 255, .20) !important;
+}
+
+.start-project-page .sp-ai-status i {
+    background: #f4f8ff !important;
+    box-shadow: 0 0 8px rgba(255,255,255,.88), 0 0 15px rgba(62,158,255,.76) !important;
+}
+
+.start-project-page .sp-ai-messages {
+    position: relative;
+    border-top: 1px solid rgba(238, 245, 253, .06) !important;
+    border-bottom: 1px solid rgba(238, 245, 253, .10) !important;
+    background: linear-gradient(90deg, rgba(255,58,83,.025), transparent 36%, rgba(54,157,255,.035)) !important;
+    scrollbar-color: rgba(120, 177, 231, .38) transparent;
+}
+
+.start-project-page .sp-ai-message-bubble {
+    padding: 10px 13px !important;
+    border: 1px solid rgba(220, 235, 251, .13) !important;
+    border-left: 2px solid rgba(255, 79, 100, .76) !important;
+    border-radius: 4px 12px 12px 12px !important;
+    background: linear-gradient(118deg, rgba(255, 61, 88, .075), rgba(13, 29, 47, .48) 48%, rgba(47, 139, 220, .075)) !important;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.045), 0 7px 18px rgba(0,0,0,.10) !important;
+    -webkit-backdrop-filter: blur(12px) saturate(145%) !important;
+    backdrop-filter: blur(12px) saturate(145%) !important;
+}
+
+.start-project-page .sp-ai-message-bubble strong {
+    display: block !important;
+    color: #f4f8ff !important;
+    text-shadow: 0 0 10px rgba(255,255,255,.16), 0 0 12px rgba(255,65,88,.16);
+}
+
+.start-project-page .sp-ai-message-user .sp-ai-message-bubble {
+    border: 1px solid rgba(73, 163, 255, .30) !important;
+    border-right: 2px solid rgba(87, 177, 255, .92) !important;
+    border-left: 1px solid rgba(255,255,255,.12) !important;
+    border-radius: 12px 4px 12px 12px !important;
+    background: linear-gradient(115deg, rgba(46, 115, 190, .20), rgba(8, 22, 39, .56) 55%, rgba(255, 59, 87, .075)) !important;
+}
+
+.start-project-page .sp-ai-message-user .sp-ai-message-bubble p {
+    color: rgba(245, 249, 255, .97) !important;
+}
+
+.start-project-page .sp-ai-message-error .sp-ai-message-bubble {
+    border-color: rgba(255, 93, 111, .38) !important;
+    border-left-color: #ff536b !important;
+    background: rgba(80, 17, 31, .32) !important;
+}
+
+.start-project-page .sp-ai-message-avatar {
+    border: 1px solid rgba(239, 247, 255, .60) !important;
+    background: linear-gradient(145deg, #e93c57, #287fc2) !important;
+    color: #fff !important;
+    box-shadow: 0 0 12px rgba(255, 61, 88, .18), 0 0 14px rgba(49, 147, 237, .16) !important;
+}
+
+.start-project-page .sp-ai-suggestions button {
+    min-height: 31px !important;
+    border: 1px solid rgba(203, 225, 246, .20) !important;
+    background: linear-gradient(105deg, rgba(255, 59, 84, .065), rgba(255,255,255,.025) 48%, rgba(55, 151, 244, .075)) !important;
+    color: rgba(237, 245, 255, .86) !important;
+}
+
+.start-project-page .sp-ai-suggestions button:hover,
+.start-project-page .sp-ai-suggestions button:focus-visible {
+    border-color: rgba(230, 241, 252, .56) !important;
+    box-shadow: 0 0 12px rgba(255, 60, 84, .10), 0 0 16px rgba(55, 151, 244, .16) !important;
+}
+
+.start-project-page .sp-ai-composer {
+    position: relative !important;
+    isolation: isolate;
+    display: grid !important;
+    gap: 10px !important;
+    padding: 12px !important;
+    border: 1px solid transparent !important;
+    border-radius: 14px !important;
+    background:
+        linear-gradient(145deg, rgba(4, 10, 19, .88), rgba(8, 18, 31, .82)) padding-box,
+        linear-gradient(112deg, rgba(255, 62, 88, .82), rgba(246, 250, 255, .58) 46%, rgba(54, 157, 255, .88)) border-box !important;
+    box-shadow: 0 9px 27px rgba(0,0,0,.20), 0 0 16px rgba(51,150,241,.09), inset 0 1px 0 rgba(255,255,255,.08) !important;
+    -webkit-backdrop-filter: blur(22px) saturate(155%) !important;
+    backdrop-filter: blur(22px) saturate(155%) !important;
+}
+
+.start-project-page .sp-ai-composer:focus-within {
+    border-color: transparent !important;
+    background:
+        linear-gradient(145deg, rgba(7, 15, 27, .93), rgba(9, 21, 36, .90)) padding-box,
+        linear-gradient(112deg, #ff405c, rgba(255,255,255,.92) 48%, #3c9eff) border-box !important;
+    box-shadow: 0 0 0 2px rgba(255,255,255,.055), 0 0 17px rgba(255,55,82,.16), 0 0 24px rgba(49,151,255,.17) !important;
+}
+
+.start-project-page .sp-ai-composer textarea {
+    min-height: 68px !important;
+    padding: 4px 3px !important;
+    color: #f7faff !important;
+    caret-color: #ff526c !important;
+    line-height: 1.65 !important;
+}
+
+.start-project-page .sp-ai-composer textarea::placeholder {
+    color: rgba(208, 222, 240, .58) !important;
+}
+
+.start-project-page .sp-ai-composer-bottom {
+    min-height: 38px;
+    align-items: center !important;
+    gap: 12px !important;
+    padding-top: 8px;
+    border-top: 1px solid rgba(225, 238, 251, .10);
+}
+
+.start-project-page .sp-ai-composer-hint {
+    max-width: 62%;
+    color: rgba(202, 220, 240, .66) !important;
+    line-height: 1.5 !important;
+}
+
+.start-project-page .sp-ai-send-button {
+    min-width: 84px !important;
+    min-height: 37px !important;
+    align-self: center !important;
+    border: 1px solid rgba(246, 250, 255, .68) !important;
+    border-radius: 10px !important;
+    background: linear-gradient(112deg, #e93a56 0%, #a94770 43%, #317fc4 100%) !important;
+    color: #fff !important;
+    box-shadow: 0 7px 20px rgba(220, 49, 78, .19), 0 0 17px rgba(55, 146, 226, .17), inset 0 1px 0 rgba(255,255,255,.24) !important;
+}
+
+.start-project-page .sp-ai-send-button:hover:not(:disabled) {
+    box-shadow: 0 9px 24px rgba(220, 49, 78, .23), 0 0 22px rgba(55, 146, 226, .22), inset 0 1px 0 rgba(255,255,255,.28) !important;
+}
+
+.start-project-page .sp-ai-disclaimer {
+    color: rgba(190, 208, 230, .52) !important;
+}
+
+@media (max-width: 700px) {
+    .start-project-page .sp-ai-chat-panel {
+        border-radius: 15px !important;
+    }
+    .start-project-page .sp-ai-chat-panel > .sp-ai-chat-three-canvas {
+        opacity: .46 !important;
+    }
+    .start-project-page .sp-ai-composer {
+        padding: 10px !important;
+    }
+    .start-project-page .sp-ai-composer-bottom {
+        align-items: flex-end !important;
+    }
+    .start-project-page .sp-ai-send-button {
+        min-width: 74px !important;
+        min-height: 35px !important;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .start-project-page .sp-ai-chat-panel::before,
+    .start-project-page .sp-ai-chat-panel::after {
+        animation: none !important;
+        transition: none !important;
+    }
+}
+
+
+/* ========================================================================
+   KNOWME START PROJECT — TABLET & PHONE CHAT LAYOUT
+   Responsive-only refinements. Desktop styling and chat behavior are intact.
+======================================================================== */
+@media (min-width: 701px) and (max-width: 1180px) {
+    .start-project-page .sp-ai-builder-grid {
+        grid-template-columns: minmax(0, 1fr) !important;
+        align-items: start;
+    }
+    .start-project-page .sp-ai-chat-panel {
+        width: 100%;
+        min-width: 0;
+        min-height: 560px !important;
+        padding: clamp(16px, 2.2vw, 22px) !important;
+    }
+    .start-project-page .sp-ai-model-picker-chat,
+    .start-project-page .sp-ai-messages,
+    .start-project-page .sp-ai-composer {
+        min-width: 0;
+        width: 100%;
+    }
+    .start-project-page .sp-ai-messages {
+        min-height: 250px !important;
+        max-height: min(44vh, 410px) !important;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+    }
+    .start-project-page .sp-ai-suggestions {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        align-items: stretch;
+        gap: 8px;
+    }
+    .start-project-page .sp-ai-suggestions button {
+        min-width: 0;
+        min-height: 42px !important;
+        white-space: normal;
+        line-height: 1.4;
+    }
+    .start-project-page .sp-ai-composer textarea {
+        min-height: 82px !important;
+        font-size: 16px !important;
+    }
+    .start-project-page .sp-ai-send-button {
+        min-height: 44px !important;
+    }
+}
+
+@media (max-width: 700px) {
+    .start-project-page .sp-ai-builder,
+    .start-project-page .sp-ai-builder-grid,
+    .start-project-page .sp-ai-chat-panel,
+    .start-project-page .sp-ai-model-picker-chat,
+    .start-project-page .sp-ai-messages,
+    .start-project-page .sp-ai-composer {
+        min-width: 0 !important;
+        max-width: 100%;
+    }
+    .start-project-page .sp-ai-chat-panel {
+        min-height: 0 !important;
+        height: auto;
+        padding: clamp(11px, 3vw, 15px) !important;
+        gap: 0;
+    }
+    .start-project-page .sp-ai-model-picker-chat {
+        display: grid !important;
+        grid-template-columns: minmax(0, 1fr) !important;
+        align-items: stretch !important;
+        gap: 8px !important;
+        margin-bottom: 12px !important;
+        padding: 11px !important;
+    }
+    .start-project-page .sp-ai-model-picker-copy,
+    .start-project-page .sp-ai-chat-panel > .sp-ai-model-picker-chat > .sp-ai-select-control {
+        grid-column: 1 !important;
+        grid-row: auto !important;
+        width: 100%;
+        min-width: 0;
+    }
+    .start-project-page .sp-ai-chat-panel .sp-ai-select-control,
+    .start-project-page .sp-ai-chat-panel .sp-ai-select-trigger {
+        width: 100%;
+        min-width: 0;
+    }
+    .start-project-page .sp-ai-chat-panel .sp-ai-select-trigger {
+        min-height: 46px;
+        font-size: 13px;
+        touch-action: manipulation;
+    }
+    .start-project-page .sp-ai-panel-top {
+        align-items: center !important;
+        flex-wrap: wrap;
+        gap: 9px 12px;
+        padding-bottom: 11px !important;
+    }
+    .start-project-page .sp-ai-panel-title {
+        min-width: 0;
+        flex: 1 1 180px;
+    }
+    .start-project-page .sp-ai-panel-title h3 {
+        font-size: clamp(13px, 3.7vw, 16px);
+        overflow-wrap: anywhere;
+    }
+    .start-project-page .sp-ai-status {
+        flex: 0 0 auto;
+        min-height: 28px;
+    }
+    .start-project-page .sp-ai-messages {
+        min-height: 210px !important;
+        max-height: min(44svh, 360px) !important;
+        flex: 0 1 auto !important;
+        padding: 13px 2px 11px !important;
+        overflow-x: hidden;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        -webkit-overflow-scrolling: touch;
+    }
+    .start-project-page .sp-ai-message {
+        width: 100%;
+        max-width: 100% !important;
+        min-width: 0;
+        gap: 8px;
+    }
+    .start-project-page .sp-ai-message-bubble {
+        min-width: 0;
+        max-width: 100%;
+        overflow-wrap: anywhere;
+        word-break: normal;
+    }
+    .start-project-page .sp-ai-suggestions {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 7px;
+        margin: 10px 0 !important;
+    }
+    .start-project-page .sp-ai-suggestions button {
+        width: 100%;
+        min-width: 0;
+        min-height: 42px !important;
+        padding: 8px 11px !important;
+        text-align: left;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        font-size: 11px !important;
+        line-height: 1.4;
+        touch-action: manipulation;
+    }
+    .start-project-page .sp-ai-composer {
+        display: grid !important;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 9px !important;
+        padding: 10px !important;
+    }
+    .start-project-page .sp-ai-composer textarea {
+        display: block;
+        width: 100%;
+        min-width: 0;
+        min-height: 82px !important;
+        max-height: 180px;
+        padding: 5px !important;
+        font-size: 16px !important;
+        line-height: 1.5 !important;
+        resize: vertical;
+    }
+    .start-project-page .sp-ai-composer-bottom {
+        display: flex !important;
+        align-items: center !important;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 9px !important;
+        min-width: 0;
+    }
+    .start-project-page .sp-ai-composer-hint {
+        flex: 1 1 145px;
+        max-width: none !important;
+        min-width: 0;
+        font-size: 9px !important;
+    }
+    .start-project-page .sp-ai-send-button {
+        min-width: 92px !important;
+        min-height: 44px !important;
+        padding-inline: 13px !important;
+        flex: 0 0 auto;
+        touch-action: manipulation;
+    }
+    .start-project-page .sp-ai-disclaimer {
+        margin: 8px 1px 0 !important;
+        font-size: 9px !important;
+        line-height: 1.55;
+    }
+    .start-project-page .sp-ai-chat-panel > .sp-ai-chat-three-canvas {
+        opacity: .38 !important;
+    }
+}
+
+@media (max-width: 390px) {
+    .start-project-page .sp-ai-panel-title {
+        flex-basis: 145px;
+    }
+    .start-project-page .sp-ai-panel-icon,
+    .start-project-page .sp-ai-message-avatar {
+        width: 30px;
+        height: 30px;
+        flex-basis: 30px;
+    }
+    .start-project-page .sp-ai-messages {
+        min-height: 190px !important;
+        max-height: min(40svh, 300px) !important;
+    }
+    .start-project-page .sp-ai-composer-bottom {
+        align-items: stretch !important;
+    }
+    .start-project-page .sp-ai-composer-hint {
+        flex-basis: 100%;
+    }
+    .start-project-page .sp-ai-send-button {
+        margin-left: auto;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .start-project-page .sp-ai-chat-panel > .sp-ai-chat-three-canvas {
+        opacity: .22 !important;
+    }
+}
+
+
+/* ========================================================================
+   R19 — CONVERSATION SPACE + WIDER LIVE PREVIEW
+   Scope: Start Project AI Builder only. No API or message-flow changes.
+======================================================================== */
+.start-project-page .sp-ai-chat-panel {
+    border-radius: 25px !important;
+}
+
+.start-project-page .sp-ai-message-bubble,
+.start-project-page .sp-ai-message-user .sp-ai-message-bubble {
+    border-radius: 16px !important;
+}
+
+.start-project-page .sp-ai-composer {
+    border-radius: 19px !important;
+}
+
+.start-project-page .sp-ai-chat-panel > .sp-ai-model-picker-chat {
+    border-radius: 16px !important;
+}
+
+@media (min-width: 1181px) {
+    .start-project-page .sp-ai-builder-grid {
+        grid-template-columns: minmax(300px, .72fr) minmax(0, 1.28fr) !important;
+        align-items: stretch !important;
+        gap: 20px !important;
+    }
+
+    .start-project-page .sp-ai-chat-panel {
+        min-height: clamp(720px, 82vh, 900px) !important;
+        height: 100%;
+    }
+
+    .start-project-page .sp-ai-messages {
+        flex: 1 1 auto !important;
+        min-height: 430px !important;
+        max-height: none !important;
+        overflow-y: auto !important;
+        overscroll-behavior: contain;
+        scrollbar-gutter: stable;
+    }
+
+    .start-project-page .sp-ai-suggestions,
+    .start-project-page .sp-ai-composer,
+    .start-project-page .sp-ai-disclaimer {
+        flex: 0 0 auto;
+    }
+
+    .start-project-page .sp-ai-canvas-column,
+    .start-project-page .sp-ai-live-preview,
+    .start-project-page .sp-ai-preview-browser {
+        min-width: 0;
+        width: 100%;
+        max-width: none;
+    }
+}
+
+@media (min-width: 701px) and (max-width: 1180px) {
+    .start-project-page .sp-ai-chat-panel {
+        min-height: 700px !important;
+    }
+
+    .start-project-page .sp-ai-messages {
+        min-height: 340px !important;
+        max-height: min(55vh, 510px) !important;
+        flex: 1 1 auto !important;
+    }
+}
+
+@media (max-width: 700px) {
+    .start-project-page .sp-ai-chat-panel {
+        min-height: 660px !important;
+        border-radius: 21px !important;
+    }
+
+    .start-project-page .sp-ai-messages {
+        min-height: 280px !important;
+        max-height: min(54svh, 460px) !important;
+        flex: 1 1 auto !important;
+        padding-bottom: 14px !important;
+    }
+
+    .start-project-page .sp-ai-message-bubble,
+    .start-project-page .sp-ai-message-user .sp-ai-message-bubble {
+        border-radius: 15px !important;
+    }
+
+    .start-project-page .sp-ai-composer {
+        border-radius: 17px !important;
+    }
+}
+
+@media (max-width: 390px) {
+    .start-project-page .sp-ai-chat-panel {
+        min-height: 640px !important;
+    }
+
+    .start-project-page .sp-ai-messages {
+        min-height: 260px !important;
+        max-height: min(52svh, 420px) !important;
+    }
+}
+
+
+/* R21 — persistent, scrollable conversation history. The composer remains
+   below the message viewport so visitors can review older turns at any time. */
+.start-project-page .sp-ai-chat-panel {
+    min-height: 680px;
+}
+.start-project-page .sp-ai-messages {
+    flex: 1 1 auto;
+    min-height: 280px;
+    max-height: min(64vh, 620px);
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+    overscroll-behavior: contain;
+    scroll-behavior: smooth;
+    scrollbar-gutter: stable;
+    -webkit-overflow-scrolling: touch;
+}
+.start-project-page .sp-ai-messages::-webkit-scrollbar { width: 7px; }
+.start-project-page .sp-ai-messages::-webkit-scrollbar-track {
+    border-radius: 999px;
+    background: rgba(5, 12, 20, .24);
+}
+.start-project-page .sp-ai-messages::-webkit-scrollbar-thumb {
+    border: 1px solid rgba(220, 239, 252, .13);
+    border-radius: 999px;
+    background: linear-gradient(180deg, rgba(255, 85, 111, .68), rgba(76, 164, 245, .74));
+}
+.start-project-page .sp-ai-messages::-webkit-scrollbar-thumb:hover {
+    background: linear-gradient(180deg, rgba(255, 105, 128, .86), rgba(96, 184, 255, .9));
+}
+@media (max-width: 700px) {
+    .start-project-page .sp-ai-chat-panel { min-height: 620px; }
+    .start-project-page .sp-ai-messages {
+        min-height: 250px;
+        max-height: min(58vh, 520px);
+    }
+}
+@media (max-width: 420px) {
+    .start-project-page .sp-ai-chat-panel { min-height: 590px; }
+    .start-project-page .sp-ai-messages { min-height: 230px; }
+}
+
+
+/* ========================================================================
+   R22 — FIXED CHAT VIEWPORT / ISOLATED SCROLL
+   Chat history scrolls inside its own viewport. New messages never grow the
+   panel or push the page/Live Preview down. Composer remains visible.
+======================================================================== */
+.start-project-page .sp-ai-chat-panel {
+    display: flex !important;
+    flex-direction: column !important;
+    height: clamp(640px, 82vh, 880px) !important;
+    min-height: 0 !important;
+    max-height: calc(100svh - 148px) !important;
+    overflow: hidden !important;
+}
+.start-project-page .sp-ai-chat-panel > .sp-ai-model-picker-chat,
+.start-project-page .sp-ai-chat-panel > .sp-ai-panel-top,
+.start-project-page .sp-ai-chat-panel > .sp-ai-suggestions,
+.start-project-page .sp-ai-chat-panel > .sp-ai-composer,
+.start-project-page .sp-ai-chat-panel > .sp-ai-disclaimer {
+    flex: 0 0 auto !important;
+}
+.start-project-page .sp-ai-chat-panel > .sp-ai-messages {
+    display: flex !important;
+    flex: 1 1 0% !important;
+    height: 0 !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+    overscroll-behavior-y: contain !important;
+    -webkit-overflow-scrolling: touch !important;
+    touch-action: pan-y !important;
+    scrollbar-gutter: stable both-edges;
+    scroll-behavior: smooth;
+}
+@media (min-width: 701px) and (max-width: 1180px) {
+    .start-project-page .sp-ai-chat-panel {
+        height: clamp(620px, 78vh, 820px) !important;
+        max-height: none !important;
+    }
+    .start-project-page .sp-ai-chat-panel > .sp-ai-messages {
+        min-height: 0 !important;
+        max-height: none !important;
+    }
+}
+@media (max-width: 700px) {
+    .start-project-page .sp-ai-chat-panel {
+        height: clamp(570px, 78svh, 760px) !important;
+        min-height: 0 !important;
+        max-height: none !important;
+    }
+    .start-project-page .sp-ai-chat-panel > .sp-ai-messages {
+        min-height: 0 !important;
+        max-height: none !important;
+        padding-bottom: 16px !important;
+    }
+}
+@media (max-width: 420px) {
+    .start-project-page .sp-ai-chat-panel {
+        height: clamp(560px, 80svh, 700px) !important;
+    }
+}

@@ -1,0 +1,3300 @@
+/* KNOWME Studio — Start Project AI Website Builder
+   All rules are scoped to this route. Global style.css remains untouched. */
+.start-project-page .sp-ai-builder,
+.start-project-page .sp-project-details-heading {
+    width: min(100%, 1540px);
+    margin-inline: auto;
+}
+
+.start-project-page .sp-ai-builder {
+    position: relative;
+    isolation: isolate;
+    margin: 30px auto 42px;
+    padding: clamp(16px, 2.3vw, 30px);
+    overflow: hidden;
+    border: 1px solid rgba(125, 164, 220, .19);
+    border-radius: 24px;
+    background:
+        radial-gradient(circle at 8% 0%, rgba(53, 117, 202, .14), transparent 34%),
+        radial-gradient(circle at 100% 70%, rgba(112, 72, 178, .12), transparent 34%),
+        linear-gradient(145deg, rgba(8, 15, 27, .97), rgba(7, 11, 19, .98));
+    box-shadow: 0 28px 90px rgba(0, 0, 0, .36), inset 0 1px 0 rgba(255, 255, 255, .035);
+    color: #edf4ff;
+}
+
+.start-project-page .sp-ai-builder::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    pointer-events: none;
+    opacity: .2;
+    background-image: linear-gradient(rgba(134, 174, 231, .08) 1px, transparent 1px), linear-gradient(90deg, rgba(134, 174, 231, .08) 1px, transparent 1px);
+    background-size: 38px 38px;
+    mask-image: linear-gradient(to bottom, #000, transparent 88%);
+}
+
+.start-project-page .sp-ai-builder-heading,
+.start-project-page .sp-ai-blueprint-heading,
+.start-project-page .sp-ai-panel-top,
+.start-project-page .sp-ai-blueprint-footer,
+.start-project-page .sp-ai-composer-bottom,
+.start-project-page .sp-ai-subhead {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+}
+
+.start-project-page .sp-ai-builder-heading {
+    align-items: flex-end;
+    margin-bottom: 22px;
+}
+
+.start-project-page .sp-ai-heading-copy {
+    max-width: 720px;
+}
+
+.start-project-page .sp-ai-eyebrow {
+    display: inline-flex;
+    color: #80b8ff;
+    font-size: 9px;
+    font-weight: 900;
+    letter-spacing: .2em;
+    line-height: 1.4;
+    text-transform: uppercase;
+}
+
+.start-project-page .sp-ai-builder-heading h2,
+.start-project-page .sp-project-details-heading h2 {
+    margin: 9px 0 8px;
+    color: #f4f8ff;
+    font-size: clamp(25px, 3.1vw, 39px);
+    font-weight: 850;
+    letter-spacing: -.045em;
+    line-height: 1.06;
+}
+
+.start-project-page .sp-ai-builder-heading p,
+.start-project-page .sp-project-details-heading p {
+    max-width: 680px;
+    margin: 0;
+    color: rgba(208, 222, 243, .68);
+    font-size: 13px;
+    line-height: 1.7;
+}
+
+.start-project-page .sp-ai-model-picker {
+    display: grid;
+    gap: 6px;
+    width: min(100%, 265px);
+    flex: 0 0 265px;
+}
+
+.start-project-page .sp-ai-model-picker > span,
+.start-project-page .sp-ai-design-controls label > span,
+.start-project-page .sp-ai-color-field > span {
+    color: rgba(205, 220, 242, .72);
+    font-size: 9px;
+    font-weight: 850;
+    letter-spacing: .13em;
+    text-transform: uppercase;
+}
+
+.start-project-page .sp-ai-model-picker select,
+.start-project-page .sp-ai-design-controls select {
+    width: 100%;
+    min-height: 40px;
+    padding: 0 12px;
+    border: 1px solid rgba(145, 177, 224, .2);
+    border-radius: 10px;
+    outline: none;
+    background: rgba(10, 19, 33, .92);
+    color: #e8f1ff;
+    font: 700 11px/1.3 Arial, Helvetica, sans-serif;
+}
+
+.start-project-page .sp-ai-model-picker select:focus-visible,
+.start-project-page .sp-ai-design-controls select:focus-visible,
+.start-project-page .sp-ai-composer textarea:focus-visible {
+    border-color: rgba(112, 174, 255, .84);
+    box-shadow: 0 0 0 3px rgba(79, 145, 237, .15);
+}
+
+.start-project-page .sp-ai-model-picker small {
+    color: rgba(177, 194, 219, .5);
+    font-size: 9px;
+    line-height: 1.45;
+}
+
+.start-project-page .sp-ai-builder-grid {
+    display: grid;
+    grid-template-columns: minmax(300px, .82fr) minmax(0, 1.18fr);
+    align-items: stretch;
+    gap: 17px;
+}
+
+.start-project-page .sp-ai-chat-panel,
+.start-project-page .sp-ai-canvas-column,
+.start-project-page .sp-ai-blueprint-panel {
+    min-width: 0;
+    border: 1px solid rgba(138, 169, 213, .16);
+    border-radius: 17px;
+    background: rgba(12, 20, 33, .86);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .025);
+}
+
+.start-project-page .sp-ai-chat-panel {
+    display: flex;
+    min-height: 620px;
+    flex-direction: column;
+    padding: 16px;
+}
+
+.start-project-page .sp-ai-panel-top {
+    padding: 0 0 14px;
+    border-bottom: 1px solid rgba(145, 177, 224, .12);
+}
+
+.start-project-page .sp-ai-panel-title {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+}
+
+.start-project-page .sp-ai-panel-icon {
+    display: grid;
+    width: 37px;
+    height: 37px;
+    place-items: center;
+    border: 1px solid rgba(104, 166, 255, .4);
+    border-radius: 12px;
+    background: linear-gradient(145deg, rgba(66, 135, 224, .26), rgba(130, 91, 210, .2));
+    color: #e5f1ff;
+    font-size: 16px;
+    font-weight: 950;
+    box-shadow: 0 0 22px rgba(78, 142, 230, .14);
+}
+
+.start-project-page .sp-ai-panel-title h3 {
+    margin: 0 0 3px;
+    color: #eff5ff;
+    font-size: 13px;
+    font-weight: 850;
+}
+
+.start-project-page .sp-ai-panel-title small {
+    color: rgba(194, 211, 237, .55);
+    font-size: 10px;
+}
+
+.start-project-page .sp-ai-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: #86e3b4;
+    font-size: 8px;
+    font-weight: 900;
+    letter-spacing: .13em;
+}
+
+.start-project-page .sp-ai-status i {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #67e4a3;
+    box-shadow: 0 0 12px rgba(103, 228, 163, .75);
+}
+
+.start-project-page .sp-ai-messages {
+    display: flex;
+    min-height: 265px;
+    max-height: 390px;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 12px;
+    overflow: auto;
+    padding: 16px 3px 12px;
+    scrollbar-color: rgba(118, 156, 208, .35) transparent;
+    scrollbar-width: thin;
+}
+
+.start-project-page .sp-ai-message {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    max-width: 96%;
+    animation: spAiMessageIn .28s ease both;
+}
+
+.start-project-page .sp-ai-message-user {
+    align-self: flex-end;
+    justify-content: flex-end;
+}
+
+.start-project-page .sp-ai-message-avatar {
+    display: grid;
+    width: 25px;
+    height: 25px;
+    flex: 0 0 25px;
+    place-items: center;
+    border: 1px solid rgba(117, 171, 246, .25);
+    border-radius: 9px;
+    background: rgba(67, 124, 205, .16);
+    color: #a9d0ff;
+    font-size: 10px;
+    font-weight: 900;
+}
+
+.start-project-page .sp-ai-message-user .sp-ai-message-avatar { display: none; }
+
+.start-project-page .sp-ai-message-bubble {
+    min-width: 0;
+    padding: 11px 12px;
+    border: 1px solid rgba(126, 160, 207, .13);
+    border-radius: 5px 13px 13px 13px;
+    background: rgba(27, 41, 61, .78);
+    color: rgba(230, 239, 252, .88);
+}
+
+.start-project-page .sp-ai-message-user .sp-ai-message-bubble {
+    border-color: rgba(86, 151, 239, .28);
+    border-radius: 13px 5px 13px 13px;
+    background: linear-gradient(135deg, rgba(46, 105, 184, .36), rgba(68, 77, 142, .34));
+}
+
+.start-project-page .sp-ai-message-bubble strong {
+    display: block;
+    margin-bottom: 5px;
+    color: #9bc8ff;
+    font-size: 8px;
+    font-weight: 900;
+    letter-spacing: .12em;
+}
+
+.start-project-page .sp-ai-message-bubble p {
+    margin: 0;
+    color: inherit;
+    font-size: 11px;
+    line-height: 1.65;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+}
+
+.start-project-page .sp-ai-message-error .sp-ai-message-bubble {
+    border-color: rgba(255, 116, 128, .3);
+    background: rgba(112, 32, 45, .22);
+}
+
+.start-project-page .sp-ai-suggestions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 0 0 11px;
+}
+
+.start-project-page .sp-ai-suggestions button {
+    min-height: 29px;
+    padding: 5px 9px;
+    border: 1px solid rgba(118, 158, 211, .19);
+    border-radius: 999px;
+    background: rgba(21, 36, 55, .72);
+    color: rgba(209, 225, 247, .76);
+    font: 700 9px/1.35 Arial, Helvetica, sans-serif;
+    cursor: pointer;
+    transition: border-color .2s ease, background .2s ease, color .2s ease, transform .2s ease;
+}
+
+.start-project-page .sp-ai-suggestions button:hover {
+    transform: translateY(-1px);
+    border-color: rgba(113, 177, 255, .55);
+    background: rgba(49, 94, 151, .3);
+    color: #fff;
+}
+
+.start-project-page .sp-ai-composer {
+    display: grid;
+    gap: 9px;
+    padding: 11px;
+    border: 1px solid rgba(133, 169, 220, .22);
+    border-radius: 13px;
+    background: rgba(4, 10, 19, .76);
+}
+
+.start-project-page .sp-ai-composer textarea {
+    width: 100%;
+    min-height: 62px;
+    max-height: 150px;
+    resize: vertical;
+    padding: 3px;
+    border: 0;
+    outline: none;
+    background: transparent;
+    color: #f1f6ff;
+    font: 12px/1.55 Arial, Helvetica, sans-serif;
+}
+
+.start-project-page .sp-ai-composer textarea::placeholder { color: rgba(180, 199, 225, .42); }
+.start-project-page .sp-ai-composer textarea:focus-visible { box-shadow: none; }
+
+.start-project-page .sp-ai-composer-hint {
+    max-width: 58%;
+    color: rgba(172, 192, 220, .48);
+    font-size: 8px;
+    line-height: 1.4;
+}
+
+.start-project-page .sp-ai-send-button,
+.start-project-page .sp-ai-primary-button,
+.start-project-page .sp-ai-image-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    min-height: 35px;
+    padding: 0 14px;
+    border: 1px solid rgba(115, 176, 255, .52);
+    border-radius: 9px;
+    background: linear-gradient(135deg, #377bc9, #6658b8);
+    color: #fff;
+    font: 850 10px/1 Arial, Helvetica, sans-serif;
+    cursor: pointer;
+    box-shadow: 0 8px 24px rgba(50, 111, 193, .18);
+    transition: transform .2s ease, filter .2s ease, box-shadow .2s ease;
+}
+
+.start-project-page .sp-ai-send-button:hover,
+.start-project-page .sp-ai-primary-button:hover,
+.start-project-page .sp-ai-image-button:hover {
+    transform: translateY(-1px);
+    filter: brightness(1.1);
+    box-shadow: 0 10px 28px rgba(50, 111, 193, .27);
+}
+
+.start-project-page .sp-ai-send-button:disabled,
+.start-project-page .sp-ai-primary-button:disabled,
+.start-project-page .sp-ai-image-button:disabled {
+    cursor: wait;
+    opacity: .58;
+    transform: none;
+}
+
+.start-project-page .sp-ai-disclaimer {
+    margin: 9px 0 0;
+    color: rgba(169, 189, 217, .42);
+    font-size: 8px;
+    line-height: 1.5;
+}
+
+.start-project-page .sp-ai-sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+.start-project-page .sp-ai-canvas-column { padding: 11px; }
+.start-project-page .sp-ai-canvas-column .sp-live-preview {
+    position: static;
+    top: auto;
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    padding: 5px;
+    border: 0;
+    border-radius: 12px;
+    background: transparent;
+    box-shadow: none;
+}
+
+.start-project-page .sp-ai-live-preview .sp-preview-heading { margin: 3px 4px 12px; }
+.start-project-page .sp-ai-live-preview .sp-preview-heading h3 { color: #edf4ff; }
+.start-project-page .sp-ai-live-preview .sp-preview-device-switch { margin: 0 4px 10px; }
+.start-project-page .sp-ai-live-preview .sp-preview-browser { padding: 7px; border-color: rgba(130, 166, 218, .24); background: rgba(3, 7, 13, .95); }
+.start-project-page .sp-ai-live-preview .sp-preview-browser-bar { background: #101a29; }
+.start-project-page .sp-ai-live-preview .sp-preview-browser-bar div { color: rgba(208, 226, 249, .68); }
+.start-project-page .sp-ai-preview-screen {
+    width: 100%;
+    min-height: 500px;
+    padding: 0;
+    overflow: hidden;
+    border: 1px solid rgba(111, 156, 218, .18);
+    border-radius: 8px;
+    background: #f3f6fb;
+}
+
+.start-project-page .sp-ai-preview-iframe {
+    display: block;
+    width: 100%;
+    height: 500px;
+    border: 0;
+    background: #f3f6fb;
+}
+
+.start-project-page .sp-ai-live-preview.is-tablet .sp-ai-preview-iframe { height: 500px; }
+.start-project-page .sp-ai-live-preview.is-mobile .sp-preview-browser { width: min(100%, 380px); margin-inline: auto; }
+.start-project-page .sp-ai-live-preview.is-mobile .sp-ai-preview-screen { width: 100%; min-height: 650px; border: 5px solid #25344b; border-radius: 23px; }
+.start-project-page .sp-ai-live-preview.is-mobile .sp-ai-preview-iframe { height: 650px; }
+.start-project-page .sp-ai-live-preview .sp-preview-meta { margin: 10px 4px 2px; color: rgba(178, 198, 226, .55); }
+
+.start-project-page .sp-ai-blueprint-panel {
+    margin-top: 17px;
+    padding: 18px;
+    background: linear-gradient(145deg, rgba(12, 21, 36, .96), rgba(10, 16, 28, .94));
+}
+
+.start-project-page .sp-ai-blueprint-heading { align-items: flex-end; margin-bottom: 17px; }
+.start-project-page .sp-ai-blueprint-heading h3 { margin: 5px 0 0; color: #f0f6ff; font-size: 19px; letter-spacing: -.025em; }
+.start-project-page .sp-ai-blueprint-state { color: rgba(179, 202, 235, .56); font-size: 9px; text-align: right; }
+.start-project-page .sp-ai-blueprint-grid { display: grid; grid-template-columns: 1.05fr 1.05fr .95fr; gap: 12px; }
+.start-project-page .sp-ai-blueprint-summary,
+.start-project-page .sp-ai-design-controls,
+.start-project-page .sp-ai-assets-panel {
+    min-width: 0;
+    padding: 14px;
+    border: 1px solid rgba(128, 162, 210, .14);
+    border-radius: 12px;
+    background: rgba(4, 10, 18, .42);
+}
+
+.start-project-page .sp-ai-subhead { align-items: flex-start; margin-bottom: 12px; }
+.start-project-page .sp-ai-subhead > span { color: #9fc7ff; font-size: 9px; font-weight: 900; letter-spacing: .14em; }
+.start-project-page .sp-ai-subhead small { color: rgba(165, 188, 221, .45); font-size: 8px; text-align: right; }
+.start-project-page .sp-ai-blueprint-summary > p { margin: 0 0 11px; color: rgba(216, 228, 246, .75); font-size: 11px; line-height: 1.65; }
+.start-project-page .sp-ai-section-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.start-project-page .sp-ai-section-chip { display: inline-flex; align-items: center; min-height: 25px; padding: 5px 8px; border: 1px solid rgba(115, 167, 235, .2); border-radius: 7px; background: rgba(51, 94, 149, .15); color: #cfe2ff; font-size: 9px; font-weight: 750; }
+.start-project-page .sp-ai-design-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; gap: 9px; }
+.start-project-page .sp-ai-design-controls .sp-ai-subhead { grid-column: 1 / -1; margin-bottom: 1px; }
+.start-project-page .sp-ai-design-controls label { display: grid; min-width: 0; gap: 5px; }
+.start-project-page .sp-ai-design-controls select { min-height: 34px; padding-inline: 9px; font-size: 10px; }
+
+.start-project-page .sp-ai-design-controls .sp-ai-control-field > label,
+.start-project-page .sp-ai-design-controls .sp-ai-control-field > label:hover,
+.start-project-page .sp-ai-design-controls .sp-ai-control-field > label:focus-within {
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    transform: none !important;
+}
+
+.start-project-page .sp-ai-design-controls .sp-ai-color-field { grid-template-columns: 1fr auto; align-items: center; min-height: 34px; padding: 4px 7px; border: 1px solid rgba(145, 177, 224, .17); border-radius: 8px; }
+.start-project-page .sp-ai-color-field input[type="color"] { width: 34px; height: 25px; padding: 0; border: 0; border-radius: 5px; background: transparent; cursor: pointer; }
+.start-project-page .sp-ai-secondary-button { grid-column: 1 / -1; min-height: 34px; padding: 0 12px; border: 1px solid rgba(121, 170, 233, .28); border-radius: 8px; background: rgba(52, 98, 155, .16); color: #d7e8ff; font: 800 9px/1 Arial, Helvetica, sans-serif; cursor: pointer; }
+.start-project-page .sp-ai-secondary-button:hover { background: rgba(57, 114, 184, .28); border-color: rgba(121, 184, 255, .55); }
+
+.start-project-page .sp-ai-upload-zone {
+    display: flex;
+    min-height: 114px;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 12px;
+    border: 1px dashed rgba(123, 171, 235, .38);
+    border-radius: 10px;
+    background: rgba(40, 78, 126, .1);
+    color: #e1edff;
+    text-align: center;
+    cursor: pointer;
+    transition: background .2s ease, border-color .2s ease;
+}
+
+.start-project-page .sp-ai-upload-zone:hover,
+.start-project-page .sp-ai-upload-zone:focus-within { border-color: rgba(125, 186, 255, .8); background: rgba(44, 93, 153, .2); }
+.start-project-page .sp-ai-upload-zone input { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
+.start-project-page .sp-ai-upload-icon { display: grid; width: 26px; height: 26px; place-items: center; border: 1px solid rgba(125, 182, 255, .35); border-radius: 8px; color: #9ccaff; font-size: 19px; }
+.start-project-page .sp-ai-upload-zone strong { font-size: 10px; }
+.start-project-page .sp-ai-upload-zone small { color: rgba(178, 199, 229, .55); font-size: 8px; }
+.start-project-page .sp-ai-upload-list { display: grid; gap: 6px; margin-top: 8px; }
+.start-project-page .sp-ai-upload-item { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 6px; border: 1px solid rgba(132, 168, 216, .15); border-radius: 8px; background: rgba(5, 11, 19, .4); }
+.start-project-page .sp-ai-upload-item img { width: 36px; height: 36px; flex: 0 0 36px; border-radius: 6px; object-fit: cover; }
+.start-project-page .sp-ai-upload-item span { flex: 1; min-width: 0; overflow: hidden; color: rgba(218, 231, 249, .75); font-size: 8px; text-overflow: ellipsis; white-space: nowrap; }
+.start-project-page .sp-ai-upload-item button { width: 23px; height: 23px; border: 1px solid rgba(255, 124, 137, .25); border-radius: 6px; background: rgba(110, 33, 44, .2); color: #ffb4bd; cursor: pointer; }
+.start-project-page .sp-ai-upload-note { margin: 8px 0 10px; color: rgba(168, 190, 221, .5); font-size: 8px; line-height: 1.55; }
+.start-project-page .sp-ai-image-button { width: 100%; min-height: 36px; background: linear-gradient(135deg, rgba(55, 109, 181, .92), rgba(100, 78, 166, .92)); }
+.start-project-page .sp-ai-image-status { min-height: 13px; margin: 7px 0 0; color: rgba(177, 204, 238, .7); font-size: 8px; line-height: 1.5; }
+
+.start-project-page .sp-ai-blueprint-footer { margin-top: 15px; padding-top: 13px; border-top: 1px solid rgba(137, 171, 219, .12); }
+.start-project-page .sp-ai-blueprint-footer > span { color: rgba(171, 193, 223, .5); font-size: 9px; line-height: 1.55; }
+.start-project-page .sp-ai-primary-button { min-height: 38px; padding-inline: 15px; white-space: nowrap; }
+.start-project-page .sp-project-details-heading { margin: 35px auto 18px; padding: 0 4px; }
+.start-project-page .sp-project-details-heading h2 { font-size: clamp(24px, 2.5vw, 32px); }
+
+.start-project-page .sp-workspace { margin-top: 0; }
+.start-project-page .sp-config-layout { grid-template-columns: minmax(0, 1fr); }
+.start-project-page .sp-config-fields { width: 100%; }
+.start-project-page .sp-form-card { min-width: 0; }
+
+@keyframes spAiMessageIn {
+    from { opacity: 0; transform: translateY(5px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+@media (max-width: 1120px) {
+    .start-project-page .sp-ai-builder-grid { grid-template-columns: minmax(280px, .9fr) minmax(0, 1.1fr); }
+    .start-project-page .sp-ai-blueprint-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .start-project-page .sp-ai-assets-panel { grid-column: 1 / -1; }
+    .start-project-page .sp-ai-upload-zone { min-height: 90px; }
+}
+
+@media (max-width: 860px) {
+    .start-project-page .sp-ai-builder-heading { align-items: flex-start; flex-direction: column; }
+    .start-project-page .sp-ai-model-picker { width: min(100%, 100%); flex-basis: auto; }
+    .start-project-page .sp-ai-builder-grid { grid-template-columns: minmax(0, 1fr); }
+    .start-project-page .sp-ai-chat-panel { min-height: 520px; }
+    .start-project-page .sp-ai-messages { min-height: 220px; max-height: 340px; }
+    .start-project-page .sp-ai-preview-screen { min-height: 410px; }
+    .start-project-page .sp-ai-preview-iframe { height: 410px; }
+}
+
+@media (max-width: 620px) {
+    .start-project-page .sp-ai-builder { margin-top: 20px; padding: 13px; border-radius: 17px; }
+    .start-project-page .sp-ai-builder-heading { gap: 14px; }
+    .start-project-page .sp-ai-builder-heading p { font-size: 11px; }
+    .start-project-page .sp-ai-chat-panel { min-height: 500px; padding: 11px; }
+    .start-project-page .sp-ai-canvas-column { padding: 7px; }
+    .start-project-page .sp-ai-preview-screen { min-height: 390px; }
+    .start-project-page .sp-ai-preview-iframe { height: 390px; }
+    .start-project-page .sp-ai-blueprint-panel { padding: 12px; }
+    .start-project-page .sp-ai-blueprint-heading { align-items: flex-start; flex-direction: column; gap: 6px; }
+    .start-project-page .sp-ai-blueprint-state { text-align: left; }
+    .start-project-page .sp-ai-blueprint-grid { grid-template-columns: minmax(0, 1fr); }
+    .start-project-page .sp-ai-assets-panel { grid-column: auto; }
+    .start-project-page .sp-ai-blueprint-footer { align-items: stretch; flex-direction: column; }
+    .start-project-page .sp-ai-primary-button { width: 100%; }
+    .start-project-page .sp-ai-design-controls { gap: 8px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .start-project-page .sp-ai-message,
+    .start-project-page .sp-ai-suggestions button,
+    .start-project-page .sp-ai-send-button,
+    .start-project-page .sp-ai-primary-button,
+    .start-project-page .sp-ai-image-button { animation: none !important; transition: none !important; }
+}
+
+
+/* VORTEX project handoff: compact contact details and secure project submission. */
+.start-project-page .sp-vortex-handoff {
+    margin-top: 18px;
+    padding: clamp(14px, 2vw, 22px);
+    border: 1px solid rgba(124, 155, 207, .22);
+    border-radius: 15px;
+    background: linear-gradient(145deg, rgba(16, 27, 46, .82), rgba(7, 13, 24, .84));
+}
+.start-project-page .sp-vortex-handoff-heading { margin-bottom: 15px; }
+.start-project-page .sp-vortex-handoff-heading h3 {
+    margin: 6px 0 6px; color: #f1f6ff; font-size: clamp(16px, 2vw, 21px); line-height: 1.25;
+}
+.start-project-page .sp-vortex-handoff-heading p {
+    margin: 0; max-width: 760px; color: rgba(195, 211, 235, .66); font-size: 10px; line-height: 1.65;
+}
+.start-project-page .sp-vortex-contact-grid {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 15px 0;
+}
+.start-project-page .sp-vortex-field { display: grid; min-width: 0; gap: 6px; }
+.start-project-page .sp-vortex-field-wide { grid-column: 1 / -1; }
+.start-project-page .sp-vortex-field > span {
+    color: rgba(205, 220, 242, .72); font-size: 9px; font-weight: 800; letter-spacing: .08em;
+}
+.start-project-page .sp-vortex-field input {
+    width: 100%; min-height: 38px; padding: 8px 10px; border: 1px solid rgba(145, 177, 224, .2);
+    border-radius: 9px; outline: none; background: rgba(4, 10, 19, .8); color: #edf4ff;
+    font: 11px/1.4 Arial, Helvetica, sans-serif;
+}
+.start-project-page .sp-vortex-field input:focus-visible {
+    border-color: rgba(112, 174, 255, .84); box-shadow: 0 0 0 3px rgba(79, 145, 237, .15);
+}
+.start-project-page .sp-vortex-consent {
+    display: flex; align-items: flex-start; gap: 9px; margin: 14px 0 8px;
+    color: rgba(198, 215, 239, .7); font-size: 9px; line-height: 1.55; cursor: pointer;
+}
+.start-project-page .sp-vortex-consent input { flex: 0 0 auto; margin-top: 1px; accent-color: #72aaff; }
+.start-project-page .sp-vortex-footer { margin-top: 14px; }
+.start-project-page .sp-vortex-submit {
+    min-width: 220px; min-height: 42px; border-color: rgba(255, 99, 125, .48);
+    background: linear-gradient(120deg, #a82a52, #386dc2 58%, #5d54b6);
+    box-shadow: 0 8px 28px rgba(94, 74, 182, .22), 0 0 20px rgba(225, 60, 112, .1);
+}
+.start-project-page .sp-vortex-submit:disabled { cursor: not-allowed; opacity: .48; }
+.start-project-page .sp-vortex-status {
+    min-height: 14px; margin: 8px 0 0; color: #94c9ff; font-size: 9px; line-height: 1.55;
+}
+.start-project-page .sp-vortex-honeypot {
+    position: absolute !important; width: 1px !important; height: 1px !important; overflow: hidden !important;
+    clip: rect(0, 0, 0, 0) !important; opacity: 0 !important; pointer-events: none !important;
+}
+@media (max-width: 620px) {
+    .start-project-page .sp-vortex-contact-grid { grid-template-columns: minmax(0, 1fr); }
+    .start-project-page .sp-vortex-field-wide { grid-column: auto; }
+    .start-project-page .sp-vortex-footer { align-items: stretch; }
+    .start-project-page .sp-vortex-submit { width: 100%; min-width: 0; }
+}
+
+/* ========================================================================
+   KNOWME START PROJECT — PRO EDITION / LIQUID GLASS + CONTROLLED MOTION
+   All visual updates stay inside this existing route stylesheet.
+======================================================================== */
+
+/* Progressive enhancement: route content stays visible if JS/observers fail. */
+.start-project-page .sp-reveal {
+    opacity: 1;
+    transform: none;
+}
+
+.start-project-page.sp-reveal-ready .sp-reveal:not(.is-revealed) {
+    opacity: 0;
+    transform: translate3d(0, 16px, 0);
+}
+
+.start-project-page .sp-reveal.is-revealed {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+}
+
+/* Softer red/blue light, with the glass panels doing the visual work. */
+.start-project-page .sp-atmo-beam {
+    filter: drop-shadow(0 0 4px rgba(235, 154, 166, .12))
+            drop-shadow(0 0 10px rgba(119, 177, 228, .10));
+}
+
+.start-project-page .sp-atmo-orb-red {
+    filter: blur(30px);
+    opacity: .82;
+}
+
+.start-project-page .sp-atmo-orb-blue {
+    filter: blur(34px);
+    opacity: .78;
+}
+
+.start-project-page .sp-atmo-orb-violet {
+    filter: blur(38px);
+    opacity: .62;
+}
+
+.start-project-page .sp-atmo-particles {
+    opacity: .34;
+}
+
+/* Main builder: neutral graphite glass rather than opaque blue panels. */
+.start-project-page .sp-ai-builder {
+    border-color: rgba(209, 222, 235, .19);
+    background:
+        radial-gradient(ellipse at 8% 0%, rgba(224, 145, 146, .075), transparent 35%),
+        radial-gradient(ellipse at 98% 12%, rgba(106, 170, 218, .085), transparent 38%),
+        linear-gradient(145deg, rgba(15, 22, 31, .82), rgba(7, 12, 19, .88));
+    box-shadow: 0 28px 90px rgba(0, 0, 0, .31),
+                inset 0 1px 0 rgba(255, 255, 255, .055);
+    backdrop-filter: blur(22px) saturate(116%);
+    -webkit-backdrop-filter: blur(22px) saturate(116%);
+}
+
+.start-project-page .sp-ai-builder::before {
+    opacity: .12;
+    background-image:
+        linear-gradient(rgba(205, 222, 239, .075) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(205, 222, 239, .075) 1px, transparent 1px);
+    mask-image: linear-gradient(to bottom, #000, transparent 82%);
+}
+
+.start-project-page .sp-ai-builder-heading {
+    align-items: flex-end;
+    margin-bottom: 20px;
+}
+
+.start-project-page .sp-ai-builder-heading h2 {
+    color: #f6f4f1;
+    letter-spacing: -.04em;
+    text-shadow: 0 8px 30px rgba(0, 0, 0, .24);
+}
+
+.start-project-page .sp-ai-builder-heading p {
+    color: rgba(218, 225, 231, .72);
+    max-width: 720px;
+}
+
+.start-project-page .sp-ai-eyebrow {
+    color: #9fc9ee;
+}
+
+.start-project-page .sp-ai-chat-panel,
+.start-project-page .sp-ai-canvas-column,
+.start-project-page .sp-ai-blueprint-panel {
+    border-color: rgba(198, 214, 229, .17);
+    background:
+        radial-gradient(ellipse at 0% 0%, rgba(210, 225, 238, .045), transparent 52%),
+        linear-gradient(145deg, rgba(26, 34, 43, .58), rgba(11, 17, 25, .66));
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .045),
+                0 16px 42px rgba(0, 0, 0, .17);
+    backdrop-filter: blur(22px) saturate(120%);
+    -webkit-backdrop-filter: blur(22px) saturate(120%);
+}
+
+.start-project-page .sp-ai-chat-panel {
+    gap: 0;
+    min-height: 620px;
+}
+
+/* The model control now belongs to the chat and is its first control. */
+.start-project-page .sp-ai-chat-panel > .sp-ai-model-picker-chat {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(145px, .82fr);
+    align-items: center;
+    gap: 4px 13px;
+    width: 100%;
+    flex: 0 0 auto;
+    margin: 0 0 14px;
+    padding: 11px 12px;
+    border: 1px solid rgba(198, 215, 231, .15);
+    border-radius: 12px;
+    background: linear-gradient(120deg, rgba(255,255,255,.047), rgba(173,198,220,.025));
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.045);
+}
+
+.start-project-page .sp-ai-chat-panel > .sp-ai-model-picker-chat > span {
+    grid-column: 1;
+    grid-row: 1;
+    color: rgba(224, 231, 238, .79);
+}
+
+.start-project-page .sp-ai-chat-panel > .sp-ai-model-picker-chat > small {
+    grid-column: 1;
+    grid-row: 2;
+    color: rgba(190, 204, 217, .58);
+}
+
+.start-project-page .sp-ai-chat-panel > .sp-ai-model-picker-chat select {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    min-height: 40px;
+    border-color: rgba(183, 205, 225, .21);
+    background: rgba(7, 13, 20, .72);
+    color: #f0f4f7;
+}
+
+.start-project-page .sp-ai-panel-top {
+    padding-bottom: 13px;
+    border-bottom-color: rgba(195, 213, 231, .12);
+}
+
+.start-project-page .sp-ai-panel-icon {
+    border-color: rgba(156, 194, 224, .35);
+    background: linear-gradient(145deg, rgba(130, 172, 207, .19), rgba(199, 139, 150, .12));
+    box-shadow: 0 0 20px rgba(119, 170, 209, .09);
+}
+
+.start-project-page .sp-ai-status {
+    padding: 6px 9px;
+    border: 1px solid rgba(117, 205, 165, .18);
+    border-radius: 999px;
+    background: rgba(91, 183, 139, .055);
+    letter-spacing: .08em;
+}
+
+.start-project-page .sp-ai-messages {
+    scrollbar-color: rgba(190, 208, 224, .28) transparent;
+}
+
+.start-project-page .sp-ai-message-bubble {
+    border-color: rgba(190, 209, 228, .13);
+    background: linear-gradient(145deg, rgba(61, 76, 91, .38), rgba(29, 41, 53, .57));
+    color: rgba(238, 242, 246, .91);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+}
+
+.start-project-page .sp-ai-message-user .sp-ai-message-bubble {
+    border-color: rgba(125, 175, 218, .28);
+    background: linear-gradient(135deg, rgba(72, 121, 164, .27), rgba(119, 87, 119, .22));
+}
+
+.start-project-page .sp-ai-message-bubble strong {
+    color: #b6d8f3;
+}
+
+.start-project-page .sp-ai-suggestions button {
+    border-color: rgba(197, 213, 229, .17);
+    background: rgba(216, 226, 235, .045);
+    color: rgba(226, 233, 239, .78);
+    min-height: 32px;
+    transition: transform .22s ease, border-color .22s ease, background .22s ease, color .22s ease;
+}
+
+.start-project-page .sp-ai-suggestions button:hover {
+    border-color: rgba(151, 197, 231, .48);
+    background: rgba(130, 174, 210, .12);
+}
+
+.start-project-page .sp-ai-composer {
+    border-color: rgba(190, 211, 230, .17);
+    background: rgba(5, 11, 17, .68);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.025);
+}
+
+.start-project-page .sp-ai-composer textarea {
+    color: #f3f5f6;
+    font-size: 12px;
+    line-height: 1.65;
+}
+
+.start-project-page .sp-ai-composer textarea::placeholder {
+    color: rgba(195, 207, 218, .48);
+}
+
+.start-project-page .sp-ai-send-button,
+.start-project-page .sp-ai-primary-button,
+.start-project-page .sp-ai-image-button {
+    border-color: rgba(176, 204, 228, .32);
+    background: linear-gradient(112deg, #9e4e60 0%, #4c86b3 57%, #6b659d 100%);
+    box-shadow: 0 8px 24px rgba(55, 102, 145, .16), inset 0 1px 0 rgba(255,255,255,.14);
+}
+
+.start-project-page .sp-ai-send-button:hover,
+.start-project-page .sp-ai-primary-button:hover,
+.start-project-page .sp-ai-image-button:hover {
+    filter: brightness(1.08) saturate(1.04);
+    box-shadow: 0 10px 26px rgba(69, 121, 164, .22), 0 0 18px rgba(199, 129, 145, .10);
+}
+
+.start-project-page .sp-ai-canvas-column {
+    padding: 11px;
+}
+
+.start-project-page .sp-ai-live-preview .sp-preview-browser {
+    border-color: rgba(197, 215, 231, .20);
+    background: rgba(4, 8, 13, .82);
+    box-shadow: 0 16px 38px rgba(0,0,0,.23), inset 0 1px 0 rgba(255,255,255,.04);
+}
+
+.start-project-page .sp-ai-live-preview .sp-preview-browser-bar {
+    height: 22px;
+    padding: 0 4px 6px;
+    background: transparent;
+}
+
+/* The browser chrome keeps only the domain field — no three colored dots. */
+.start-project-page .sp-ai-live-preview .sp-preview-browser-bar > span {
+    display: none;
+}
+
+.start-project-page .sp-ai-live-preview .sp-preview-browser-bar div {
+    margin-left: 0;
+    border-color: rgba(202, 219, 235, .075);
+    border-radius: 6px;
+    background: rgba(214, 225, 235, .045);
+    color: rgba(221, 231, 239, .66);
+    font-size: 8px;
+}
+
+.start-project-page .sp-ai-preview-screen {
+    background: #101b27;
+    border-color: rgba(197, 215, 232, .20);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.07);
+}
+
+.start-project-page .sp-ai-live-preview .sp-preview-device-switch button {
+    border-color: rgba(190, 209, 227, .15);
+    background: rgba(226, 235, 242, .035);
+    color: rgba(220, 229, 237, .67);
+}
+
+.start-project-page .sp-ai-live-preview .sp-preview-device-switch button.is-active {
+    border-color: rgba(151, 193, 226, .48);
+    background: linear-gradient(120deg, rgba(87, 140, 183, .18), rgba(166, 116, 135, .13));
+    color: #f3f6f8;
+    box-shadow: 0 0 16px rgba(119, 172, 211, .08);
+}
+
+.start-project-page .sp-ai-blueprint-panel {
+    border-color: rgba(198, 214, 229, .17);
+    background: linear-gradient(145deg, rgba(21, 29, 39, .70), rgba(10, 16, 24, .78));
+}
+
+.start-project-page .sp-ai-blueprint-heading h3 {
+    color: #f3f3f0;
+}
+
+.start-project-page .sp-ai-blueprint-summary,
+.start-project-page .sp-ai-design-controls,
+.start-project-page .sp-ai-assets-panel {
+    border-color: rgba(195, 212, 229, .13);
+    background: rgba(5, 11, 17, .30);
+}
+
+.start-project-page .sp-ai-subhead > span {
+    color: #b2d1e9;
+}
+
+.start-project-page .sp-ai-section-chip {
+    border-color: rgba(155, 194, 224, .22);
+    background: rgba(117, 164, 204, .09);
+    color: #deebf5;
+}
+
+.start-project-page .sp-ai-design-controls select {
+    border-color: rgba(187, 207, 226, .18);
+    background: rgba(6, 12, 18, .72);
+    color: #edf2f5;
+}
+
+.start-project-page .sp-ai-design-controls .sp-ai-color-field {
+    border-color: rgba(187, 207, 226, .15);
+    background: rgba(223, 232, 240, .025);
+}
+
+.start-project-page .sp-ai-secondary-button {
+    border-color: rgba(156, 194, 224, .26);
+    background: rgba(112, 158, 197, .10);
+    color: #e0ebf3;
+}
+
+.start-project-page .sp-ai-upload-zone {
+    border-color: rgba(157, 193, 219, .32);
+    background: rgba(143, 181, 210, .055);
+    color: #edf3f6;
+}
+
+.start-project-page .sp-ai-upload-zone:hover,
+.start-project-page .sp-ai-upload-zone:focus-within {
+    border-color: rgba(170, 209, 237, .65);
+    background: rgba(130, 176, 212, .10);
+}
+
+.start-project-page .sp-ai-upload-icon {
+    border-color: rgba(167, 205, 231, .34);
+    color: #b5d8ef;
+}
+
+.start-project-page .sp-ai-upload-item {
+    border-color: rgba(184, 205, 224, .13);
+    background: rgba(3, 8, 13, .43);
+}
+
+.start-project-page .sp-ai-upload-item span {
+    color: rgba(223, 231, 238, .78);
+}
+
+.start-project-page .sp-ai-image-status,
+.start-project-page .sp-ai-upload-note,
+.start-project-page .sp-ai-blueprint-footer > span {
+    color: rgba(196, 211, 224, .64);
+}
+
+/* VORTEX is a clear project handoff, not another wizard step. */
+.start-project-page .sp-vortex-handoff {
+    border-color: rgba(191, 211, 228, .18);
+    background:
+        radial-gradient(ellipse at 0% 0%, rgba(192, 132, 145, .075), transparent 48%),
+        linear-gradient(145deg, rgba(24, 33, 43, .72), rgba(8, 14, 21, .78));
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.045), 0 14px 32px rgba(0,0,0,.14);
+    backdrop-filter: blur(18px) saturate(116%);
+    -webkit-backdrop-filter: blur(18px) saturate(116%);
+}
+
+.start-project-page .sp-vortex-field input {
+    border-color: rgba(188, 207, 225, .18);
+    background: rgba(4, 9, 14, .57);
+    color: #f0f3f5;
+}
+
+.start-project-page .sp-vortex-field input::placeholder {
+    color: rgba(190, 204, 216, .42);
+}
+
+.start-project-page .sp-vortex-consent {
+    color: rgba(213, 224, 233, .74);
+}
+
+.start-project-page .sp-vortex-consent input {
+    accent-color: #8dbce2;
+}
+
+.start-project-page .sp-vortex-submit {
+    position: relative;
+    overflow: hidden;
+    border-color: rgba(192, 209, 226, .33);
+    background: linear-gradient(112deg, #9f4b5e 0%, #4b83af 57%, #6c649a 100%);
+    box-shadow: 0 9px 26px rgba(51, 99, 140, .18), inset 0 1px 0 rgba(255,255,255,.15);
+}
+
+.start-project-page .sp-vortex-submit::after {
+    content: "";
+    position: absolute;
+    inset: -20% auto -20% -45%;
+    width: 34%;
+    pointer-events: none;
+    transform: skewX(-18deg);
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,.16), transparent);
+    animation: spVortexButtonSheen 7.2s ease-in-out infinite;
+}
+
+.start-project-page .sp-vortex-submit:hover:not(:disabled) {
+    filter: brightness(1.09) saturate(1.06);
+    box-shadow: 0 12px 30px rgba(63, 111, 151, .24), 0 0 18px rgba(210, 138, 150, .09);
+    transform: translateY(-1px);
+}
+
+@keyframes spVortexButtonSheen {
+    0%, 58% { left: -45%; opacity: 0; }
+    70% { opacity: .9; }
+    88%, 100% { left: 125%; opacity: 0; }
+}
+
+.start-project-page .sp-vortex-status {
+    color: #bad7ed;
+}
+
+/* Tablet: keep chat and canvas balanced; phones: stack cleanly, no overflow. */
+@media (max-width: 1120px) {
+    .start-project-page .sp-ai-builder-grid {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 14px;
+    }
+
+    .start-project-page .sp-ai-chat-panel {
+        min-height: 0;
+    }
+
+    .start-project-page .sp-ai-messages {
+        min-height: 230px;
+        max-height: 350px;
+    }
+
+    .start-project-page .sp-ai-preview-screen,
+    .start-project-page .sp-ai-preview-iframe {
+        height: 440px;
+        min-height: 440px;
+    }
+}
+
+@media (max-width: 700px) {
+    .start-project-page .sp-ai-builder {
+        margin: 18px auto 30px;
+        padding: 13px;
+        border-radius: 18px;
+    }
+
+    .start-project-page .sp-ai-chat-panel > .sp-ai-model-picker-chat {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 5px;
+        padding: 10px;
+    }
+
+    .start-project-page .sp-ai-chat-panel > .sp-ai-model-picker-chat > span,
+    .start-project-page .sp-ai-chat-panel > .sp-ai-model-picker-chat > small,
+    .start-project-page .sp-ai-chat-panel > .sp-ai-model-picker-chat select {
+        grid-column: 1;
+        grid-row: auto;
+    }
+
+    .start-project-page .sp-ai-chat-panel > .sp-ai-model-picker-chat select {
+        min-height: 42px;
+    }
+
+    .start-project-page .sp-ai-chat-panel {
+        padding: 11px;
+        border-radius: 14px;
+    }
+
+    .start-project-page .sp-ai-messages {
+        min-height: 205px;
+        max-height: 300px;
+        padding-top: 13px;
+    }
+
+    .start-project-page .sp-ai-composer textarea {
+        min-height: 74px;
+        font-size: 13px;
+    }
+
+    .start-project-page .sp-ai-composer-bottom {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .start-project-page .sp-ai-composer-hint {
+        max-width: none;
+    }
+
+    .start-project-page .sp-ai-send-button {
+        width: 100%;
+        min-height: 42px;
+    }
+
+    .start-project-page .sp-ai-canvas-column {
+        padding: 7px;
+        border-radius: 14px;
+    }
+
+    .start-project-page .sp-ai-preview-screen,
+    .start-project-page .sp-ai-preview-iframe {
+        height: clamp(360px, 112vw, 470px);
+        min-height: 360px;
+    }
+
+    .start-project-page .sp-ai-live-preview.is-mobile .sp-ai-preview-screen,
+    .start-project-page .sp-ai-live-preview.is-mobile .sp-ai-preview-iframe {
+        height: 590px;
+        min-height: 590px;
+    }
+
+    .start-project-page .sp-ai-blueprint-panel {
+        padding: 13px;
+        border-radius: 14px;
+    }
+
+    .start-project-page .sp-ai-blueprint-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .start-project-page .sp-ai-design-controls {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .start-project-page .sp-vortex-contact-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .start-project-page .sp-vortex-field-wide {
+        grid-column: auto;
+    }
+
+    .start-project-page .sp-vortex-footer {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .start-project-page .sp-vortex-submit {
+        width: 100%;
+        min-width: 0;
+    }
+
+    .start-project-page .sp-atmo-beam {
+        filter: none;
+    }
+}
+
+@media (max-width: 390px) {
+    .start-project-page .sp-ai-builder-heading h2 {
+        font-size: 25px;
+    }
+
+    .start-project-page .sp-ai-design-controls {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .start-project-page .sp-ai-design-controls .sp-ai-subhead,
+    .start-project-page .sp-ai-design-controls .sp-ai-secondary-button {
+        grid-column: 1;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .start-project-page .sp-vortex-submit::after {
+        display: none !important;
+        animation: none !important;
+        transition: none !important;
+    }
+
+    .start-project-page .sp-reveal,
+    .start-project-page.sp-reveal-ready .sp-reveal:not(.is-revealed) {
+        opacity: 1 !important;
+        transform: none !important;
+        transition: none !important;
+    }
+}
+
+
+/* ========================================================================
+   KNOWME START PROJECT — LIQUID GLASS / THREE.JS TYPOGRAPHY FINISH
+   Added to the existing route stylesheet; no additional CSS asset required.
+======================================================================== */
+
+/* Three.js computes a damped 3D impulse for these real DOM text runs. */
+.start-project-page .sp3d-liquid-text {
+    perspective: 920px;
+    transform-style: preserve-3d;
+}
+
+.start-project-page .sp3d-liquid-word,
+.start-project-page .sp3d-liquid-glyph {
+    display: inline-block;
+    position: relative;
+    white-space: pre;
+    transform-origin: 50% 58%;
+    transform-style: preserve-3d;
+    backface-visibility: hidden;
+}
+
+.start-project-page .sp3d-liquid-word {
+    vertical-align: baseline;
+}
+
+.start-project-page .sp3d-liquid-glyph {
+    vertical-align: baseline;
+}
+
+/* Chat becomes a calm liquid-glass surface, not a bright opaque blue card. */
+.start-project-page .sp-ai-chat-panel {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    border-color: rgba(180, 211, 235, .22);
+    background:
+        radial-gradient(ellipse at 4% 2%, rgba(111, 181, 225, .13), transparent 42%),
+        radial-gradient(ellipse at 100% 100%, rgba(193, 126, 148, .075), transparent 48%),
+        linear-gradient(148deg, rgba(20, 34, 47, .72), rgba(7, 15, 23, .78));
+    box-shadow: 0 24px 68px rgba(0, 0, 0, .24),
+                inset 0 1px 0 rgba(255, 255, 255, .075),
+                inset 0 0 38px rgba(145, 193, 224, .025);
+    backdrop-filter: blur(26px) saturate(142%);
+    -webkit-backdrop-filter: blur(26px) saturate(142%);
+}
+
+.start-project-page .sp-ai-chat-panel::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: -1px;
+    pointer-events: none;
+    opacity: .72;
+    background:
+        radial-gradient(ellipse 58% 34% at var(--sp-chat-light-x, 12%) var(--sp-chat-light-y, 0%), rgba(150, 210, 244, .105), transparent 76%),
+        linear-gradient(116deg, transparent 12%, rgba(255, 255, 255, .026) 42%, transparent 65%);
+    animation: spChatGlassBreath 12s ease-in-out infinite alternate;
+}
+
+.start-project-page .sp-ai-chat-panel::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 10%;
+    right: 10%;
+    height: 1px;
+    pointer-events: none;
+    background: linear-gradient(90deg, transparent, rgba(165, 216, 247, .44), rgba(232, 189, 197, .24), transparent);
+    opacity: .72;
+}
+
+.start-project-page .sp-ai-chat-panel > * {
+    position: relative;
+    z-index: 1;
+}
+
+@keyframes spChatGlassBreath {
+    0% { transform: translate3d(-2%, -1%, 0); opacity: .46; }
+    100% { transform: translate3d(2%, 1.5%, 0); opacity: .86; }
+}
+
+/* Model picker: a premium instrument panel, with model IDs/labels untouched. */
+.start-project-page .sp-ai-chat-panel > .sp-ai-model-picker-chat {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    margin: 0 0 13px;
+    padding: 12px 13px 10px;
+    border: 1px solid rgba(153, 199, 229, .23);
+    border-radius: 13px;
+    background:
+        radial-gradient(ellipse at 0% 0%, rgba(102, 168, 214, .12), transparent 58%),
+        linear-gradient(135deg, rgba(35, 54, 71, .48), rgba(9, 17, 26, .54));
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .065), 0 8px 22px rgba(0, 0, 0, .13);
+    backdrop-filter: blur(20px) saturate(136%);
+    -webkit-backdrop-filter: blur(20px) saturate(136%);
+    transition: border-color .28s ease, box-shadow .28s ease, transform .28s ease;
+}
+
+.start-project-page .sp-ai-chat-panel > .sp-ai-model-picker-chat::after {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    top: 0;
+    bottom: 0;
+    left: -42%;
+    width: 32%;
+    pointer-events: none;
+    transform: skewX(-18deg);
+    background: linear-gradient(90deg, transparent, rgba(205, 233, 250, .09), transparent);
+    animation: spModelGlassSweep 9.5s ease-in-out infinite;
+}
+
+.start-project-page .sp-ai-chat-panel > .sp-ai-model-picker-chat:focus-within {
+    border-color: rgba(153, 207, 239, .52);
+    box-shadow: 0 0 0 3px rgba(104, 174, 220, .075),
+                0 10px 28px rgba(0, 0, 0, .18),
+                inset 0 1px 0 rgba(255, 255, 255, .075);
+}
+
+.start-project-page .sp-ai-chat-panel > .sp-ai-model-picker-chat > span {
+    color: rgba(181, 215, 237, .86);
+    font-size: 9px;
+    letter-spacing: .17em;
+}
+
+.start-project-page .sp-ai-chat-panel > .sp-ai-model-picker-chat > small {
+    color: rgba(188, 207, 222, .62);
+    font-size: 9px;
+}
+
+.start-project-page .sp-ai-chat-panel > .sp-ai-model-picker-chat select {
+    min-height: 40px;
+    padding: 0 39px 0 12px;
+    border: 1px solid rgba(167, 203, 228, .24);
+    border-radius: 9px;
+    outline: none;
+    appearance: none;
+    -webkit-appearance: none;
+    color-scheme: dark;
+    color: #edf6fc;
+    background-color: rgba(4, 12, 20, .68);
+    background-image:
+        linear-gradient(45deg, transparent 50%, rgba(194, 222, 241, .9) 50%),
+        linear-gradient(135deg, rgba(194, 222, 241, .9) 50%, transparent 50%),
+        linear-gradient(90deg, rgba(159, 197, 224, .13), rgba(159, 197, 224, .025));
+    background-position: calc(100% - 17px) 16px, calc(100% - 12px) 16px, 0 0;
+    background-size: 5px 5px, 5px 5px, 100% 100%;
+    background-repeat: no-repeat;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .04);
+    font: 750 11px/1.2 Arial, Helvetica, sans-serif;
+    transition: border-color .22s ease, background-color .22s ease, box-shadow .22s ease;
+}
+
+.start-project-page .sp-ai-chat-panel > .sp-ai-model-picker-chat select:hover {
+    border-color: rgba(172, 215, 243, .46);
+    background-color: rgba(10, 23, 35, .84);
+}
+
+.start-project-page .sp-ai-chat-panel > .sp-ai-model-picker-chat select:focus-visible {
+    border-color: rgba(167, 218, 247, .76);
+    box-shadow: 0 0 0 3px rgba(102, 178, 226, .13), inset 0 1px 0 rgba(255, 255, 255, .06);
+}
+
+.start-project-page .sp-ai-chat-panel > .sp-ai-model-picker-chat option {
+    color: #edf6fc;
+    background: #101d29;
+}
+
+@keyframes spModelGlassSweep {
+    0%, 57% { left: -42%; opacity: 0; }
+    69% { opacity: .8; }
+    86%, 100% { left: 125%; opacity: 0; }
+}
+
+/* Message well: frosted but still high contrast and easy to scan. */
+.start-project-page .sp-ai-messages {
+    position: relative;
+    border: 1px solid rgba(168, 200, 224, .10);
+    border-radius: 13px;
+    background:
+        radial-gradient(ellipse at 50% 0%, rgba(133, 186, 219, .055), transparent 62%),
+        linear-gradient(180deg, rgba(3, 10, 16, .18), rgba(3, 9, 15, .31));
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .025);
+    scrollbar-color: rgba(143, 187, 218, .28) transparent;
+}
+
+.start-project-page .sp-ai-message-bubble {
+    position: relative;
+    overflow: hidden;
+    border-color: rgba(173, 205, 229, .15);
+    border-radius: 6px 15px 15px 15px;
+    background: linear-gradient(142deg, rgba(65, 91, 112, .34), rgba(24, 42, 57, .47));
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .055), 0 7px 19px rgba(0, 0, 0, .10);
+    backdrop-filter: blur(15px) saturate(130%);
+    -webkit-backdrop-filter: blur(15px) saturate(130%);
+}
+
+.start-project-page .sp-ai-message-bubble strong {
+    color: #a9d8f5;
+    letter-spacing: .13em;
+}
+
+.start-project-page .sp-ai-message-bubble p {
+    color: rgba(239, 245, 249, .88);
+    font-size: 11px;
+    line-height: 1.75;
+}
+
+.start-project-page .sp-ai-message-user .sp-ai-message-bubble {
+    border-color: rgba(127, 185, 224, .25);
+    background: linear-gradient(135deg, rgba(58, 116, 157, .35), rgba(52, 77, 105, .36));
+}
+
+.start-project-page .sp-ai-message-error .sp-ai-message-bubble {
+    border-color: rgba(225, 122, 132, .32);
+    background: rgba(114, 44, 55, .22);
+}
+
+.start-project-page .sp-ai-message-avatar {
+    border-color: rgba(152, 201, 232, .34);
+    background: linear-gradient(145deg, rgba(94, 153, 194, .30), rgba(77, 97, 126, .22));
+    color: #d4edfc;
+    box-shadow: 0 0 18px rgba(111, 185, 229, .09);
+}
+
+/* Comfortable writing area: glass surface with a quiet blue focus halo. */
+.start-project-page .sp-ai-composer {
+    border-color: rgba(161, 198, 224, .22);
+    border-radius: 15px;
+    background:
+        radial-gradient(ellipse at 100% 0%, rgba(111, 174, 211, .09), transparent 55%),
+        linear-gradient(145deg, rgba(6, 16, 25, .78), rgba(6, 12, 20, .72));
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .055), 0 8px 24px rgba(0, 0, 0, .13);
+    backdrop-filter: blur(18px) saturate(130%);
+    -webkit-backdrop-filter: blur(18px) saturate(130%);
+    transition: border-color .24s ease, box-shadow .24s ease, background .24s ease;
+}
+
+.start-project-page .sp-ai-composer:focus-within {
+    border-color: rgba(147, 207, 240, .50);
+    background: linear-gradient(145deg, rgba(9, 22, 33, .88), rgba(6, 14, 23, .84));
+    box-shadow: 0 0 0 3px rgba(103, 174, 218, .075),
+                0 10px 28px rgba(0, 0, 0, .17),
+                inset 0 1px 0 rgba(255, 255, 255, .07);
+}
+
+.start-project-page .sp-ai-composer textarea {
+    min-height: 78px;
+    padding: 7px 6px;
+    color: #f0f6fa;
+    caret-color: #9fd9f6;
+    font-size: 13px;
+    line-height: 1.65;
+}
+
+.start-project-page .sp-ai-composer textarea::placeholder {
+    color: rgba(187, 207, 222, .58);
+}
+
+.start-project-page .sp-ai-composer-hint {
+    color: rgba(183, 204, 220, .58);
+}
+
+.start-project-page .sp-ai-send-button {
+    border-color: rgba(155, 206, 236, .48);
+    background: linear-gradient(112deg, #477fa8 0%, #477bb8 48%, #6f6aa2 100%);
+    box-shadow: 0 8px 24px rgba(72, 133, 181, .19), inset 0 1px 0 rgba(255, 255, 255, .20);
+}
+
+.start-project-page .sp-ai-send-button:hover:not(:disabled) {
+    box-shadow: 0 10px 28px rgba(82, 153, 203, .25), 0 0 18px rgba(135, 194, 229, .11);
+}
+
+/* Design controls: distinct instrument tiles with restrained animated rails. */
+.start-project-page .sp-ai-design-controls {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    border-color: rgba(159, 194, 219, .17);
+    background:
+        radial-gradient(ellipse at 100% 0%, rgba(104, 169, 209, .09), transparent 52%),
+        linear-gradient(145deg, rgba(15, 26, 37, .58), rgba(6, 13, 21, .52));
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .035);
+    backdrop-filter: blur(16px) saturate(126%);
+    -webkit-backdrop-filter: blur(16px) saturate(126%);
+}
+
+.start-project-page .sp-ai-design-controls::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    top: 0;
+    left: 8%;
+    right: 8%;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(128, 196, 232, .55), rgba(215, 164, 174, .25), transparent);
+    transform-origin: center;
+    animation: spControlRail 8.5s ease-in-out infinite;
+}
+
+@keyframes spControlRail {
+    0%, 100% { opacity: .28; transform: scaleX(.68); }
+    50% { opacity: .9; transform: scaleX(1); }
+}
+
+.start-project-page .sp-ai-design-controls label:not(.sp-ai-color-field) {
+    padding: 8px 9px 9px;
+    border: 1px solid rgba(161, 194, 219, .11);
+    border-radius: 9px;
+    background: rgba(213, 230, 242, .025);
+    transition: border-color .22s ease, background .22s ease, transform .22s ease;
+}
+
+.start-project-page .sp-ai-design-controls label:not(.sp-ai-color-field):hover,
+.start-project-page .sp-ai-design-controls label:not(.sp-ai-color-field):focus-within {
+    border-color: rgba(146, 198, 228, .30);
+    background: rgba(117, 168, 202, .075);
+    transform: translateY(-1px);
+}
+
+.start-project-page .sp-ai-design-controls label > span,
+.start-project-page .sp-ai-color-field > span {
+    color: rgba(190, 216, 234, .78);
+    font-size: 8px;
+    letter-spacing: .12em;
+}
+
+.start-project-page .sp-ai-design-controls select {
+    min-height: 37px;
+    border-color: rgba(158, 192, 217, .20);
+    border-radius: 8px;
+    color: #edf5fa;
+    background-color: rgba(5, 13, 21, .76);
+    transition: border-color .2s ease, box-shadow .2s ease, background-color .2s ease;
+}
+
+.start-project-page .sp-ai-design-controls select:hover {
+    border-color: rgba(155, 205, 235, .42);
+    background-color: rgba(9, 21, 31, .88);
+}
+
+.start-project-page .sp-ai-design-controls .sp-ai-color-field {
+    border-color: rgba(159, 194, 219, .18);
+    background: linear-gradient(125deg, rgba(116, 160, 190, .075), rgba(213, 226, 237, .025));
+    transition: border-color .22s ease, box-shadow .22s ease, transform .22s ease;
+}
+
+.start-project-page .sp-ai-design-controls .sp-ai-color-field:focus-within,
+.start-project-page .sp-ai-design-controls .sp-ai-color-field:hover {
+    border-color: rgba(155, 205, 235, .42);
+    box-shadow: 0 0 16px rgba(96, 166, 211, .08);
+}
+
+.start-project-page .sp-ai-color-field input[type="color"] {
+    border: 2px solid rgba(211, 230, 243, .34);
+    border-radius: 7px;
+    box-shadow: 0 0 10px rgba(112, 175, 214, .10);
+}
+
+.start-project-page .sp-ai-secondary-button {
+    position: relative;
+    overflow: hidden;
+    min-height: 38px;
+    border-color: rgba(143, 194, 225, .29);
+    background: linear-gradient(110deg, rgba(57, 111, 153, .23), rgba(108, 95, 143, .18));
+    color: #e4f1f8;
+    transition: border-color .22s ease, background .22s ease, box-shadow .22s ease, transform .22s ease;
+}
+
+.start-project-page .sp-ai-secondary-button:hover {
+    border-color: rgba(163, 215, 244, .56);
+    background: linear-gradient(110deg, rgba(65, 133, 179, .32), rgba(132, 111, 170, .24));
+    box-shadow: 0 7px 20px rgba(0, 0, 0, .13), 0 0 16px rgba(113, 180, 220, .075);
+    transform: translateY(-1px);
+}
+
+.start-project-page .sp-ai-blueprint-panel {
+    border-color: rgba(170, 201, 224, .19);
+    background:
+        radial-gradient(ellipse at 0% 0%, rgba(120, 172, 208, .08), transparent 38%),
+        linear-gradient(145deg, rgba(16, 26, 37, .74), rgba(7, 13, 20, .80));
+    box-shadow: 0 20px 52px rgba(0, 0, 0, .20), inset 0 1px 0 rgba(255, 255, 255, .045);
+    backdrop-filter: blur(20px) saturate(130%);
+    -webkit-backdrop-filter: blur(20px) saturate(130%);
+}
+
+.start-project-page .sp-ai-blueprint-summary,
+.start-project-page .sp-ai-assets-panel {
+    border-color: rgba(159, 194, 219, .15);
+    background: rgba(6, 14, 21, .38);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+}
+
+.start-project-page .sp-ai-section-chip {
+    border-color: rgba(152, 199, 229, .24);
+    background: linear-gradient(120deg, rgba(81, 139, 178, .13), rgba(157, 124, 145, .07));
+    color: #e2eff6;
+    transition: transform .22s ease, border-color .22s ease, box-shadow .22s ease;
+}
+
+.start-project-page .sp-ai-section-chip:hover {
+    transform: translateY(-2px);
+    border-color: rgba(168, 215, 240, .45);
+    box-shadow: 0 8px 18px rgba(0, 0, 0, .12), 0 0 14px rgba(103, 178, 222, .08);
+}
+
+/* Neon filaments stay behind content and move slowly across the full route. */
+.start-project-page .sp-atmo-beam {
+    filter: drop-shadow(0 0 5px rgba(229, 150, 164, .17))
+            drop-shadow(0 0 13px rgba(112, 176, 226, .15));
+}
+
+.start-project-page .sp-atmo-beam-one,
+.start-project-page .sp-atmo-beam-four {
+    opacity: .03;
+}
+
+.start-project-page .sp-atmo-beam-two,
+.start-project-page .sp-atmo-beam-five {
+    filter: drop-shadow(0 0 6px rgba(121, 183, 228, .18))
+            drop-shadow(0 0 14px rgba(228, 156, 168, .11));
+}
+
+.start-project-page .sp3d-title-block h1 {
+    text-shadow: 0 10px 38px rgba(0, 0, 0, .54), 0 0 24px rgba(130, 188, 224, .075);
+}
+
+.start-project-page .sp-vortex-handoff {
+    border-color: rgba(171, 201, 223, .20);
+    background:
+        radial-gradient(ellipse at 0% 0%, rgba(116, 174, 211, .085), transparent 48%),
+        linear-gradient(145deg, rgba(19, 31, 42, .70), rgba(7, 13, 20, .82));
+    box-shadow: 0 18px 48px rgba(0, 0, 0, .18), inset 0 1px 0 rgba(255, 255, 255, .05);
+    backdrop-filter: blur(22px) saturate(132%);
+    -webkit-backdrop-filter: blur(22px) saturate(132%);
+}
+
+.start-project-page .sp-vortex-submit {
+    min-width: 160px;
+    border-color: rgba(155, 209, 239, .48);
+    background: linear-gradient(112deg, #477fa8 0%, #4f86b7 52%, #7b6b9e 100%);
+    box-shadow: 0 9px 25px rgba(69, 128, 172, .18), inset 0 1px 0 rgba(255, 255, 255, .20);
+}
+
+.start-project-page .sp-vortex-submit:hover:not(:disabled) {
+    box-shadow: 0 12px 30px rgba(77, 145, 193, .24), 0 0 18px rgba(143, 203, 235, .10);
+}
+
+/* Keep the visual design light enough on touch devices and small screens. */
+@media (max-width: 700px) {
+    .start-project-page .sp-ai-chat-panel {
+        background:
+            radial-gradient(ellipse at 4% 2%, rgba(111, 181, 225, .10), transparent 42%),
+            linear-gradient(148deg, rgba(20, 34, 47, .82), rgba(7, 15, 23, .88));
+        backdrop-filter: blur(18px) saturate(132%);
+        -webkit-backdrop-filter: blur(18px) saturate(132%);
+    }
+
+    .start-project-page .sp-ai-messages {
+        max-height: min(38vh, 310px);
+    }
+
+    .start-project-page .sp-ai-message-bubble {
+        backdrop-filter: blur(10px);
+        -webkit-backdrop-filter: blur(10px);
+    }
+
+    .start-project-page .sp-ai-design-controls label:not(.sp-ai-color-field) {
+        padding: 8px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .start-project-page .sp-ai-chat-panel::before,
+    .start-project-page .sp-ai-chat-panel > .sp-ai-model-picker-chat::after,
+    .start-project-page .sp-ai-design-controls::before {
+        animation: none !important;
+    }
+
+    .start-project-page .sp3d-liquid-word,
+    .start-project-page .sp3d-liquid-glyph {
+        transform: none !important;
+        will-change: auto;
+    }
+}
+
+
+/* ========================================================================
+   KNOWME START PROJECT — LIQUID GLASS CONTROL DECK / ACCESSIBLE SELECTS
+   Route-scoped enhancements. No native white option popup and no cursor halo.
+======================================================================== */
+
+.start-project-page .sp-ai-model-picker-chat {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(150px, .88fr);
+    align-items: center;
+    gap: 5px 14px;
+    padding: 12px 13px;
+    border: 1px solid rgba(154, 204, 238, .23);
+    border-radius: 14px;
+    background:
+        radial-gradient(ellipse at 100% 0%, rgba(100, 185, 245, .16), transparent 50%),
+        radial-gradient(ellipse at 0% 100%, rgba(170, 117, 221, .10), transparent 54%),
+        linear-gradient(128deg, rgba(19, 39, 56, .68), rgba(9, 18, 30, .62));
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.075), 0 9px 24px rgba(0,0,0,.12), 0 0 24px rgba(71,151,211,.055);
+    backdrop-filter: blur(20px) saturate(150%);
+    -webkit-backdrop-filter: blur(20px) saturate(150%);
+}
+
+
+.start-project-page .sp-ai-model-picker-chat::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    top: 0;
+    left: 9%;
+    right: 9%;
+    height: 1px;
+    pointer-events: none;
+    background: linear-gradient(90deg, transparent, rgba(92, 194, 241, .82), rgba(190, 137, 230, .72), transparent);
+    box-shadow: 0 0 10px rgba(87, 177, 228, .30);
+    transform-origin: center;
+    animation: spModelRail 7.2s ease-in-out infinite;
+}
+
+@keyframes spModelRail {
+    0%, 100% { opacity: .24; transform: scaleX(.62); }
+    50% { opacity: .9; transform: scaleX(1); }
+}
+
+.start-project-page .sp-ai-model-picker-copy {
+    display: grid;
+    min-width: 0;
+    gap: 5px;
+    grid-column: 1;
+    grid-row: 1;
+}
+
+.start-project-page .sp-ai-model-picker-copy label {
+    color: #d8eafa;
+    font: 850 9px/1.3 Arial, Helvetica, sans-serif;
+    letter-spacing: .14em;
+}
+
+.start-project-page .sp-ai-model-picker-copy small {
+    color: rgba(191, 213, 233, .68);
+    font-size: 9px;
+    line-height: 1.4;
+}
+
+.start-project-page .sp-ai-model-picker-chat > .sp-ai-native-select {
+    grid-column: 2;
+    grid-row: 1;
+}
+
+.start-project-page .sp-ai-model-picker-chat > .sp-ai-select-control {
+    grid-column: 2;
+    grid-row: 1;
+    min-width: 0;
+}
+
+/* Hide only the original select after the custom accessible control is ready. */
+.start-project-page select.sp-ai-native-select {
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    padding: 0 !important;
+    margin: -1px !important;
+    overflow: hidden !important;
+    clip: rect(0, 0, 0, 0) !important;
+    clip-path: inset(50%) !important;
+    white-space: nowrap !important;
+    border: 0 !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
+}
+
+.start-project-page .sp-ai-select-control {
+    position: relative;
+    min-width: 0;
+    width: 100%;
+}
+
+.start-project-page .sp-ai-select-trigger {
+    position: relative;
+    display: flex;
+    width: 100%;
+    min-height: 42px;
+    align-items: center;
+    gap: 10px;
+    padding: 0 12px;
+    overflow: hidden;
+    border: 1px solid rgba(145, 196, 229, .31);
+    border-radius: 10px;
+    background:
+        radial-gradient(ellipse at 100% 0%, rgba(96, 181, 232, .13), transparent 56%),
+        linear-gradient(145deg, rgba(14, 30, 45, .92), rgba(7, 15, 25, .9));
+    color: #f0f7fc;
+    text-align: left;
+    font: 750 11px/1.35 Arial, Helvetica, sans-serif;
+    cursor: pointer;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.07), 0 5px 14px rgba(0,0,0,.12);
+    transition: border-color .2s ease, box-shadow .2s ease, transform .2s ease, background .2s ease;
+}
+
+.start-project-page .sp-ai-select-trigger::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: -120%;
+    width: 45%;
+    height: 100%;
+    pointer-events: none;
+    background: linear-gradient(100deg, transparent, rgba(209,239,255,.12), transparent);
+    transform: skewX(-18deg);
+    transition: left .65s ease;
+}
+
+.start-project-page .sp-ai-select-trigger:hover::before { left: 140%; }
+.start-project-page .sp-ai-select-trigger:hover,
+.start-project-page .sp-ai-select-trigger[aria-expanded="true"] {
+    border-color: rgba(112, 202, 247, .68);
+    background: linear-gradient(135deg, rgba(21, 54, 78, .94), rgba(28, 31, 58, .88));
+    box-shadow: 0 0 0 2px rgba(90, 178, 230, .09), 0 0 22px rgba(78, 172, 226, .13), inset 0 1px 0 rgba(255,255,255,.11);
+}
+
+.start-project-page .sp-ai-select-trigger:focus-visible {
+    outline: 2px solid rgba(123, 211, 255, .9);
+    outline-offset: 3px;
+}
+
+.start-project-page .sp-ai-select-trigger:disabled { cursor: not-allowed; opacity: .55; }
+.start-project-page .sp-ai-select-mark,
+.start-project-page .sp-ai-option-dot {
+    display: block;
+    width: 9px;
+    height: 9px;
+    flex: 0 0 9px;
+    border-radius: 50%;
+    background: var(--sp-select-tone, #83bce8);
+    box-shadow: 0 0 10px color-mix(in srgb, var(--sp-select-tone, #83bce8) 70%, transparent);
+}
+
+.start-project-page .sp-ai-select-value {
+    min-width: 0;
+    flex: 1 1 auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.start-project-page .sp-ai-select-arrow {
+    flex: 0 0 auto;
+    color: rgba(205, 229, 245, .85);
+    font-size: 17px;
+    line-height: 1;
+    transform: translateY(-2px);
+    transition: transform .2s ease, color .2s ease;
+}
+
+.start-project-page .sp-ai-select-trigger[aria-expanded="true"] .sp-ai-select-arrow {
+    color: #9bdcff;
+    transform: rotate(180deg) translateY(1px);
+}
+
+/* The listbox is portalled to body by JS, so parent panel overflow cannot clip it. */
+.sp-ai-select-popover {
+    position: fixed;
+    z-index: 100500;
+    display: grid;
+    gap: 4px;
+    padding: 7px;
+    overflow: auto;
+    border: 1px solid rgba(142, 199, 235, .42);
+    border-radius: 13px;
+    background:
+        radial-gradient(ellipse at 100% 0%, rgba(89, 165, 217, .20), transparent 56%),
+        linear-gradient(145deg, rgba(13, 28, 42, .97), rgba(7, 15, 26, .985));
+    color: #edf7ff;
+    box-shadow: 0 22px 54px rgba(0,0,0,.52), 0 0 26px rgba(77, 163, 220, .17), inset 0 1px 0 rgba(255,255,255,.075);
+    backdrop-filter: blur(22px) saturate(155%);
+    -webkit-backdrop-filter: blur(22px) saturate(155%);
+    scrollbar-width: thin;
+    scrollbar-color: rgba(114, 185, 226, .42) transparent;
+    animation: spSelectReveal .18s cubic-bezier(.2,.7,.2,1) both;
+}
+
+.sp-ai-select-popover[hidden] { display: none !important; }
+
+@keyframes spSelectReveal {
+    from { opacity: 0; transform: translateY(5px) scale(.985); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.sp-ai-select-option {
+    display: flex;
+    min-height: 38px;
+    align-items: center;
+    gap: 10px;
+    padding: 0 10px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    color: rgba(224, 239, 250, .84);
+    font: 700 11px/1.35 Arial, Helvetica, sans-serif;
+    cursor: pointer;
+    transition: color .16s ease, background .16s ease, border-color .16s ease, transform .16s ease;
+}
+
+.sp-ai-select-option:hover,
+.sp-ai-select-option.is-active {
+    border-color: rgba(116, 194, 236, .24);
+    background: linear-gradient(100deg, rgba(66, 139, 190, .25), rgba(130, 104, 174, .16));
+    color: #fff;
+}
+
+.sp-ai-select-option[aria-selected="true"] {
+    border-color: rgba(122, 204, 246, .33);
+    background: linear-gradient(100deg, rgba(69, 154, 207, .31), rgba(145, 111, 184, .18));
+    color: #fff;
+}
+
+.sp-ai-select-option .sp-ai-option-label { flex: 1 1 auto; min-width: 0; }
+.sp-ai-select-option .sp-ai-option-check { color: #a4e6d6; opacity: 0; font-size: 12px; }
+.sp-ai-select-option[aria-selected="true"] .sp-ai-option-check { opacity: 1; }
+
+/* Richer, warmer instrument panel with slow moving neon filaments. */
+.start-project-page .sp-ai-design-controls {
+    overflow: visible;
+    border-color: rgba(135, 187, 226, .24);
+    background:
+        radial-gradient(ellipse at 4% 0%, rgba(61, 169, 224, .18), transparent 46%),
+        radial-gradient(ellipse at 100% 100%, rgba(166, 106, 207, .16), transparent 47%),
+        linear-gradient(145deg, rgba(15, 30, 47, .84), rgba(9, 15, 27, .78));
+    box-shadow: 0 14px 38px rgba(0,0,0,.18), inset 0 1px 0 rgba(255,255,255,.07), 0 0 26px rgba(80, 157, 210, .055);
+}
+
+.start-project-page .sp-ai-design-controls::before {
+    left: 7%;
+    right: 7%;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, rgba(85, 199, 247, .85), rgba(174, 127, 235, .78), rgba(231, 172, 145, .56), transparent);
+    filter: drop-shadow(0 0 5px rgba(85, 182, 231, .35));
+    animation: spControlRail 6.8s ease-in-out infinite;
+}
+
+.start-project-page .sp-ai-design-controls::after {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    top: 12%;
+    right: -1px;
+    width: 1px;
+    height: 76%;
+    background: linear-gradient(180deg, transparent, rgba(124, 194, 237, .45), rgba(191, 137, 220, .32), transparent);
+    box-shadow: 0 0 12px rgba(112, 184, 226, .22);
+    transform-origin: top;
+    animation: spControlVertical 7.5s ease-in-out infinite;
+}
+
+@keyframes spControlVertical {
+    0%, 100% { opacity: .2; transform: scaleY(.54) translateY(10%); }
+    50% { opacity: .8; transform: scaleY(1) translateY(0); }
+}
+
+.start-project-page .sp-ai-design-controls .sp-ai-subhead {
+    padding: 1px 1px 10px;
+    border-bottom: 1px solid rgba(136, 189, 229, .16);
+}
+
+.start-project-page .sp-ai-design-controls .sp-ai-subhead > span {
+    color: #b9e5ff;
+    text-shadow: 0 0 12px rgba(85, 182, 237, .24);
+}
+
+.start-project-page .sp-ai-control-field {
+    display: grid;
+    min-width: 0;
+    gap: 7px;
+    padding: 9px;
+    border: 1px solid rgba(148, 185, 219, .17);
+    border-radius: 11px;
+    background: linear-gradient(145deg, rgba(210, 232, 248, .055), rgba(14, 25, 39, .28));
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.045);
+    transition: transform .2s ease, border-color .2s ease, background .2s ease, box-shadow .2s ease;
+}
+
+.start-project-page .sp-ai-control-field:hover,
+.start-project-page .sp-ai-control-field:focus-within {
+    transform: translateY(-1px);
+    border-color: rgba(109, 196, 242, .38);
+    background: linear-gradient(145deg, rgba(60, 132, 181, .12), rgba(83, 57, 119, .10));
+    box-shadow: 0 8px 20px rgba(0,0,0,.12), 0 0 16px rgba(89, 174, 223, .075), inset 0 1px 0 rgba(255,255,255,.06);
+}
+
+.start-project-page .sp-ai-design-controls .sp-ai-control-field > label {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+    color: rgba(210, 229, 243, .82);
+    font: 850 8px/1.3 Arial, Helvetica, sans-serif;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+}
+
+.start-project-page .sp-ai-design-controls .sp-ai-control-field > label:hover,
+.start-project-page .sp-ai-design-controls .sp-ai-control-field > label:focus-within {
+    transform: none;
+    border: 0;
+    background: transparent;
+}
+
+.start-project-page .sp-ai-design-controls .sp-ai-color-field {
+    min-height: 54px;
+    padding: 8px 10px;
+    border-color: rgba(156, 184, 215, .20);
+    border-radius: 11px;
+    background: linear-gradient(135deg, rgba(73, 135, 176, .13), rgba(132, 91, 159, .09));
+}
+
+.start-project-page .sp-ai-color-field input[type="color"] {
+    width: 40px;
+    height: 30px;
+    border: 2px solid rgba(209, 233, 249, .55);
+    border-radius: 8px;
+    box-shadow: 0 0 13px rgba(100, 175, 224, .14);
+}
+
+/* More luminous but still readable liquid-glass chat. */
+.start-project-page .sp-ai-chat-panel {
+    border-color: rgba(142, 202, 239, .28);
+    background:
+        radial-gradient(ellipse at 6% 0%, rgba(65, 173, 226, .17), transparent 42%),
+        radial-gradient(ellipse at 100% 82%, rgba(161, 107, 211, .14), transparent 47%),
+        linear-gradient(145deg, rgba(14, 33, 49, .60), rgba(7, 15, 27, .68));
+    box-shadow: 0 24px 64px rgba(0,0,0,.21), inset 0 1px 0 rgba(255,255,255,.09), 0 0 28px rgba(71, 155, 213, .075);
+    backdrop-filter: blur(24px) saturate(160%);
+    -webkit-backdrop-filter: blur(24px) saturate(160%);
+}
+
+.start-project-page .sp-ai-chat-panel::before {
+    opacity: .88;
+    background: linear-gradient(112deg, transparent 8%, rgba(101, 192, 238, .16) 34%, rgba(180, 139, 230, .13) 66%, transparent 92%);
+}
+
+.start-project-page .sp-ai-panel-top {
+    border-bottom-color: rgba(153, 201, 233, .19);
+}
+
+.start-project-page .sp-ai-panel-icon {
+    border-color: rgba(119, 197, 238, .48);
+    background: linear-gradient(145deg, rgba(79, 165, 218, .34), rgba(149, 104, 205, .24));
+    box-shadow: 0 0 22px rgba(74, 173, 228, .18), inset 0 1px 0 rgba(255,255,255,.15);
+}
+
+.start-project-page .sp-ai-message-bubble {
+    border-color: rgba(138, 190, 225, .23);
+    background: linear-gradient(135deg, rgba(60, 106, 142, .27), rgba(42, 55, 91, .22));
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.055), 0 7px 20px rgba(0,0,0,.09);
+    backdrop-filter: blur(16px) saturate(150%);
+    -webkit-backdrop-filter: blur(16px) saturate(150%);
+}
+
+.start-project-page .sp-ai-message-user .sp-ai-message-bubble {
+    border-color: rgba(111, 191, 239, .36);
+    background: linear-gradient(125deg, rgba(53, 132, 183, .34), rgba(104, 83, 158, .27));
+}
+
+.start-project-page .sp-ai-message-bubble strong {
+    color: #a9dcfb;
+    text-shadow: 0 0 12px rgba(99, 185, 232, .2);
+}
+
+.start-project-page .sp-ai-composer {
+    border-color: rgba(130, 195, 232, .32);
+    background:
+        radial-gradient(ellipse at 100% 0%, rgba(82, 172, 221, .15), transparent 55%),
+        linear-gradient(145deg, rgba(8, 21, 33, .65), rgba(7, 14, 25, .62));
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 10px 26px rgba(0,0,0,.14), 0 0 17px rgba(79, 165, 213, .055);
+    backdrop-filter: blur(22px) saturate(155%);
+    -webkit-backdrop-filter: blur(22px) saturate(155%);
+}
+
+.start-project-page .sp-ai-composer:focus-within {
+    border-color: rgba(124, 211, 250, .64);
+    background: linear-gradient(145deg, rgba(12, 31, 46, .80), rgba(9, 19, 34, .76));
+    box-shadow: 0 0 0 3px rgba(89, 179, 230, .09), 0 0 24px rgba(80, 170, 224, .11), inset 0 1px 0 rgba(255,255,255,.1);
+}
+
+.start-project-page .sp-ai-composer textarea {
+    color: #f4faff;
+    caret-color: #9fe0ff;
+}
+
+.start-project-page .sp-ai-send-button {
+    border-color: rgba(152, 218, 248, .56);
+    background: linear-gradient(112deg, #347fba 0%, #4a84c7 48%, #8464b6 100%);
+    box-shadow: 0 8px 23px rgba(47, 125, 190, .25), inset 0 1px 0 rgba(255,255,255,.22);
+}
+
+/* KNOWME wordmarks and lower route labels get restrained optical depth. */
+.start-project-page .sp3d-brand .sp3d-liquid-glyph,
+.start-project-page .sp-footer .sp3d-liquid-glyph,
+.start-project-page .sp-codex-primary-lockup .sp3d-liquid-glyph,
+.topbar .logo .sp3d-liquid-glyph {
+    text-shadow: 0 0 8px rgba(114, 195, 239, .17);
+}
+
+.start-project-page .sp3d-brand .sp3d-liquid-glyph:first-child,
+.start-project-page .sp-footer-k {
+    text-shadow: 0 0 10px rgba(242, 89, 108, .40);
+}
+
+.start-project-page .sp-footer > span,
+.start-project-page .sp-footer > a,
+.start-project-page .sp3d-bottom-left > span,
+.start-project-page .sp3d-bottom-left > small,
+.start-project-page .sp3d-scroll-cta > span,
+.start-project-page .sp3d-camera-help,
+.start-project-page .sp-codex-copy > strong,
+.start-project-page .sp-codex-status > span {
+    text-shadow: 0 0 13px rgba(108, 190, 235, .12);
+}
+
+.start-project-page .sp-ai-blueprint-state,
+.start-project-page .sp-ai-subhead > span {
+    color: #b2dfff;
+}
+
+/* Keep dropdowns usable when the controls grid becomes narrow. */
+@media (max-width: 700px) {
+    .start-project-page .sp-ai-model-picker-chat {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 9px;
+    }
+
+    .start-project-page .sp-ai-model-picker-copy,
+    .start-project-page .sp-ai-model-picker-chat > .sp-ai-select-control {
+        grid-column: 1;
+        grid-row: auto;
+    }
+
+    .start-project-page .sp-ai-model-picker-chat .sp-ai-select-trigger {
+        min-height: 44px;
+    }
+
+    .start-project-page .sp-ai-design-controls {
+        overflow: visible;
+    }
+}
+
+@media (max-width: 390px) {
+    .start-project-page .sp-ai-control-field { padding: 8px; }
+    .start-project-page .sp-ai-select-trigger { min-height: 42px; padding-inline: 9px; font-size: 10px; }
+    .sp-ai-select-popover { padding: 6px; border-radius: 11px; }
+    .sp-ai-select-option { min-height: 42px; font-size: 12px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .sp-ai-select-popover { animation: none !important; }
+    .start-project-page .sp-ai-select-trigger,
+    .start-project-page .sp-ai-control-field,
+    .start-project-page .sp-ai-send-button { transition: none !important; }
+    .start-project-page .sp-ai-design-controls::before,
+    .start-project-page .sp-ai-design-controls::after,
+    .start-project-page .sp-ai-model-picker-chat::before { animation: none !important; }
+}
+
+/* ========================================================================
+   KNOWME START PROJECT — UNIFIED NEON FIELD + LIVE PREVIEW FINISH
+   Route-only additions; deliberately kept in the existing stylesheet.
+======================================================================== */
+.start-project-page {
+    --sp-liquid-cyan: #83d7f2;
+    --sp-liquid-blue: #6fa9f4;
+    --sp-liquid-violet: #b69af4;
+    --sp-liquid-rose: #e9a2b3;
+    --sp-liquid-ink: #07121e;
+}
+
+/* Split the formerly compressed brand line into two readable signatures. */
+.start-project-page .sp-ai-builder-brandline {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 9px;
+    margin: 0 0 10px;
+    color: var(--sp-liquid-cyan);
+}
+
+.start-project-page .sp-ai-builder-brandline .sp-ai-brand-segment {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin: 0;
+    color: #a9d8ef;
+    font-size: 9px;
+    font-weight: 850;
+    line-height: 1.5;
+    letter-spacing: .17em;
+    text-shadow: 0 0 13px rgba(106, 194, 235, .24);
+}
+
+.start-project-page .sp-ai-builder-brandline .sp-ai-brand-segment b {
+    color: #edf8ff;
+    font-weight: 950;
+}
+
+.start-project-page .sp-ai-builder-brandline .sp-ai-brand-studio {
+    color: #c4b1ed;
+    text-shadow: 0 0 13px rgba(172, 139, 235, .22);
+}
+
+.start-project-page .sp-ai-builder-brandline .sp-ai-brand-studio b {
+    color: #f0e9ff;
+}
+
+.start-project-page .sp-ai-brand-divider {
+    color: rgba(130, 215, 242, .76);
+    font: 700 12px/1 Arial, sans-serif;
+    text-shadow: 0 0 12px rgba(106, 194, 235, .45);
+}
+
+/* Full-route moving rails. Disable the old cursor-following circular glow. */
+.start-project-page .sp-neon-atmosphere::before {
+    opacity: 0 !important;
+    background: none !important;
+    transition: none !important;
+}
+
+.start-project-page .sp-neon-atmosphere::after {
+    background: linear-gradient(
+        112deg,
+        transparent 0 43%,
+        rgba(83, 205, 236, .025) 46%,
+        rgba(104, 197, 244, .115) 48.8%,
+        rgba(222, 237, 255, .16) 50%,
+        rgba(178, 137, 244, .105) 51.2%,
+        rgba(226, 151, 176, .025) 54%,
+        transparent 58% 100%
+    );
+    animation-duration: 23s;
+}
+
+.start-project-page .sp-atmo-beam {
+    left: -28%;
+    width: 156%;
+    height: 1px;
+    border-radius: 0;
+    background: linear-gradient(90deg,
+        transparent 0%,
+        rgba(86, 202, 237, 0) 20%,
+        rgba(91, 199, 239, .32) 39%,
+        rgba(224, 244, 255, .76) 50%,
+        rgba(174, 137, 244, .52) 59%,
+        rgba(230, 153, 177, .20) 72%,
+        transparent 100%);
+    box-shadow: 0 0 6px rgba(106, 197, 241, .26), 0 0 16px rgba(137, 157, 248, .13);
+    filter: none;
+}
+
+.start-project-page .sp-atmo-beam-one {
+    top: 28%;
+    opacity: .36;
+    animation: spRouteHorizontalRailA 25s cubic-bezier(.42, 0, .26, 1) infinite;
+}
+
+.start-project-page .sp-atmo-beam-two {
+    top: 61%;
+    height: 1px;
+    opacity: .30;
+    background: linear-gradient(90deg,
+        transparent,
+        rgba(178, 137, 244, 0) 24%,
+        rgba(178, 137, 244, .38) 41%,
+        rgba(221, 241, 255, .72) 50%,
+        rgba(103, 207, 239, .46) 59%,
+        transparent 82%);
+    animation: spRouteHorizontalRailB 31s ease-in-out -9s infinite;
+}
+
+.start-project-page .sp-atmo-beam-three {
+    top: 84%;
+    opacity: .24;
+    animation: spRouteHorizontalRailA 35s ease-in-out -17s reverse infinite;
+}
+
+.start-project-page .sp-atmo-beam-four {
+    top: 43%;
+    opacity: .18;
+    animation: spRouteHorizontalRailB 39s ease-in-out -20s infinite;
+}
+
+.start-project-page .sp-atmo-beam-five {
+    top: 74%;
+    opacity: .22;
+    animation: spRouteHorizontalRailA 43s ease-in-out -23s reverse infinite;
+}
+
+@keyframes spRouteHorizontalRailA {
+    0% { opacity: 0; transform: translate3d(-12%, 0, 0); }
+    18% { opacity: .34; }
+    70% { opacity: .20; }
+    100% { opacity: 0; transform: translate3d(13%, 0, 0); }
+}
+
+@keyframes spRouteHorizontalRailB {
+    0% { opacity: 0; transform: translate3d(12%, 0, 0); }
+    20% { opacity: .28; }
+    72% { opacity: .16; }
+    100% { opacity: 0; transform: translate3d(-12%, 0, 0); }
+}
+
+/* Thin vertical filaments give the route a balanced horizontal/vertical grid. */
+.start-project-page .sp-atmo-vertical-trace,
+.start-project-page .sp-atmo-vertical-trace-two {
+    top: -18%;
+    width: 1px;
+    height: 138%;
+    border-radius: 0;
+    transform: none;
+    background: linear-gradient(180deg,
+        transparent,
+        rgba(92, 205, 238, .04) 16%,
+        rgba(103, 203, 240, .48) 43%,
+        rgba(231, 242, 255, .72) 50%,
+        rgba(180, 145, 243, .42) 59%,
+        rgba(231, 158, 183, .14) 78%,
+        transparent);
+    box-shadow: 0 0 8px rgba(103, 203, 240, .20), 0 0 18px rgba(173, 145, 241, .12);
+    opacity: .24;
+}
+
+.start-project-page .sp-atmo-vertical-trace {
+    left: 22%;
+    animation: spRouteVerticalRailA 27s ease-in-out -6s infinite;
+}
+
+.start-project-page .sp-atmo-vertical-trace-two {
+    left: 78%;
+    animation: spRouteVerticalRailB 33s ease-in-out -14s infinite;
+}
+
+@keyframes spRouteVerticalRailA {
+    0% { opacity: 0; transform: translate3d(0, -12%, 0); }
+    20% { opacity: .25; }
+    72% { opacity: .15; }
+    100% { opacity: 0; transform: translate3d(0, 12%, 0); }
+}
+
+@keyframes spRouteVerticalRailB {
+    0% { opacity: 0; transform: translate3d(0, 12%, 0); }
+    22% { opacity: .22; }
+    75% { opacity: .13; }
+    100% { opacity: 0; transform: translate3d(0, -12%, 0); }
+}
+
+/* One coherent cool-glass palette across hero, builder, controls and handoff. */
+.start-project-page .sp-ai-builder {
+    border-color: rgba(150, 205, 232, .25);
+    background:
+        radial-gradient(ellipse at 4% 0%, rgba(75, 178, 220, .115), transparent 38%),
+        radial-gradient(ellipse at 100% 7%, rgba(157, 120, 218, .105), transparent 38%),
+        linear-gradient(145deg, rgba(13, 25, 38, .91), rgba(6, 13, 22, .94));
+    box-shadow: 0 30px 96px rgba(0, 0, 0, .34),
+                0 0 38px rgba(67, 159, 205, .065),
+                inset 0 1px 0 rgba(226, 244, 255, .085);
+}
+
+.start-project-page .sp-ai-chat-panel,
+.start-project-page .sp-ai-canvas-column,
+.start-project-page .sp-ai-blueprint-panel {
+    border-color: rgba(146, 198, 227, .23);
+    background:
+        radial-gradient(ellipse at 0% 0%, rgba(104, 186, 226, .105), transparent 48%),
+        linear-gradient(145deg, rgba(19, 35, 50, .76), rgba(7, 15, 25, .83));
+    box-shadow: 0 18px 48px rgba(0, 0, 0, .20),
+                inset 0 1px 0 rgba(230, 245, 255, .07);
+}
+
+.start-project-page .sp-ai-blueprint-panel {
+    border-color: rgba(143, 190, 223, .22);
+    background:
+        radial-gradient(ellipse at 5% 0%, rgba(86, 177, 222, .10), transparent 44%),
+        linear-gradient(145deg, rgba(14, 29, 44, .88), rgba(7, 14, 23, .92));
+}
+
+/* Live preview: a refined glass browser window with a Three.js signature. */
+.start-project-page .sp-ai-live-preview {
+    position: relative;
+    isolation: isolate;
+    border-radius: 16px;
+}
+
+.start-project-page .sp-ai-live-preview .sp-preview-heading {
+    position: relative;
+    min-height: 72px;
+    align-items: center;
+    overflow: visible;
+}
+
+.start-project-page .sp-ai-live-preview .sp-preview-heading-copy,
+.start-project-page .sp-ai-live-preview .sp-preview-live-dot {
+    position: relative;
+    z-index: 2;
+}
+
+.start-project-page .sp-ai-live-preview .sp-preview-heading-copy {
+    max-width: min(62%, 430px);
+}
+
+.start-project-page .sp-ai-live-preview .sp-preview-heading h3 {
+    color: #f1f8ff;
+    text-shadow: 0 5px 22px rgba(0, 0, 0, .28), 0 0 18px rgba(97, 185, 232, .10);
+}
+
+.start-project-page .sp-preview-3d-canvas {
+    position: absolute;
+    z-index: 1;
+    top: -11px;
+    right: 74px;
+    display: block;
+    width: 172px;
+    height: 82px;
+    pointer-events: none;
+    opacity: .9;
+    filter: drop-shadow(0 0 14px rgba(90, 186, 241, .16));
+}
+
+.start-project-page .sp-ai-live-preview.sp-preview-3d-css-fallback .sp-preview-heading::after {
+    content: "";
+    position: absolute;
+    z-index: 0;
+    top: -3px;
+    right: 82px;
+    width: 120px;
+    height: 62px;
+    border: 1px solid rgba(111, 199, 239, .22);
+    border-radius: 50%;
+    transform: rotate(-18deg) skewX(-13deg);
+    box-shadow: 0 0 22px rgba(92, 185, 232, .10), inset 0 0 20px rgba(139, 153, 238, .08);
+    animation: spPreviewFallbackOrbit 9s ease-in-out infinite alternate;
+    pointer-events: none;
+}
+
+@keyframes spPreviewFallbackOrbit {
+    from { transform: rotate(-23deg) skewX(-13deg) scale(.94); opacity: .35; }
+    to { transform: rotate(-9deg) skewX(-13deg) scale(1.04); opacity: .72; }
+}
+
+.start-project-page .sp-ai-live-preview .sp-preview-browser {
+    position: relative;
+    overflow: hidden;
+    border: 1px solid rgba(129, 193, 229, .34);
+    border-radius: 13px;
+    background: linear-gradient(145deg, rgba(6, 14, 23, .98), rgba(11, 21, 34, .98));
+    box-shadow: 0 20px 48px rgba(0, 0, 0, .28),
+                0 0 24px rgba(76, 170, 220, .075),
+                inset 0 1px 0 rgba(233, 247, 255, .09);
+}
+
+.start-project-page .sp-ai-live-preview .sp-preview-browser::before {
+    content: "";
+    position: absolute;
+    z-index: 3;
+    top: 0;
+    left: 8%;
+    right: 8%;
+    height: 1px;
+    pointer-events: none;
+    background: linear-gradient(90deg, transparent, rgba(110, 213, 246, .78), rgba(192, 155, 247, .62), rgba(237, 180, 194, .48), transparent);
+    box-shadow: 0 0 12px rgba(111, 196, 239, .32);
+    animation: spPreviewEdgePulse 8s ease-in-out infinite;
+}
+
+@keyframes spPreviewEdgePulse {
+    0%, 100% { opacity: .36; transform: scaleX(.68); }
+    50% { opacity: .9; transform: scaleX(1); }
+}
+
+.start-project-page .sp-ai-live-preview .sp-preview-browser-bar {
+    border-bottom: 1px solid rgba(135, 188, 221, .12);
+    background: linear-gradient(90deg, rgba(38, 62, 81, .42), rgba(20, 34, 50, .68));
+}
+
+.start-project-page .sp-ai-preview-screen {
+    border-color: rgba(123, 182, 218, .25);
+    border-radius: 8px;
+    background: #091522;
+    box-shadow: inset 0 0 0 1px rgba(227, 244, 255, .035), 0 0 20px rgba(75, 164, 210, .055);
+}
+
+.start-project-page .sp-ai-live-preview .sp-preview-device-switch button.is-active {
+    border-color: rgba(110, 204, 241, .58);
+    background: linear-gradient(115deg, rgba(75, 164, 207, .24), rgba(139, 111, 193, .20));
+    box-shadow: 0 0 16px rgba(82, 183, 228, .13), inset 0 1px 0 rgba(237, 248, 255, .1);
+}
+
+/* Apply the same liquid 3D vocabulary to ordinary route copy, without moving controls. */
+.start-project-page .sp3d-liquid-text {
+    perspective: 780px;
+    transform-style: preserve-3d;
+}
+
+.start-project-page .sp3d-liquid-word,
+.start-project-page .sp3d-liquid-glyph {
+    text-shadow: 0 0 10px rgba(124, 195, 234, .045);
+    transition: text-shadow .2s ease;
+}
+
+.start-project-page .sp3d-liquid-text:hover .sp3d-liquid-word,
+.start-project-page .sp3d-liquid-text:hover .sp3d-liquid-glyph {
+    text-shadow: 0 0 12px rgba(126, 208, 242, .16);
+}
+
+.start-project-page .sp-section-heading h3,
+.start-project-page .sp-form-top h2,
+.start-project-page .sp-aside h2,
+.start-project-page .sp-asset-heading h3 {
+    text-shadow: 0 5px 20px rgba(0, 0, 0, .25), 0 0 16px rgba(101, 186, 229, .075);
+}
+
+.start-project-page .sp-choice-card,
+.start-project-page .sp-style-card,
+.start-project-page .sp-pill-option,
+.start-project-page .sp-check-card,
+.start-project-page .sp-asset-card {
+    border-color: rgba(141, 189, 219, .19);
+    background-color: rgba(10, 23, 36, .54);
+}
+
+.start-project-page .sp-choice-card:hover,
+.start-project-page .sp-style-card:hover,
+.start-project-page .sp-pill-option:hover,
+.start-project-page .sp-check-card:hover,
+.start-project-page .sp-asset-card:hover {
+    border-color: rgba(112, 204, 240, .42);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, .20), 0 0 18px rgba(91, 178, 225, .10);
+}
+
+/* Small displays retain the rail atmosphere, but reduce visual and GPU load. */
+@media (max-width: 700px) {
+    .start-project-page .sp-atmo-beam-one,
+    .start-project-page .sp-atmo-beam-two,
+    .start-project-page .sp-atmo-beam-four,
+    .start-project-page .sp-atmo-beam-five,
+    .start-project-page .sp-atmo-vertical-trace {
+        display: block !important;
+    }
+
+    .start-project-page .sp-atmo-beam-one { opacity: .20; }
+    .start-project-page .sp-atmo-beam-two { opacity: .17; }
+    .start-project-page .sp-atmo-beam-four { opacity: .12; }
+    .start-project-page .sp-atmo-beam-five { opacity: .14; }
+    .start-project-page .sp-atmo-vertical-trace { opacity: .15; }
+    .start-project-page .sp-atmo-vertical-trace-two { display: none !important; }
+
+    .start-project-page .sp-preview-3d-canvas { display: none !important; }
+    .start-project-page .sp-ai-live-preview .sp-preview-heading { min-height: 60px; }
+    .start-project-page .sp-ai-live-preview .sp-preview-heading-copy { max-width: 68%; }
+    .start-project-page .sp-ai-builder-brandline { gap: 6px; }
+    .start-project-page .sp-ai-builder-brandline .sp-ai-brand-segment { font-size: 8px; letter-spacing: .12em; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .start-project-page .sp-atmo-beam,
+    .start-project-page .sp-atmo-vertical-trace,
+    .start-project-page .sp-atmo-vertical-trace-two,
+    .start-project-page .sp-neon-atmosphere::after,
+    .start-project-page .sp-preview-3d-canvas,
+    .start-project-page .sp-ai-live-preview .sp-preview-browser::before,
+    .start-project-page .sp-ai-live-preview.sp-preview-3d-css-fallback .sp-preview-heading::after {
+        animation: none !important;
+    }
+}
+
+/* Buttons and live status markers use the same cool blue / violet family. */
+.start-project-page .sp-ai-send-button,
+.start-project-page .sp-ai-primary-button,
+.start-project-page .sp-ai-image-button {
+    border-color: rgba(126, 207, 239, .52);
+    background: linear-gradient(112deg, #397fa6 0%, #4d85b8 52%, #746bb0 100%);
+    color: #f7fbff;
+    box-shadow: 0 9px 25px rgba(55, 130, 174, .20),
+                0 0 18px rgba(119, 148, 226, .09),
+                inset 0 1px 0 rgba(244, 250, 255, .18);
+}
+
+.start-project-page .sp-ai-send-button:hover:not(:disabled),
+.start-project-page .sp-ai-primary-button:hover:not(:disabled),
+.start-project-page .sp-ai-image-button:hover:not(:disabled) {
+    border-color: rgba(154, 225, 247, .72);
+    background: linear-gradient(112deg, #438fb5 0%, #578fc4 52%, #8475c2 100%);
+    box-shadow: 0 12px 30px rgba(55, 130, 174, .24),
+                0 0 22px rgba(119, 168, 232, .15),
+                inset 0 1px 0 rgba(255, 255, 255, .22);
+}
+
+.start-project-page .sp-ai-send-button:focus-visible,
+.start-project-page .sp-ai-primary-button:focus-visible,
+.start-project-page .sp-ai-image-button:focus-visible {
+    outline: 2px solid rgba(145, 224, 248, .86);
+    outline-offset: 3px;
+}
+
+.start-project-page .sp-preview-live-dot i,
+.start-project-page .sp-ai-status i,
+.start-project-page .sp-vortex-status::before {
+    box-shadow: 0 0 10px rgba(117, 226, 203, .48);
+}
+
+.start-project-page .sp-ai-builder-heading p,
+.start-project-page .sp-ai-blueprint-summary > p,
+.start-project-page .sp-ai-upload-note,
+.start-project-page .sp-vortex-handoff-heading p {
+    color: rgba(213, 229, 240, .78);
+}
+
+/* ================================================================
+   KNOWME Studio — integrated Start Project visual refresh
+   Merged from the former supplemental route stylesheet.
+   Keep this route-scoped section in this file to avoid a second CSS asset.
+   ================================================================ */
+/* KNOWME Studio / Start Project — visual refresh
+   Scope: this route only. Existing forms, AI flow, model URLs and 3D assets remain intact. */
+.start-project-page {
+    --sp-spectrum-red: #ff4358;
+    --sp-spectrum-white: #f5f8ff;
+    --sp-spectrum-blue: #39a8ff;
+    --sp-spectrum-green: #70e3ad;
+    --sp-spectrum-muted: rgba(218, 231, 247, .72);
+    width: 100%;
+    max-width: 100%;
+    padding-left: clamp(14px, 4vw, 68px);
+    padding-right: clamp(14px, 4vw, 68px);
+    overflow-x: clip;
+    background:
+        radial-gradient(ellipse at 5% 16%, rgba(255, 55, 78, .13), transparent 34%),
+        radial-gradient(ellipse at 95% 31%, rgba(41, 143, 255, .14), transparent 36%),
+        radial-gradient(ellipse at 51% 78%, rgba(244, 248, 255, .035), transparent 44%),
+        #03060c;
+}
+
+.start-project-page .sp-cinematic-hero {
+    width: calc(100% + 8vw);
+    margin-left: -4vw;
+    margin-right: -4vw;
+    min-height: max(660px, 94svh);
+    height: 94svh;
+    max-height: 1040px;
+    border-bottom-color: rgba(211, 228, 247, .22);
+    background:
+        radial-gradient(ellipse at 49% 44%, rgba(37, 113, 195, .25), transparent 36%),
+        radial-gradient(ellipse at 13% 70%, rgba(213, 30, 57, .20), transparent 32%),
+        radial-gradient(ellipse at 84% 73%, rgba(54, 148, 255, .13), transparent 30%),
+        linear-gradient(132deg, #080b12 0%, #101a2a 47%, #04070d 100%);
+}
+
+.start-project-page .sp3d-vignette {
+    background:
+        linear-gradient(180deg, rgba(2, 4, 9, .42), transparent 23%, transparent 68%, rgba(2, 4, 9, .78)),
+        linear-gradient(90deg, rgba(2, 4, 9, .27), transparent 36%, transparent 68%, rgba(2, 4, 9, .29));
+}
+
+.start-project-page .sp3d-neon-rail {
+    height: 2px;
+    background: linear-gradient(90deg,
+        transparent 0%, rgba(255, 67, 88, .94) 18%,
+        rgba(245, 248, 255, .94) 50%, rgba(57, 168, 255, .98) 82%, transparent 100%);
+    box-shadow: 0 0 9px rgba(255, 67, 88, .34), 0 0 18px rgba(245, 248, 255, .17), 0 0 28px rgba(57, 168, 255, .32);
+}
+.start-project-page .sp3d-neon-rail i {
+    background: linear-gradient(90deg, transparent, var(--sp-spectrum-red), var(--sp-spectrum-white), var(--sp-spectrum-blue), transparent);
+    box-shadow: 0 0 12px rgba(255, 67, 88, .6), 0 0 22px rgba(57, 168, 255, .55);
+}
+
+/* KNOWME wordmark: only K and M carry color; all remaining letters stay white. */
+.start-project-page .sp3d-brand,
+.start-project-page .sp3d-brand .sp3d-liquid-word,
+.start-project-page .sp-footer > span:first-child,
+.start-project-page .sp-footer > span:first-child .sp3d-liquid-word,
+.start-project-page .sp-codex-knowme {
+    color: var(--sp-spectrum-white) !important;
+    -webkit-text-fill-color: var(--sp-spectrum-white) !important;
+    text-shadow: 0 0 12px rgba(245, 248, 255, .19);
+}
+.start-project-page .sp3d-brand .sp3d-brand-k,
+.start-project-page .sp-footer .sp-footer-k,
+.start-project-page .sp-codex-knowme .sp-codex-k {
+    color: var(--sp-spectrum-red) !important;
+    -webkit-text-fill-color: var(--sp-spectrum-red) !important;
+    text-shadow: 0 0 8px rgba(255, 67, 88, .8), 0 0 20px rgba(255, 67, 88, .38);
+}
+.start-project-page .sp3d-brand .sp3d-brand-k .sp3d-liquid-word,
+.start-project-page .sp3d-brand .sp3d-brand-k .sp3d-liquid-glyph,
+.start-project-page .sp-footer .sp-footer-k .sp3d-liquid-word,
+.start-project-page .sp-footer .sp-footer-k .sp3d-liquid-glyph,
+.start-project-page .sp-codex-knowme .sp-codex-k .sp3d-liquid-word,
+.start-project-page .sp-codex-knowme .sp-codex-k .sp3d-liquid-glyph {
+    color: var(--sp-spectrum-red) !important;
+    -webkit-text-fill-color: var(--sp-spectrum-red) !important;
+}
+.start-project-page .sp3d-brand .sp3d-brand-m,
+.start-project-page .sp-footer .sp-footer-m,
+.start-project-page .sp-codex-knowme .sp-codex-m {
+    color: var(--sp-spectrum-blue) !important;
+    -webkit-text-fill-color: var(--sp-spectrum-blue) !important;
+    text-shadow: 0 0 8px rgba(57, 168, 255, .82), 0 0 20px rgba(57, 168, 255, .4);
+    animation: spSpectrumMGlow 4.2s ease-in-out infinite;
+}
+.start-project-page .sp3d-brand .sp3d-brand-m .sp3d-liquid-word,
+.start-project-page .sp3d-brand .sp3d-brand-m .sp3d-liquid-glyph,
+.start-project-page .sp-footer .sp-footer-m .sp3d-liquid-word,
+.start-project-page .sp-footer .sp-footer-m .sp3d-liquid-glyph,
+.start-project-page .sp-codex-knowme .sp-codex-m .sp3d-liquid-word,
+.start-project-page .sp-codex-knowme .sp-codex-m .sp3d-liquid-glyph {
+    color: var(--sp-spectrum-blue) !important;
+    -webkit-text-fill-color: var(--sp-spectrum-blue) !important;
+}
+.start-project-page .sp3d-brand .sp3d-brand-studio {
+    color: rgba(245, 248, 255, .84) !important;
+    -webkit-text-fill-color: rgba(245, 248, 255, .84) !important;
+}
+.start-project-page .sp-footer > span:first-child .sp3d-liquid-glyph {
+    -webkit-text-fill-color: currentColor !important;
+}
+@keyframes spSpectrumMGlow {
+    0%, 100% { text-shadow: 0 0 7px rgba(57, 168, 255, .48), 0 0 15px rgba(57, 168, 255, .2); }
+    50% { text-shadow: 0 0 12px rgba(57, 168, 255, .95), 0 0 25px rgba(57, 168, 255, .46); }
+}
+
+/* A clearer, wider working surface with stable min-width behaviour. */
+.start-project-page .sp-shell {
+    width: min(100%, 1600px);
+    max-width: 1600px;
+}
+.start-project-page .sp-ai-builder {
+    width: 100%;
+    max-width: 1600px;
+    margin: clamp(26px, 3vw, 46px) auto 48px;
+    padding: clamp(18px, 2.2vw, 36px);
+    border-color: rgba(198, 218, 240, .27);
+    border-radius: 26px;
+    background:
+        radial-gradient(ellipse at 0% 0%, rgba(255, 67, 88, .105), transparent 38%),
+        radial-gradient(ellipse at 100% 0%, rgba(57, 168, 255, .13), transparent 40%),
+        linear-gradient(145deg, rgba(13, 23, 37, .96), rgba(5, 10, 18, .97));
+    box-shadow: 0 30px 100px rgba(0, 0, 0, .43), 0 0 42px rgba(57, 168, 255, .07), inset 0 1px 0 rgba(245, 248, 255, .11);
+}
+.start-project-page .sp-ai-builder::before {
+    opacity: .23;
+    background-image:
+        linear-gradient(rgba(219, 234, 249, .075) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(219, 234, 249, .075) 1px, transparent 1px);
+    background-size: 42px 42px;
+}
+.start-project-page .sp-ai-builder::after {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    top: 0;
+    left: 7%;
+    right: 7%;
+    height: 1px;
+    pointer-events: none;
+    background: linear-gradient(90deg, transparent, rgba(255, 67, 88, .9), rgba(245, 248, 255, .92), rgba(57, 168, 255, .9), transparent);
+    box-shadow: 0 0 15px rgba(245, 248, 255, .2), 0 0 24px rgba(57, 168, 255, .18);
+}
+
+.start-project-page .sp-ai-builder-grid {
+    grid-template-columns: minmax(320px, .82fr) minmax(0, 1.18fr);
+    gap: clamp(14px, 1.5vw, 22px);
+}
+.start-project-page .sp-ai-chat-panel,
+.start-project-page .sp-ai-canvas-column,
+.start-project-page .sp-ai-blueprint-panel {
+    border-color: rgba(191, 216, 239, .24);
+    background:
+        radial-gradient(ellipse at 0% 0%, rgba(255, 67, 88, .065), transparent 48%),
+        radial-gradient(ellipse at 100% 100%, rgba(57, 168, 255, .08), transparent 50%),
+        linear-gradient(145deg, rgba(18, 31, 48, .86), rgba(6, 13, 23, .91));
+    box-shadow: 0 20px 52px rgba(0, 0, 0, .24), inset 0 1px 0 rgba(245, 248, 255, .075);
+}
+.start-project-page .sp-ai-chat-panel {
+    min-height: 650px;
+    border-radius: 20px;
+}
+.start-project-page .sp-ai-canvas-column {
+    min-width: 0;
+    padding: clamp(10px, 1vw, 16px);
+    border-radius: 20px;
+}
+.start-project-page .sp-ai-panel-top,
+.start-project-page .sp-ai-blueprint-heading,
+.start-project-page .sp-ai-subhead {
+    border-color: rgba(206, 225, 245, .17);
+}
+.start-project-page .sp-ai-panel-icon {
+    border-color: rgba(255, 67, 88, .45);
+    background: linear-gradient(145deg, rgba(255, 67, 88, .22), rgba(57, 168, 255, .18));
+    box-shadow: 0 0 22px rgba(255, 67, 88, .10), 0 0 22px rgba(57, 168, 255, .1);
+}
+.start-project-page .sp-ai-eyebrow,
+.start-project-page .sp-ai-message-bubble strong,
+.start-project-page .sp-ai-blueprint-state,
+.start-project-page .sp-ai-subhead > span {
+    color: #b8ddff;
+}
+.start-project-page .sp-ai-status,
+.start-project-page .sp-preview-live-dot {
+    color: var(--sp-spectrum-green);
+}
+
+/* Brighter section rules and focus lines, always within the route. */
+.start-project-page .sp-ai-blueprint-panel,
+.start-project-page .sp-vortex-handoff {
+    position: relative;
+    overflow: hidden;
+}
+.start-project-page .sp-ai-blueprint-panel::before,
+.start-project-page .sp-vortex-handoff::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 7%;
+    right: 7%;
+    height: 1px;
+    pointer-events: none;
+    background: linear-gradient(90deg, transparent, rgba(255, 67, 88, .75), rgba(245, 248, 255, .86), rgba(57, 168, 255, .8), transparent);
+    box-shadow: 0 0 13px rgba(57, 168, 255, .2);
+}
+.start-project-page .sp-ai-builder-heading h2,
+.start-project-page .sp-ai-blueprint-heading h3,
+.start-project-page .sp-vortex-handoff-heading h3,
+.start-project-page .sp-section-heading h3,
+.start-project-page .sp-asset-heading h3 {
+    text-shadow: 0 0 20px rgba(245, 248, 255, .1), 0 8px 26px rgba(0, 0, 0, .28);
+}
+.start-project-page .sp-ai-model-picker select,
+.start-project-page .sp-ai-design-controls select,
+.start-project-page .sp-ai-composer textarea,
+.start-project-page .sp-vortex-field input {
+    border-color: rgba(184, 210, 238, .24);
+    background-color: rgba(5, 13, 23, .92);
+}
+.start-project-page .sp-ai-model-picker select:focus,
+.start-project-page .sp-ai-design-controls select:focus,
+.start-project-page .sp-ai-composer textarea:focus,
+.start-project-page .sp-vortex-field input:focus {
+    border-color: rgba(57, 168, 255, .78);
+    box-shadow: 0 0 0 3px rgba(57, 168, 255, .12), 0 0 18px rgba(57, 168, 255, .1);
+}
+.start-project-page .sp-choice-card:hover,
+.start-project-page .sp-style-card:hover,
+.start-project-page .sp-asset-card:hover,
+.start-project-page .sp-pill-option:hover,
+.start-project-page .sp-check-card:hover {
+    border-color: rgba(57, 168, 255, .55);
+    box-shadow: 0 12px 28px rgba(0, 0, 0, .24), 0 0 18px rgba(57, 168, 255, .12), 0 0 12px rgba(255, 67, 88, .07);
+}
+.start-project-page .sp-ai-send-button,
+.start-project-page .sp-ai-primary-button,
+.start-project-page .sp-ai-image-button {
+    border-color: rgba(200, 225, 250, .48);
+    background: linear-gradient(112deg, #c92f48 0%, #ec5365 42%, #297fc8 100%);
+    box-shadow: 0 10px 28px rgba(181, 42, 65, .22), 0 0 20px rgba(57, 168, 255, .1), inset 0 1px 0 rgba(255, 255, 255, .2);
+}
+.start-project-page .sp-ai-send-button:hover:not(:disabled),
+.start-project-page .sp-ai-primary-button:hover:not(:disabled),
+.start-project-page .sp-ai-image-button:hover:not(:disabled) {
+    filter: brightness(1.1) saturate(1.06);
+    box-shadow: 0 13px 32px rgba(181, 42, 65, .27), 0 0 26px rgba(57, 168, 255, .16), inset 0 1px 0 rgba(255, 255, 255, .26);
+}
+
+/* Make the actual live website readable at the available desktop/tablet/phone viewport. */
+.start-project-page .sp-ai-live-preview {
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+    padding: 8px;
+    border: 1px solid rgba(196, 220, 243, .22);
+    border-radius: 18px;
+    background:
+        radial-gradient(ellipse at 0% 0%, rgba(255, 67, 88, .075), transparent 42%),
+        radial-gradient(ellipse at 100% 100%, rgba(57, 168, 255, .09), transparent 45%),
+        rgba(5, 11, 20, .48);
+    box-shadow: 0 18px 48px rgba(0, 0, 0, .24), inset 0 1px 0 rgba(245, 248, 255, .08);
+}
+.start-project-page .sp-ai-live-preview .sp-preview-heading {
+    min-height: 76px;
+    align-items: center;
+    margin: 4px 8px 14px;
+}
+.start-project-page .sp-ai-live-preview .sp-preview-heading h3 {
+    font-size: clamp(15px, 1.25vw, 19px);
+}
+.start-project-page .sp-ai-live-preview .sp-preview-heading-copy {
+    max-width: min(64%, 520px);
+}
+.start-project-page .sp-preview-3d-canvas {
+    width: 190px;
+    height: 94px;
+    right: 76px;
+    top: -12px;
+    opacity: .98;
+    filter: drop-shadow(0 0 18px rgba(57, 168, 255, .2));
+}
+.start-project-page .sp-ai-live-preview .sp-preview-browser {
+    width: 100%;
+    padding: 8px;
+    border-color: rgba(201, 222, 242, .35);
+    border-radius: 15px;
+    background: linear-gradient(150deg, rgba(2, 7, 14, .99), rgba(10, 20, 34, .99));
+    box-shadow: 0 22px 50px rgba(0, 0, 0, .33), 0 0 24px rgba(57, 168, 255, .10), 0 0 15px rgba(255, 67, 88, .055), inset 0 1px 0 rgba(245, 248, 255, .13);
+}
+.start-project-page .sp-ai-live-preview .sp-preview-browser::before {
+    left: 5%;
+    right: 5%;
+    background: linear-gradient(90deg, transparent, rgba(255, 67, 88, .94), rgba(245, 248, 255, .96), rgba(57, 168, 255, .96), transparent);
+    box-shadow: 0 0 14px rgba(245, 248, 255, .25), 0 0 24px rgba(57, 168, 255, .22);
+}
+.start-project-page .sp-ai-live-preview .sp-preview-browser-bar {
+    height: 27px;
+    padding: 0 5px 7px;
+}
+.start-project-page .sp-ai-preview-screen {
+    width: 100%;
+    min-height: 0;
+    height: clamp(500px, 43vw, 680px);
+    padding: 0;
+    overflow: hidden;
+    border: 1px solid rgba(189, 217, 243, .26);
+    border-radius: 9px;
+    background: #080f1b;
+}
+.start-project-page .sp-ai-preview-iframe {
+    display: block;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    border: 0;
+    background: #080f1b;
+}
+.start-project-page .sp-ai-live-preview .sp-preview-device-switch {
+    gap: 7px;
+    margin: 0 8px 12px;
+}
+.start-project-page .sp-ai-live-preview .sp-preview-device-switch button {
+    min-height: 34px;
+    padding: 6px 11px;
+    border-color: rgba(191, 214, 237, .23);
+    border-radius: 9px;
+    background: rgba(227, 238, 250, .045);
+    transition: transform .22s ease, border-color .22s ease, box-shadow .22s ease, background .22s ease;
+}
+.start-project-page .sp-ai-live-preview .sp-preview-device-switch button:hover {
+    transform: translateY(-2px);
+    border-color: rgba(245, 248, 255, .48);
+}
+.start-project-page .sp-ai-live-preview .sp-preview-device-switch button.is-active {
+    border-color: rgba(57, 168, 255, .76);
+    background: linear-gradient(115deg, rgba(255, 67, 88, .17), rgba(245, 248, 255, .08), rgba(57, 168, 255, .2));
+    box-shadow: 0 0 0 1px rgba(57, 168, 255, .11), 0 0 18px rgba(57, 168, 255, .14);
+}
+.start-project-page .sp-ai-live-preview .sp-preview-meta {
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+    margin: 12px 8px 5px;
+    color: rgba(218, 231, 247, .65);
+}
+
+/* Tablet/mobile device frames now reflect their real CSS viewport proportions. */
+.start-project-page .sp-ai-live-preview.is-tablet {
+    width: min(100%, 820px) !important;
+    max-width: 820px !important;
+    margin-inline: auto !important;
+}
+.start-project-page .sp-ai-live-preview.is-tablet .sp-preview-browser {
+    width: 100% !important;
+}
+.start-project-page .sp-ai-live-preview.is-tablet .sp-ai-preview-screen,
+.start-project-page .sp-ai-live-preview.is-tablet .sp-ai-preview-iframe {
+    height: clamp(540px, 68vh, 760px) !important;
+}
+.start-project-page .sp-ai-live-preview.is-mobile {
+    width: min(100%, 420px) !important;
+    max-width: 420px !important;
+    margin-inline: auto !important;
+}
+.start-project-page .sp-ai-live-preview.is-mobile .sp-preview-browser {
+    width: 100% !important;
+    padding: 8px !important;
+    border-radius: 22px !important;
+}
+.start-project-page .sp-ai-live-preview.is-mobile .sp-ai-preview-screen,
+.start-project-page .sp-ai-live-preview.is-mobile .sp-ai-preview-iframe {
+    width: 100% !important;
+    height: min(74vh, 700px) !important;
+    min-height: 540px !important;
+    border-radius: 13px !important;
+}
+.start-project-page .sp-ai-live-preview.is-mobile .sp-ai-preview-screen {
+    border: 5px solid rgba(191, 216, 240, .38) !important;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .13), 0 14px 36px rgba(0, 0, 0, .34), 0 0 22px rgba(57, 168, 255, .1) !important;
+}
+.start-project-page .sp-ai-live-preview.is-mobile .sp-preview-heading-copy { max-width: 70%; }
+
+/* Footer separator and KNOWME brand finish. */
+.start-project-page .sp-footer {
+    gap: clamp(12px, 2vw, 26px);
+    padding-top: 22px;
+}
+.start-project-page .sp-footer::before {
+    height: 2px;
+    background: linear-gradient(90deg, transparent, rgba(255, 67, 88, .9) 23%, rgba(245, 248, 255, .95) 50%, rgba(57, 168, 255, .95) 77%, transparent);
+    box-shadow: 0 0 11px rgba(245, 248, 255, .16), 0 0 20px rgba(57, 168, 255, .14);
+}
+.start-project-page .sp-footer > span:first-child {
+    font-weight: 950;
+    letter-spacing: .18em;
+    text-shadow: 0 0 12px rgba(245, 248, 255, .13);
+}
+.start-project-page .sp-footer > a { color: #9fd4ff; }
+.start-project-page .sp-footer > a:hover { color: #fff; text-shadow: 0 0 14px rgba(57, 168, 255, .62); }
+
+/* Responsive balance: avoid squeezed columns and cropped controls. */
+@media (max-width: 1180px) {
+    .start-project-page .sp-ai-builder-grid { grid-template-columns: minmax(0, 1fr); }
+    .start-project-page .sp-ai-chat-panel { min-height: 560px; }
+    .start-project-page .sp-ai-preview-screen { height: clamp(460px, 58vw, 620px); }
+    .start-project-page .sp-ai-preview-iframe { height: 100%; }
+}
+@media (max-width: 700px) {
+    .start-project-page { padding-left: 12px; padding-right: 12px; }
+    .start-project-page .sp-cinematic-hero {
+        width: calc(100% + 24px);
+        margin-left: -12px;
+        margin-right: -12px;
+        min-height: 720px;
+        height: 90svh;
+        max-height: 900px;
+    }
+    .start-project-page .sp-ai-builder {
+        margin: 20px auto 30px;
+        padding: 14px;
+        border-radius: 20px;
+    }
+    .start-project-page .sp-ai-builder-grid { gap: 12px; }
+    .start-project-page .sp-ai-chat-panel { min-height: 0; }
+    .start-project-page .sp-ai-preview-screen,
+    .start-project-page .sp-ai-preview-iframe {
+        height: clamp(380px, 112vw, 560px);
+    }
+    .start-project-page .sp-ai-live-preview.is-tablet .sp-ai-preview-screen,
+    .start-project-page .sp-ai-live-preview.is-tablet .sp-ai-preview-iframe { height: 560px !important; }
+    .start-project-page .sp-ai-live-preview.is-mobile {
+        width: min(100%, 390px) !important;
+        max-width: 390px !important;
+    }
+    .start-project-page .sp-ai-live-preview.is-mobile .sp-ai-preview-screen,
+    .start-project-page .sp-ai-live-preview.is-mobile .sp-ai-preview-iframe {
+        height: min(68vh, 620px) !important;
+        min-height: 450px !important;
+    }
+    .start-project-page .sp-ai-live-preview .sp-preview-heading { min-height: 62px; }
+    .start-project-page .sp-preview-3d-canvas { display: none !important; }
+    .start-project-page .sp-footer { align-items: flex-start; flex-direction: column; }
+}
+@media (max-width: 420px) {
+    .start-project-page .sp-ai-builder { padding: 11px; }
+    .start-project-page .sp-ai-live-preview { padding: 5px; }
+    .start-project-page .sp-ai-live-preview .sp-preview-device-switch button { padding-inline: 8px; }
+    .start-project-page .sp-ai-live-preview .sp-preview-device-switch button small { font-size: 6px; }
+    .start-project-page .sp-ai-live-preview.is-mobile .sp-ai-preview-screen,
+    .start-project-page .sp-ai-live-preview.is-mobile .sp-ai-preview-iframe { min-height: 430px !important; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .start-project-page .sp3d-neon-rail i,
+    .start-project-page .sp3d-brand-m,
+    .start-project-page .sp-ai-live-preview .sp-preview-browser::before {
+        animation: none !important;
+    }
+    .start-project-page .sp-ai-live-preview .sp-preview-device-switch button { transition: none !important; }
+}
+
+/* ========================================================================
+   START PROJECT — QUIET CHAT / SINGLE K MARK / SMOOTH MOTION FINISH
+   The model picker keeps its original frame and focus treatment.
+======================================================================== */
+
+/* The builder needs one clear title, not a second KNOWME wordmark. */
+.start-project-page .sp-ai-builder-heading {
+    position: relative;
+    padding-bottom: clamp(14px, 1.5vw, 22px);
+    margin-bottom: clamp(14px, 1.5vw, 22px);
+}
+.start-project-page .sp-ai-builder-heading::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    bottom: 0;
+    height: 1px;
+    background: linear-gradient(90deg,
+        rgba(255, 65, 86, .84) 0%,
+        rgba(245, 248, 255, .66) 48%,
+        rgba(65, 166, 255, .76) 100%);
+    box-shadow: 0 0 12px rgba(245, 248, 255, .10);
+    opacity: .78;
+}
+.start-project-page .sp-ai-builder-brandline { display: none !important; }
+
+/* The K is the only AI identity mark: red letter, clean white outline. */
+.start-project-page .sp-ai-panel-icon,
+.start-project-page .sp-ai-message-avatar {
+    color: #ff4058 !important;
+    -webkit-text-fill-color: #ff4058 !important;
+    border: 1.5px solid rgba(248, 250, 255, .92) !important;
+    border-radius: 8px !important;
+    background: linear-gradient(145deg, rgba(255, 255, 255, .075), rgba(255, 255, 255, .018)) !important;
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, .06),
+                0 0 15px rgba(255, 64, 88, .12),
+                inset 0 1px 0 rgba(255, 255, 255, .12) !important;
+    font-family: Georgia, "Times New Roman", serif;
+    font-weight: 900;
+    text-shadow: 0 0 8px rgba(255, 64, 88, .52), 0 0 17px rgba(255, 64, 88, .20);
+}
+.start-project-page .sp-ai-panel-icon {
+    width: 39px;
+    height: 39px;
+    font-size: 19px;
+    border-radius: 9px !important;
+}
+.start-project-page .sp-ai-message-avatar {
+    width: 27px;
+    height: 27px;
+    flex-basis: 27px;
+    font-size: 12px;
+}
+
+/* A quiet, single-surface chat. Keep the model selector's outlined controls intact. */
+.start-project-page .sp-ai-chat-panel {
+    border: 1px solid rgba(233, 240, 248, .17) !important;
+    border-radius: 18px;
+    background: linear-gradient(148deg, rgba(11, 19, 29, .84), rgba(5, 11, 19, .88)) !important;
+    box-shadow: inset 2px 0 0 rgba(255, 64, 88, .52),
+                0 22px 58px rgba(0, 0, 0, .24),
+                inset 0 1px 0 rgba(255, 255, 255, .055) !important;
+    backdrop-filter: blur(18px) saturate(125%);
+    -webkit-backdrop-filter: blur(18px) saturate(125%);
+}
+.start-project-page .sp-ai-chat-panel::before,
+.start-project-page .sp-ai-chat-panel::after {
+    display: none !important;
+    animation: none !important;
+}
+.start-project-page .sp-ai-panel-top {
+    border-bottom: 1px solid rgba(245, 248, 255, .11) !important;
+    padding-bottom: 12px;
+}
+.start-project-page .sp-ai-panel-title h3 {
+    color: #f5f7fb;
+    letter-spacing: .015em;
+}
+.start-project-page .sp-ai-panel-title small {
+    color: rgba(222, 230, 239, .58);
+}
+.start-project-page .sp-ai-messages {
+    gap: 17px;
+    padding: 18px 4px 15px;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+}
+.start-project-page .sp-ai-message {
+    max-width: 100%;
+    gap: 10px;
+}
+.start-project-page .sp-ai-message-bubble {
+    overflow: visible;
+    padding: 7px 0 7px 12px;
+    border: 0 !important;
+    border-left: 1px solid rgba(244, 248, 253, .22) !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+}
+.start-project-page .sp-ai-message-bubble strong { display: none !important; }
+.start-project-page .sp-ai-message-bubble p {
+    color: rgba(239, 244, 250, .91);
+    font-size: 12px;
+    line-height: 1.82;
+}
+.start-project-page .sp-ai-message-user .sp-ai-message-bubble {
+    padding: 8px 12px 8px 0;
+    border-left: 0 !important;
+    border-right: 1px solid rgba(94, 177, 242, .50) !important;
+    background: linear-gradient(90deg, transparent, rgba(67, 145, 204, .055)) !important;
+    text-align: right;
+}
+.start-project-page .sp-ai-message-user .sp-ai-message-bubble p { color: rgba(230, 241, 251, .94); }
+.start-project-page .sp-ai-message-error .sp-ai-message-bubble {
+    border-left-color: rgba(255, 90, 108, .72) !important;
+}
+
+/* Keep the model selector's border and focus rail; only polish its surrounding spacing. */
+.start-project-page .sp-ai-chat-panel > .sp-ai-model-picker-chat {
+    margin-bottom: 14px;
+}
+.start-project-page .sp-ai-composer {
+    border-color: rgba(228, 237, 247, .21);
+    border-radius: 13px;
+    background: linear-gradient(145deg, rgba(6, 12, 20, .84), rgba(10, 18, 28, .78));
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06), 0 8px 24px rgba(0, 0, 0, .16);
+}
+.start-project-page .sp-ai-composer:focus-within {
+    border-color: rgba(244, 248, 255, .68);
+    box-shadow: 0 0 0 2px rgba(255, 64, 88, .10),
+                0 0 23px rgba(68, 163, 245, .13),
+                inset 0 1px 0 rgba(255, 255, 255, .09);
+}
+.start-project-page .sp-ai-composer textarea { caret-color: #ff4058; }
+.start-project-page .sp-ai-send-button {
+    border-color: rgba(248, 250, 255, .54);
+    background: linear-gradient(112deg, #e93652 0%, #a84468 42%, #367fc1 100%);
+    box-shadow: 0 8px 22px rgba(218, 46, 76, .18),
+                0 0 17px rgba(59, 145, 218, .12),
+                inset 0 1px 0 rgba(255, 255, 255, .22);
+}
+.start-project-page .sp-ai-send-button:hover {
+    filter: brightness(1.10) saturate(1.08);
+}
+.start-project-page .sp-ai-suggestions button {
+    border-color: rgba(236, 242, 249, .15);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, .025);
+}
+.start-project-page .sp-ai-suggestions button:hover {
+    border-color: rgba(255, 255, 255, .38);
+    background: rgba(255, 255, 255, .065);
+    box-shadow: 0 0 15px rgba(62, 155, 230, .10);
+}
+
+/* Slightly more present 3D movement, while retaining the DOM text's readability. */
+.start-project-page .sp3d-liquid-word,
+.start-project-page .sp3d-liquid-glyph {
+    transform-origin: 50% 56%;
+    backface-visibility: visible;
+}
+.start-project-page .sp3d-liquid-glyph {
+    text-shadow: 0 0 8px rgba(214, 232, 250, .055);
+}
+.start-project-page .sp3d-title-block h1 .sp3d-liquid-glyph {
+    text-shadow: 0 1px 0 rgba(255, 255, 255, .12), 0 0 17px rgba(72, 163, 235, .11);
+}
+.start-project-page .sp-ai-builder-heading h2 .sp3d-liquid-glyph,
+.start-project-page .sp-ai-panel-title h3 .sp3d-liquid-glyph {
+    text-shadow: 0 0 12px rgba(245, 248, 255, .10);
+}
+
+@media (max-width: 700px) {
+    .start-project-page .sp-ai-chat-panel {
+        border-radius: 15px;
+        box-shadow: inset 2px 0 0 rgba(255, 64, 88, .42), 0 15px 38px rgba(0, 0, 0, .20) !important;
+    }
+    .start-project-page .sp-ai-messages { gap: 14px; padding-inline: 2px; }
+    .start-project-page .sp-ai-message-bubble p { font-size: 11.5px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .start-project-page .sp-ai-builder-heading::after { box-shadow: none; }
+}

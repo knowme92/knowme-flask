@@ -3,6 +3,11 @@
 {% block title %}KNOWME Studio | Start a Project{% endblock %}
 {% block meta_description %}Configure your website requirements and send a project brief to KNOWME Studio.{% endblock %}
 
+{% block page_head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='start-project-ai-builder.css') }}?v=10">
+<link rel="stylesheet" href="{{ url_for('static', filename='start-project-chat-visual.css') }}?v=5">
+{% endblock %}
+
 {% block content %}
 <section class="start-project-page">
     <div class="sp-background-grid" aria-hidden="true"></div>
@@ -48,7 +53,7 @@
         <div class="sp3d-neon-rail sp3d-neon-rail-bottom" aria-hidden="true"><i></i></div>
 
         <div class="sp3d-topline">
-            <a class="sp3d-brand" href="{{ url_for('landing') }}" aria-label="KNOWME Studio home"><span class="sp3d-brand-k">K</span>NOW<span class="sp3d-brand-m">M</span>E<span class="sp3d-brand-studio">STUDIO</span></a>
+            <a class="sp3d-brand" data-sp3d-liquid-text="glyphs" href="{{ url_for('landing') }}" aria-label="KNOWME Studio home"><span class="sp3d-brand-k">K</span>NOW<span class="sp3d-brand-m">M</span>E<span class="sp3d-brand-studio">STUDIO</span></a>
 
             <div class="sp3d-model-loader" id="sp3dModelLoader" role="status" aria-live="polite" aria-atomic="true">
                 <span class="sp3d-model-loader-spinner" aria-hidden="true"></span>
@@ -64,31 +69,31 @@
 
         <div class="sp3d-manifesto">
             <span data-i18n="startProject.heroManifestoLabel">/// MANIFESTO</span>
-            <p data-i18n="startProject.heroManifesto">Your idea is the starting point. Shape the experience, define the system, and see your direction take form.</p>
+            <p data-sp3d-liquid-text data-i18n="startProject.heroManifesto">Your idea is the starting point. Shape the experience, define the system, and see your direction take form.</p>
         </div>
 
         <div class="sp3d-title-block">
             <span class="sp3d-eyebrow" data-i18n="startProject.eyebrow">PROJECT CONFIGURATOR</span>
-            <h1 id="sp3dHeroTitle" data-i18n="startProject.heroTitle" data-ripple-text="Enter the universe of your next website.">Enter the universe of your next website.</h1>
-            <p data-i18n="startProject.heroIntro">Choose a direction. Explore the design. Shape the system.</p>
+            <h1 id="sp3dHeroTitle" data-sp3d-liquid-text="glyphs" data-i18n="startProject.heroTitle" data-ripple-text="Enter the universe of your next website.">Enter the universe of your next website.</h1>
+            <p data-sp3d-liquid-text data-i18n="startProject.heroIntro">Choose a direction. Explore the design. Shape the system.</p>
         </div>
 
-        <div class="sp3d-object-label sp3d-label-one"><span>01</span><b data-i18n="startProject.heroLabelOne">VISUAL SYSTEM</b><i></i></div>
-        <div class="sp3d-object-label sp3d-label-two"><span>02</span><b data-i18n="startProject.heroLabelTwo">INTERACTION</b><i></i></div>
-        <div class="sp3d-object-label sp3d-label-three"><span>03</span><b data-i18n="startProject.heroLabelThree">ENGINEERING</b><i></i></div>
+        <div class="sp3d-object-label sp3d-label-one"><span>01</span><b data-sp3d-liquid-text data-i18n="startProject.heroLabelOne">VISUAL SYSTEM</b><i></i></div>
+        <div class="sp3d-object-label sp3d-label-two"><span>02</span><b data-sp3d-liquid-text data-i18n="startProject.heroLabelTwo">INTERACTION</b><i></i></div>
+        <div class="sp3d-object-label sp3d-label-three"><span>03</span><b data-sp3d-liquid-text data-i18n="startProject.heroLabelThree">ENGINEERING</b><i></i></div>
 
         <div class="sp3d-bottom-left">
-            <span data-i18n="startProject.heroCameraHint">DRAG TO ORBIT · SCROLL UP TO ZOOM IN</span>
-            <small data-i18n="startProject.heroScrollHint">SCROLL DOWN TO ZOOM OUT · SHIFT + WHEEL TO PAGE-SCROLL</small>
-            <small data-i18n="startProject.heroSound">SOUND: OFF</small>
+            <span data-sp3d-liquid-text data-i18n="startProject.heroCameraHint">DRAG TO ORBIT · SCROLL UP TO ZOOM IN</span>
+            <small data-sp3d-liquid-text data-i18n="startProject.heroScrollHint">SCROLL DOWN TO ZOOM OUT · SHIFT + WHEEL TO PAGE-SCROLL</small>
+            <small data-sp3d-liquid-text data-i18n="startProject.heroSound">SOUND: OFF</small>
         </div>
         <div class="sp3d-scroll-cta">
-            <span data-i18n="startProject.heroScrollText">SCROLL TO BUILD YOUR WEBSITE</span>
+            <span data-sp3d-liquid-text data-i18n="startProject.heroScrollText">SCROLL TO BUILD YOUR WEBSITE</span>
             <button type="button" id="spStartBuilding" aria-label="Start building your website"><span>↓</span></button>
         </div>
-        <div class="sp3d-status"><i></i><span id="sp3dStatus" data-i18n="startProject.heroLoading">LOADING MILKY WAY + BLACK HOLE MODELS</span></div>
+        <div class="sp3d-status"><i></i><span id="sp3dStatus" data-sp3d-liquid-text data-i18n="startProject.heroLoading">LOADING MILKY WAY + BLACK HOLE MODELS</span></div>
         <div class="sp3d-camera-tools" aria-label="3D camera controls">
-            <span class="sp3d-camera-help" data-i18n="startProject.heroControlHint">SCROLL TO EXPLORE THE GALAXY</span>
+            <span class="sp3d-camera-help" data-sp3d-liquid-text data-i18n="startProject.heroControlHint">SCROLL TO EXPLORE THE GALAXY</span>
             <button type="button" id="sp3dZoomOut" class="sp3d-zoom-button" aria-label="Zoom out" title="Zoom out">−</button>
             <button type="button" id="sp3dZoomIn" class="sp3d-zoom-button" aria-label="Zoom in" title="Zoom in">+</button>
             <button type="button" id="sp3dDiveIn" class="sp3d-dive-button" data-i18n="startProject.heroDiveButton" aria-label="Explore the black hole up close">EXPLORE CORE ↗</button>
@@ -97,19 +102,6 @@
     </section>
 
     <div class="sp-shell" id="spConfigurator">
-        <div class="sp-sticky-summary" id="spStickySummary" aria-live="polite">
-            <div class="sp-summary-main">
-                <span class="sp-summary-overline" data-i18n="startProject.topSummary">YOUR PROJECT / LIVE CONFIGURATION</span>
-                <strong id="spTopDomain">your-domain.com</strong>
-            </div>
-            <div class="sp-summary-facts">
-                <span><small data-i18n="startProject.summaryType">TYPE</small><b id="spTopType">—</b></span>
-                <span><small data-i18n="startProject.summaryStyle">STYLE</small><b id="spTopStyle">—</b></span>
-                <span><small data-i18n="startProject.summarySecurity">SECURITY</small><b id="spTopSecurity">BASELINE</b></span>
-            </div>
-            <div class="sp-summary-progress"><span id="spTopProgress"></span></div>
-        </div>
-
         {% with flash_messages = get_flashed_messages(with_categories=true) %}
             {% if flash_messages %}
                 <div class="sp-flashes" role="status" aria-live="polite">
@@ -120,380 +112,201 @@
             {% endif %}
         {% endwith %}
 
-        <div class="sp-workspace">
-            <aside class="sp-aside sp-reveal">
-                <div class="sp-aside-top">
-                    <span class="sp-aside-index">KNOWME / 01</span>
-                    <span class="sp-live-dot"><i></i> <span data-i18n="startProject.live">PROJECT BRIEF</span></span>
+
+        <section class="sp-ai-builder sp-reveal" id="spAiBuilder"
+                 data-assistant-url="{{ url_for('start_project_ai_assistant') }}"
+                 data-image-url="{{ url_for('start_project_generate_image') }}"
+                 data-default-model="recursive/flint-v1.1:free">
+            <div class="sp-ai-builder-heading">
+                <div class="sp-ai-heading-copy">
+                    <div class="sp-ai-builder-brandline">
+                        <span class="sp-ai-eyebrow sp-ai-brand-segment" data-sp3d-liquid-text="glyphs">KNOWME <b>INTELLIGENCE</b></span>
+                        <i class="sp-ai-brand-divider" aria-hidden="true">/</i>
+                        <span class="sp-ai-eyebrow sp-ai-brand-segment sp-ai-brand-studio" data-sp3d-liquid-text="glyphs">WEBSITE <b>STUDIO</b></span>
+                    </div>
+                    <h2 data-sp3d-liquid-text="glyphs" data-sp-ai-i18n="builderTitle">Build your website with AI</h2>
+                    <p data-sp3d-liquid-text data-sp-ai-i18n="builderIntro">Describe your idea. Shape the design together. See the website preview update as your blueprint evolves.</p>
                 </div>
-                <h2 data-i18n="startProject.asideTitle">A clear brief creates a stronger result.</h2>
-                <p data-i18n="startProject.asideText">Tell us what you want to build. We will review the scope, identify the right technical approach and contact you to confirm the next steps.</p>
+            </div>
 
-                <div class="sp-process-list">
-                    <div class="sp-process-item"><span>01</span><div><strong data-i18n="startProject.process1Title">Your direction</strong><small data-i18n="startProject.process1Text">Purpose and website type</small></div></div>
-                    <div class="sp-process-item"><span>02</span><div><strong data-i18n="startProject.process2Title">Visual language</strong><small data-i18n="startProject.process2Text">Style, layout and pages</small></div></div>
-                    <div class="sp-process-item"><span>03</span><div><strong data-i18n="startProject.process3Title">Functionality</strong><small data-i18n="startProject.process3Text">Features and project scope</small></div></div>
-                    <div class="sp-process-item"><span>04</span><div><strong data-i18n="startProject.process4Title">Confirmation</strong><small data-i18n="startProject.process4Text">Contact and project review</small></div></div>
-                </div>
-
-                <div class="sp-aside-foot">
-                    <span class="sp-orbit-mark" aria-hidden="true"><i></i><i></i><i></i></span>
-                    <span data-i18n="startProject.asideFoot">THINK · DESIGN · ENGINEER · LAUNCH</span>
-                </div>
-            </aside>
-
-            <main class="sp-form-card sp-reveal">
-                <form id="startProjectForm" method="POST" action="{{ url_for('start_project') }}" novalidate>
-                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-
-                    <!-- Honeypot anti-spam field. Real visitors should leave it empty. -->
-                    <div class="sp-honeypot" aria-hidden="true">
-                        <label for="websiteCheck">Leave this field empty</label>
-                        <input id="websiteCheck" type="text" name="website_check" tabindex="-1" autocomplete="off">
-                    </div>
-
-                    <div class="sp-form-top">
-                        <div>
-                            <span class="sp-form-kicker" data-i18n="startProject.formKicker">BUILD YOUR BRIEF</span>
-                            <h2 id="spCurrentTitle" data-i18n="startProject.step1Title">What are we building?</h2>
+            <div class="sp-ai-builder-grid">
+                <section class="sp-ai-chat-panel" id="spAiChatPanel" aria-labelledby="spAiChatTitle">
+                    <canvas class="sp-ai-chat-three-canvas" id="spAiChatThreeCanvas" aria-hidden="true"></canvas>
+                    <div class="sp-ai-model-picker sp-ai-model-picker-chat">
+                        <div class="sp-ai-model-picker-copy">
+                            <label id="spAiModelLabel" for="spAiModelSelect"><span data-sp-ai-i18n="modelLabel">AI DESIGN ENGINE</span></label>
+                            <small data-sp-ai-i18n="modelNote">Available models · availability and limits may vary</small>
                         </div>
-                        <div class="sp-step-counter"><strong id="spStepNumber">01</strong><span>/ 04</span></div>
-                    </div>
-
-                    <div class="sp-progress-track" aria-label="Project form progress">
-                        <span id="spProgressBar"></span>
-                    </div>
-
-                    <div class="sp-step-indicators" aria-label="Form steps">
-                        <span class="is-active" data-step-indicator="0"><i>01</i><b data-i18n="startProject.step1">Type</b></span>
-                        <span data-step-indicator="1"><i>02</i><b data-i18n="startProject.step2">Design</b></span>
-                        <span data-step-indicator="2"><i>03</i><b data-i18n="startProject.step3">Features</b></span>
-                        <span data-step-indicator="3"><i>04</i><b data-i18n="startProject.step4">Contact</b></span>
-                    </div>
-
-                    <div class="sp-validation-message" id="spValidationMessage" role="alert" aria-live="polite"></div>
-
-                    <div class="sp-config-layout">
-                        <div class="sp-config-fields">
-                    <!-- STEP 1 -->
-                    <section class="sp-step-panel is-active" data-step-panel="0" aria-labelledby="spStep1Heading">
-                        <div class="sp-section-heading">
-                            <span class="sp-section-number">01 / 04</span>
-                            <h3 id="spStep1Heading" data-i18n="startProject.typeLabel">Choose the type of website</h3>
-                            <p data-i18n="startProject.typeHint">Select the option that best describes your idea.</p>
-                        </div>
-
-                        <div class="sp-choice-grid sp-type-grid sp-visual-choice-grid">
-                            <label class="sp-choice-card sp-type-card"><input type="radio" name="website_type" value="business" data-sp-initial-checked="{{ 'true' if form_data.get('website_type') == 'business' else 'false' }}"><img class="sp-type-preview-image" src="{{ url_for('static', filename='images/project-previews/business.png') }}?v=4" alt="" loading="lazy" decoding="async"><strong data-i18n="startProject.typeBusiness">Business website</strong><small data-i18n="startProject.typeBusinessText">Company, service or organization</small><i class="sp-choice-check">✓</i></label>
-                            <label class="sp-choice-card sp-type-card"><input type="radio" name="website_type" value="portfolio" data-sp-initial-checked="{{ 'true' if form_data.get('website_type') == 'portfolio' else 'false' }}"><img class="sp-type-preview-image" src="{{ url_for('static', filename='images/project-previews/portfolio.png') }}?v=4" alt="" loading="lazy" decoding="async"><strong data-i18n="startProject.typePortfolio">Portfolio</strong><small data-i18n="startProject.typePortfolioText">Personal work and professional profile</small><i class="sp-choice-check">✓</i></label>
-                            <label class="sp-choice-card sp-type-card"><input type="radio" name="website_type" value="ecommerce" data-sp-initial-checked="{{ 'true' if form_data.get('website_type') == 'ecommerce' else 'false' }}"><img class="sp-type-preview-image" src="{{ url_for('static', filename='images/project-previews/ecommerce.png') }}?v=4" alt="" loading="lazy" decoding="async"><strong data-i18n="startProject.typeStore">Online store</strong><small data-i18n="startProject.typeStoreText">Products, cart and online sales</small><i class="sp-choice-check">✓</i></label>
-                            <label class="sp-choice-card sp-type-card"><input type="radio" name="website_type" value="landing" data-sp-initial-checked="{{ 'true' if form_data.get('website_type') == 'landing' else 'false' }}"><img class="sp-type-preview-image" src="{{ url_for('static', filename='images/project-previews/landing.png') }}?v=4" alt="" loading="lazy" decoding="async"><strong data-i18n="startProject.typeLanding">Landing page</strong><small data-i18n="startProject.typeLandingText">One focused page and one main action</small><i class="sp-choice-check">✓</i></label>
-                            <label class="sp-choice-card sp-type-card"><input type="radio" name="website_type" value="webapp" data-sp-initial-checked="{{ 'true' if form_data.get('website_type') == 'webapp' else 'false' }}"><img class="sp-type-preview-image" src="{{ url_for('static', filename='images/project-previews/webapp.png') }}?v=4" alt="" loading="lazy" decoding="async"><strong data-i18n="startProject.typeWebapp">Web application</strong><small data-i18n="startProject.typeWebappText">Custom logic, accounts or dashboards</small><i class="sp-choice-check">✓</i></label>
-                            <label class="sp-choice-card sp-type-card"><input type="radio" name="website_type" value="other" data-sp-initial-checked="{{ 'true' if form_data.get('website_type') == 'other' else 'false' }}"><img class="sp-type-preview-image" src="{{ url_for('static', filename='images/project-previews/custom.png') }}?v=4" alt="" loading="lazy" decoding="async"><strong data-i18n="startProject.typeOther">Not sure yet</strong><small data-i18n="startProject.typeOtherText">I want to discuss the idea first</small><i class="sp-choice-check">✓</i></label>
-                        </div>
-
-                        <div class="sp-section-heading sp-subheading">
-                            <h3 data-i18n="startProject.goalLabel">What is the main goal?</h3>
-                        </div>
-                        <div class="sp-inline-options">
-                            <label class="sp-pill-option"><input type="radio" name="website_goal" value="leads" data-sp-initial-checked="{{ 'true' if form_data.get('website_goal') == 'leads' else 'false' }}"><span data-i18n="startProject.goalLeads">Get more clients</span></label>
-                            <label class="sp-pill-option"><input type="radio" name="website_goal" value="sales" data-sp-initial-checked="{{ 'true' if form_data.get('website_goal') == 'sales' else 'false' }}"><span data-i18n="startProject.goalSales">Sell products</span></label>
-                            <label class="sp-pill-option"><input type="radio" name="website_goal" value="booking" data-sp-initial-checked="{{ 'true' if form_data.get('website_goal') == 'booking' else 'false' }}"><span data-i18n="startProject.goalBooking">Accept bookings</span></label>
-                            <label class="sp-pill-option"><input type="radio" name="website_goal" value="personal-brand" data-sp-initial-checked="{{ 'true' if form_data.get('website_goal') == 'personal-brand' else 'false' }}"><span data-i18n="startProject.goalBrand">Build a personal brand</span></label>
-                            <label class="sp-pill-option"><input type="radio" name="website_goal" value="information" data-sp-initial-checked="{{ 'true' if form_data.get('website_goal') == 'information' else 'false' }}"><span data-i18n="startProject.goalInfo">Present information</span></label>
-                            <label class="sp-pill-option"><input type="radio" name="website_goal" value="other" data-sp-initial-checked="{{ 'true' if form_data.get('website_goal') == 'other' else 'false' }}"><span data-i18n="startProject.goalOther">Other goal</span></label>
-                        </div>
-                    </section>
-
-                    <!-- STEP 2 -->
-                    <section class="sp-step-panel" data-step-panel="1" aria-labelledby="spStep2Heading">
-                        <div class="sp-section-heading">
-                            <span class="sp-section-number">02 / 04</span>
-                            <h3 id="spStep2Heading" data-i18n="startProject.designLabel">Choose the visual direction</h3>
-                            <p data-i18n="startProject.designHint">Choose the visual direction that feels closest to your idea. These images are reference concepts, not fixed templates.</p>
-                        </div>
-
-                        <div class="sp-choice-grid sp-style-grid">
-                            <label class="sp-style-card sp-style-modern"><input type="radio" name="design_style" value="modern" data-sp-initial-checked="{{ 'true' if form_data.get('design_style') == 'modern' else 'false' }}"><span class="sp-style-preview"><img src="{{ url_for('static', filename='images/project-previews/business.png') }}?v=4" alt="" loading="lazy" decoding="async"></span><strong data-i18n="startProject.styleModern">Modern</strong><small data-i18n="startProject.styleModernText">Bold layout and current UI patterns</small></label>
-                            <label class="sp-style-card sp-style-minimal"><input type="radio" name="design_style" value="minimal" data-sp-initial-checked="{{ 'true' if form_data.get('design_style') == 'minimal' else 'false' }}"><span class="sp-style-preview"><img src="{{ url_for('static', filename='images/project-previews/landing.png') }}?v=4" alt="" loading="lazy" decoding="async"></span><strong data-i18n="startProject.styleMinimal">Minimal</strong><small data-i18n="startProject.styleMinimalText">Clean, calm and focused</small></label>
-                            <label class="sp-style-card sp-style-corporate"><input type="radio" name="design_style" value="corporate" data-sp-initial-checked="{{ 'true' if form_data.get('design_style') == 'corporate' else 'false' }}"><span class="sp-style-preview"><img src="{{ url_for('static', filename='images/project-previews/business.png') }}?v=4" alt="" loading="lazy" decoding="async"></span><strong data-i18n="startProject.styleCorporate">Corporate</strong><small data-i18n="startProject.styleCorporateText">Structured and professional</small></label>
-                            <label class="sp-style-card sp-style-luxury"><input type="radio" name="design_style" value="luxury" data-sp-initial-checked="{{ 'true' if form_data.get('design_style') == 'luxury' else 'false' }}"><span class="sp-style-preview"><img src="{{ url_for('static', filename='images/project-previews/ecommerce.png') }}?v=4" alt="" loading="lazy" decoding="async"></span><strong data-i18n="startProject.styleLuxury">Luxury</strong><small data-i18n="startProject.styleLuxuryText">Elegant details and contrast</small></label>
-                            <label class="sp-style-card sp-style-creative"><input type="radio" name="design_style" value="creative" data-sp-initial-checked="{{ 'true' if form_data.get('design_style') == 'creative' else 'false' }}"><span class="sp-style-preview"><img src="{{ url_for('static', filename='images/project-previews/portfolio.png') }}?v=4" alt="" loading="lazy" decoding="async"></span><strong data-i18n="startProject.styleCreative">Creative</strong><small data-i18n="startProject.styleCreativeText">Expressive and experimental</small></label>
-                            <label class="sp-style-card sp-style-future"><input type="radio" name="design_style" value="futuristic" data-sp-initial-checked="{{ 'true' if form_data.get('design_style') == 'futuristic' else 'false' }}"><span class="sp-style-preview"><img src="{{ url_for('static', filename='images/project-previews/webapp.png') }}?v=4" alt="" loading="lazy" decoding="async"></span><strong data-i18n="startProject.styleFuture">Futuristic</strong><small data-i18n="startProject.styleFutureText">Technology-led visual language</small></label>
-                            <label class="sp-style-card sp-style-reference"><input type="radio" name="design_style" value="reference" data-sp-initial-checked="{{ 'true' if form_data.get('design_style') == 'reference' else 'false' }}"><span class="sp-style-preview"><img src="{{ url_for('static', filename='images/project-previews/custom.png') }}?v=4" alt="" loading="lazy" decoding="async"></span><strong data-i18n="startProject.styleReference">Based on a reference</strong><small data-i18n="startProject.styleReferenceText">I will share an example website</small></label>
-                        </div>
-
-                        <div class="sp-section-heading sp-subheading">
-                            <h3 data-i18n="startProject.pagesLabel">How large should the website be?</h3>
-                        </div>
-                        <div class="sp-inline-options sp-scope-options">
-                            <label class="sp-pill-option"><input type="radio" name="pages_scope" value="one" data-sp-initial-checked="{{ 'true' if form_data.get('pages_scope') == 'one' else 'false' }}"><span data-i18n="startProject.pagesOne">1 page</span></label>
-                            <label class="sp-pill-option"><input type="radio" name="pages_scope" value="3-5" data-sp-initial-checked="{{ 'true' if form_data.get('pages_scope') == '3-5' else 'false' }}"><span data-i18n="startProject.pagesSmall">3–5 pages</span></label>
-                            <label class="sp-pill-option"><input type="radio" name="pages_scope" value="6-10" data-sp-initial-checked="{{ 'true' if form_data.get('pages_scope') == '6-10' else 'false' }}"><span data-i18n="startProject.pagesMedium">6–10 pages</span></label>
-                            <label class="sp-pill-option"><input type="radio" name="pages_scope" value="10-plus" data-sp-initial-checked="{{ 'true' if form_data.get('pages_scope') == '10-plus' else 'false' }}"><span data-i18n="startProject.pagesLarge">10+ pages</span></label>
-                            <label class="sp-pill-option"><input type="radio" name="pages_scope" value="unsure" data-sp-initial-checked="{{ 'true' if form_data.get('pages_scope') == 'unsure' else 'false' }}"><span data-i18n="startProject.pagesUnsure">Not sure</span></label>
-                        </div>
-
-                        <div class="sp-two-fields">
-                            <label class="sp-field"><span data-i18n="startProject.primaryColor">Primary color</span><input type="color" name="primary_color" value="{{ form_data.get('primary_color', '#ef4444') }}"></label>
-                            <label class="sp-field"><span data-i18n="startProject.secondaryColor">Secondary color</span><input type="color" name="secondary_color" value="{{ form_data.get('secondary_color', '#006eff') }}"></label>
-                        </div>
-                        <label class="sp-field sp-reference-field"><span data-i18n="startProject.referenceLabel">Reference website (optional)</span><input type="url" name="reference_url" maxlength="500" value="{{ form_data.get('reference_url', '') }}" placeholder="https://example.com" data-i18n-placeholder="startProject.referencePlaceholder"><small data-i18n="startProject.referenceHint">Share a link only if you have a visual example in mind.</small></label>
-
-                        <label class="sp-field sp-domain-field">
-                            <span data-i18n="startProject.domainLabel">Preferred domain (optional)</span>
-                            <input type="text" name="preferred_domain" maxlength="253" autocomplete="off" value="{{ form_data.get('preferred_domain', '') }}" placeholder="yourbrand.com" data-i18n-placeholder="startProject.domainPlaceholder" spellcheck="false">
-                            <small data-i18n="startProject.domainHint">Enter the domain name only. Leave empty if you need help choosing one.</small>
-                        </label>
-
-                        <div class="sp-section-heading sp-subheading"><h3 data-i18n="startProject.layoutLabel">Page composition</h3><p data-i18n="startProject.layoutHint">Choose the structure that best fits the content.</p></div>
-                        <div class="sp-inline-options sp-builder-options">
-                            <label class="sp-pill-option"><input type="radio" name="layout_style" value="balanced" data-sp-initial-checked="{{ 'true' if form_data.get('layout_style', 'balanced') == 'balanced' else 'false' }}"><span data-i18n="startProject.layoutBalanced">Balanced</span></label>
-                            <label class="sp-pill-option"><input type="radio" name="layout_style" value="editorial" data-sp-initial-checked="{{ 'true' if form_data.get('layout_style') == 'editorial' else 'false' }}"><span data-i18n="startProject.layoutEditorial">Editorial</span></label>
-                            <label class="sp-pill-option"><input type="radio" name="layout_style" value="grid" data-sp-initial-checked="{{ 'true' if form_data.get('layout_style') == 'grid' else 'false' }}"><span data-i18n="startProject.layoutGrid">Grid-based</span></label>
-                            <label class="sp-pill-option"><input type="radio" name="layout_style" value="immersive" data-sp-initial-checked="{{ 'true' if form_data.get('layout_style') == 'immersive' else 'false' }}"><span data-i18n="startProject.layoutImmersive">Immersive</span></label>
-                        </div>
-
-                        <div class="sp-section-heading sp-subheading"><h3 data-i18n="startProject.fontLabel">Typography direction</h3></div>
-                        <div class="sp-inline-options sp-builder-options">
-                            <label class="sp-pill-option"><input type="radio" name="font_style" value="modern" data-sp-initial-checked="{{ 'true' if form_data.get('font_style', 'modern') == 'modern' else 'false' }}"><span data-i18n="startProject.fontModern">Modern sans</span></label>
-                            <label class="sp-pill-option"><input type="radio" name="font_style" value="geometric" data-sp-initial-checked="{{ 'true' if form_data.get('font_style') == 'geometric' else 'false' }}"><span data-i18n="startProject.fontGeometric">Geometric</span></label>
-                            <label class="sp-pill-option"><input type="radio" name="font_style" value="editorial" data-sp-initial-checked="{{ 'true' if form_data.get('font_style') == 'editorial' else 'false' }}"><span data-i18n="startProject.fontEditorial">Editorial</span></label>
-                            <label class="sp-pill-option"><input type="radio" name="font_style" value="technical" data-sp-initial-checked="{{ 'true' if form_data.get('font_style') == 'technical' else 'false' }}"><span data-i18n="startProject.fontTechnical">Technical</span></label>
-                        </div>
-
-                        <div class="sp-section-heading sp-subheading"><h3 data-i18n="startProject.motionLabel">Motion intensity</h3></div>
-                        <div class="sp-inline-options sp-builder-options">
-                            <label class="sp-pill-option"><input type="radio" name="animation_level" value="subtle" data-sp-initial-checked="{{ 'true' if form_data.get('animation_level', 'subtle') == 'subtle' else 'false' }}"><span data-i18n="startProject.motionSubtle">Subtle</span></label>
-                            <label class="sp-pill-option"><input type="radio" name="animation_level" value="expressive" data-sp-initial-checked="{{ 'true' if form_data.get('animation_level') == 'expressive' else 'false' }}"><span data-i18n="startProject.motionExpressive">Expressive</span></label>
-                            <label class="sp-pill-option"><input type="radio" name="animation_level" value="none" data-sp-initial-checked="{{ 'true' if form_data.get('animation_level') == 'none' else 'false' }}"><span data-i18n="startProject.motionNone">No motion</span></label>
-                        </div>
-                    </section>
-
-                    <!-- STEP 3 -->
-                    <section class="sp-step-panel" data-step-panel="2" aria-labelledby="spStep3Heading">
-                        <div class="sp-section-heading">
-                            <span class="sp-section-number">03 / 04</span>
-                            <h3 id="spStep3Heading" data-i18n="startProject.featuresLabel">Choose pages and functionality</h3>
-                            <p data-i18n="startProject.featuresHint">Select everything you think you may need. We can refine the scope together.</p>
-                        </div>
-
-                        <div class="sp-section-heading sp-subheading"><h3 data-i18n="startProject.requiredPagesLabel">Pages or sections</h3></div>
-                        <div class="sp-check-grid">
-                            {% set selected_pages = form_data.getlist('required_pages') %}
-                            <label class="sp-check-card"><input type="checkbox" name="required_pages" value="home" data-sp-initial-checked="{{ 'true' if 'home' in selected_pages else 'false' }}"><span data-i18n="startProject.pageHome">Home</span></label>
-                            <label class="sp-check-card"><input type="checkbox" name="required_pages" value="about" data-sp-initial-checked="{{ 'true' if 'about' in selected_pages else 'false' }}"><span data-i18n="startProject.pageAbout">About</span></label>
-                            <label class="sp-check-card"><input type="checkbox" name="required_pages" value="services" data-sp-initial-checked="{{ 'true' if 'services' in selected_pages else 'false' }}"><span data-i18n="startProject.pageServices">Services</span></label>
-                            <label class="sp-check-card"><input type="checkbox" name="required_pages" value="projects" data-sp-initial-checked="{{ 'true' if 'projects' in selected_pages else 'false' }}"><span data-i18n="startProject.pageProjects">Projects / Portfolio</span></label>
-                            <label class="sp-check-card"><input type="checkbox" name="required_pages" value="pricing" data-sp-initial-checked="{{ 'true' if 'pricing' in selected_pages else 'false' }}"><span data-i18n="startProject.pagePricing">Pricing</span></label>
-                            <label class="sp-check-card"><input type="checkbox" name="required_pages" value="blog" data-sp-initial-checked="{{ 'true' if 'blog' in selected_pages else 'false' }}"><span data-i18n="startProject.pageBlog">Blog / News</span></label>
-                            <label class="sp-check-card"><input type="checkbox" name="required_pages" value="contact" data-sp-initial-checked="{{ 'true' if 'contact' in selected_pages else 'false' }}"><span data-i18n="startProject.pageContact">Contact</span></label>
-                            <label class="sp-check-card"><input type="checkbox" name="required_pages" value="faq" data-sp-initial-checked="{{ 'true' if 'faq' in selected_pages else 'false' }}"><span data-i18n="startProject.pageFaq">FAQ</span></label>
-                            <label class="sp-check-card"><input type="checkbox" name="required_pages" value="shop" data-sp-initial-checked="{{ 'true' if 'shop' in selected_pages else 'false' }}"><span data-i18n="startProject.pageShop">Shop / Products</span></label>
-                            <label class="sp-check-card"><input type="checkbox" name="required_pages" value="other" data-sp-initial-checked="{{ 'true' if 'other' in selected_pages else 'false' }}"><span data-i18n="startProject.pageOther">Other</span></label>
-                        </div>
-
-                        <div class="sp-section-heading sp-subheading"><h3 data-i18n="startProject.functionalityLabel">Additional functionality</h3></div>
-                        <div class="sp-check-grid sp-feature-grid">
-                            {% set selected_features = form_data.getlist('features') %}
-                            <label class="sp-check-card"><input type="checkbox" name="features" value="contact-form" data-sp-initial-checked="{{ 'true' if 'contact-form' in selected_features else 'false' }}"><span data-i18n="startProject.featureContact">Contact form</span></label>
-                            <label class="sp-check-card"><input type="checkbox" name="features" value="accounts" data-sp-initial-checked="{{ 'true' if 'accounts' in selected_features else 'false' }}"><span data-i18n="startProject.featureAccounts">User accounts / login</span></label>
-                            <label class="sp-check-card"><input type="checkbox" name="features" value="admin-panel" data-sp-initial-checked="{{ 'true' if 'admin-panel' in selected_features else 'false' }}"><span data-i18n="startProject.featureAdmin">Admin dashboard</span></label>
-                            <label class="sp-check-card"><input type="checkbox" name="features" value="payments" data-sp-initial-checked="{{ 'true' if 'payments' in selected_features else 'false' }}"><span data-i18n="startProject.featurePayments">Online payments</span></label>
-                            <label class="sp-check-card"><input type="checkbox" name="features" value="booking" data-sp-initial-checked="{{ 'true' if 'booking' in selected_features else 'false' }}"><span data-i18n="startProject.featureBooking">Booking system</span></label>
-                            <label class="sp-check-card"><input type="checkbox" name="features" value="multilingual" data-sp-initial-checked="{{ 'true' if 'multilingual' in selected_features else 'false' }}"><span data-i18n="startProject.featureMulti">Multiple languages</span></label>
-                            <label class="sp-check-card"><input type="checkbox" name="features" value="blog" data-sp-initial-checked="{{ 'true' if 'blog' in selected_features else 'false' }}"><span data-i18n="startProject.featureBlog">Blog / CMS</span></label>
-                            <label class="sp-check-card"><input type="checkbox" name="features" value="search" data-sp-initial-checked="{{ 'true' if 'search' in selected_features else 'false' }}"><span data-i18n="startProject.featureSearch">Website search</span></label>
-                            <label class="sp-check-card"><input type="checkbox" name="features" value="newsletter" data-sp-initial-checked="{{ 'true' if 'newsletter' in selected_features else 'false' }}"><span data-i18n="startProject.featureNewsletter">Newsletter</span></label>
-                            <label class="sp-check-card"><input type="checkbox" name="features" value="api" data-sp-initial-checked="{{ 'true' if 'api' in selected_features else 'false' }}"><span data-i18n="startProject.featureApi">API integration</span></label>
-                            <label class="sp-check-card"><input type="checkbox" name="features" value="seo" data-sp-initial-checked="{{ 'true' if 'seo' in selected_features else 'false' }}"><span data-i18n="startProject.featureSeo">SEO setup</span></label>
-                            <label class="sp-check-card"><input type="checkbox" name="features" value="animations" data-sp-initial-checked="{{ 'true' if 'animations' in selected_features else 'false' }}"><span data-i18n="startProject.featureAnimations">Animations / interactions</span></label>
-                            <label class="sp-check-card"><input type="checkbox" name="features" value="chat" data-sp-initial-checked="{{ 'true' if 'chat' in selected_features else 'false' }}"><span data-i18n="startProject.featureChat">Live chat / AI assistant</span></label>
-                        </div>
-
-                        <div class="sp-security-picker">
-                            <div class="sp-section-heading sp-subheading">
-                                <span class="sp-section-number" data-i18n="startProject.securityKicker">SECURITY REQUIREMENTS</span>
-                                <h3 data-i18n="startProject.securityLabel">Additional protection requirements</h3>
-                                <p data-i18n="startProject.securityHint">Core security practices remain part of every suitable build. Select any extra controls your project may need.</p>
-                            </div>
-                            {% set selected_security = form_data.getlist('security_requirements') %}
-                            <div class="sp-check-grid sp-security-grid">
-                                <label class="sp-check-card"><input type="checkbox" name="security_requirements" value="mfa" data-sp-initial-checked="{{ 'true' if 'mfa' in selected_security else 'false' }}"><span data-i18n="startProject.securityMfa">Multi-factor authentication</span></label>
-                                <label class="sp-check-card"><input type="checkbox" name="security_requirements" value="role-based-access" data-sp-initial-checked="{{ 'true' if 'role-based-access' in selected_security else 'false' }}"><span data-i18n="startProject.securityRoles">Role-based access control</span></label>
-                                <label class="sp-check-card"><input type="checkbox" name="security_requirements" value="audit-logs" data-sp-initial-checked="{{ 'true' if 'audit-logs' in selected_security else 'false' }}"><span data-i18n="startProject.securityAudit">Admin activity logs</span></label>
-                                <label class="sp-check-card"><input type="checkbox" name="security_requirements" value="backups" data-sp-initial-checked="{{ 'true' if 'backups' in selected_security else 'false' }}"><span data-i18n="startProject.securityBackups">Automated backups</span></label>
-                                <label class="sp-check-card"><input type="checkbox" name="security_requirements" value="privacy-controls" data-sp-initial-checked="{{ 'true' if 'privacy-controls' in selected_security else 'false' }}"><span data-i18n="startProject.securityPrivacy">Data privacy controls</span></label>
-                                <label class="sp-check-card"><input type="checkbox" name="security_requirements" value="payment-protection" data-sp-initial-checked="{{ 'true' if 'payment-protection' in selected_security else 'false' }}"><span data-i18n="startProject.securityPayments">Payment-flow protection</span></label>
-                            </div>
-                            <p class="sp-security-baseline"><i></i><span data-i18n="startProject.securityBaseline">Secure configuration, validation and HTTPS are considered as part of the technical scope.</span></p>
-                        </div>
-
-                        <!-- OPTIONAL FREE 3D ASSETS — PART OF THIS PROJECT REQUEST -->
-                        <section class="sp-asset-picker" aria-labelledby="spAssetPickerTitle">
-                            <div class="sp-asset-heading">
-                                <div>
-                                    <span class="sp-section-number" data-i18n="startProject.modelsKicker">OPTIONAL · FREE 3D ASSETS</span>
-                                    <h3 id="spAssetPickerTitle" data-i18n="startProject.modelsTitle">Add a 3D element to your website</h3>
-                                    <p data-i18n="startProject.modelsIntro">Choose from the free 3D models offered by KNOWME Studio. Your selection will be included in the project brief.</p>
-                                </div>
-                                <span class="sp-asset-count" data-sp-asset-count>0 <span data-i18n="startProject.modelsSelected">selected</span></span>
-                            </div>
-
-                            {% set selected_3d_ids = form_data.getlist('selected_3d_models') %}
-                            {% if project_3d_models %}
-                                <div class="sp-asset-grid">
-                                    {% for model in project_3d_models %}
-                                        <label class="sp-asset-card">
-                                            <input
-                                                type="checkbox"
-                                                name="selected_3d_models"
-                                                value="{{ model.id }}"
-                                                data-sp-initial-checked="{{ 'true' if model.id in selected_3d_ids else 'false' }}"
-                                                data-sp-model-title="{{ model.title }}"
-                                            >
-                                            <span class="sp-asset-visual">
-                                                {% if model.preview_image %}
-                                                    <img src="{{ url_for('static', filename=model.preview_image) }}" alt="{{ model.title }} preview" loading="lazy">
-                                                {% else %}
-                                                    <span class="sp-asset-wireframe" aria-hidden="true"><i></i><i></i><i></i></span>
-                                                {% endif %}
-                                                <span class="sp-asset-free-badge" data-i18n="startProject.modelsFree">FREE</span>
-                                                <span class="sp-asset-check" aria-hidden="true">✓</span>
-                                            </span>
-                                            <span class="sp-asset-card-copy">
-                                                <strong>{{ model.title }}</strong>
-                                                <small>{{ model.description }}</small>
-                                                <span class="sp-asset-meta">{{ model.category }}{% if model.format %} · {{ model.format }}{% endif %}</span>
-                                            </span>
-                                        </label>
-                                    {% endfor %}
-                                </div>
-                            {% else %}
-                                <div class="sp-asset-empty">
-                                    <div class="sp-asset-empty-mark" aria-hidden="true"><span>3D</span><i></i><b></b></div>
-                                    <div>
-                                        <strong data-i18n="startProject.modelsEmptyTitle">The free 3D collection is being prepared.</strong>
-                                        <p data-i18n="startProject.modelsEmptyText">Free models will appear here as selectable options once the collection is added.</p>
-                                        <small data-i18n="startProject.modelsEmptyNote">You can continue your project request without selecting a 3D model.</small>
-                                    </div>
-                                </div>
+                        <select id="spAiModelSelect" aria-label="Choose AI model">
+                            {% for model in start_project_ai_models %}
+                            {% set display_model_label = model.label %}
+                            {% if model.id == 'particle-ai/particle-1:free' %}
+                                {% set display_model_label = 'Particle' %}
+                            {% elif model.id == 'nvidia/nemotron-3-ultra-550b-a55b:free' %}
+                                {% set display_model_label = 'NVIDIA Nemotron Ultra' %}
+                            {% elif model.id == 'baidu/ernie-5.5-flash-preview:free' %}
+                                {% set display_model_label = 'ERNIE Flash' %}
                             {% endif %}
-                            <p class="sp-asset-license-note" data-i18n="startProject.modelsLicense">Each published model will include its license and usage conditions.</p>
-                        </section>
-
-                        <div class="sp-section-heading sp-subheading"><h3 data-i18n="startProject.budgetLabel">Estimated budget</h3></div>
-                        <div class="sp-inline-options">
-                            <label class="sp-pill-option"><input type="radio" name="budget" value="under-100k" data-sp-initial-checked="{{ 'true' if form_data.get('budget') == 'under-100k' else 'false' }}"><span data-i18n="startProject.budget1">Under 100,000 AMD</span></label>
-                            <label class="sp-pill-option"><input type="radio" name="budget" value="100-250k" data-sp-initial-checked="{{ 'true' if form_data.get('budget') == '100-250k' else 'false' }}"><span data-i18n="startProject.budget2">100,000–250,000 AMD</span></label>
-                            <label class="sp-pill-option"><input type="radio" name="budget" value="250-500k" data-sp-initial-checked="{{ 'true' if form_data.get('budget') == '250-500k' else 'false' }}"><span data-i18n="startProject.budget3">250,000–500,000 AMD</span></label>
-                            <label class="sp-pill-option"><input type="radio" name="budget" value="500-plus" data-sp-initial-checked="{{ 'true' if form_data.get('budget') == '500-plus' else 'false' }}"><span data-i18n="startProject.budget4">500,000+ AMD</span></label>
-                            <label class="sp-pill-option"><input type="radio" name="budget" value="discuss" data-sp-initial-checked="{{ 'true' if form_data.get('budget') == 'discuss' else 'false' }}"><span data-i18n="startProject.budgetDiscuss">Let's discuss</span></label>
-                        </div>
-
-                        <div class="sp-section-heading sp-subheading"><h3 data-i18n="startProject.deadlineLabel">When would you like to launch?</h3></div>
-                        <div class="sp-inline-options">
-                            <label class="sp-pill-option"><input type="radio" name="deadline" value="asap" data-sp-initial-checked="{{ 'true' if form_data.get('deadline') == 'asap' else 'false' }}"><span data-i18n="startProject.deadlineAsap">As soon as possible</span></label>
-                            <label class="sp-pill-option"><input type="radio" name="deadline" value="2-weeks" data-sp-initial-checked="{{ 'true' if form_data.get('deadline') == '2-weeks' else 'false' }}"><span data-i18n="startProject.deadlineTwoWeeks">Within 2 weeks</span></label>
-                            <label class="sp-pill-option"><input type="radio" name="deadline" value="1-month" data-sp-initial-checked="{{ 'true' if form_data.get('deadline') == '1-month' else 'false' }}"><span data-i18n="startProject.deadlineMonth">Within a month</span></label>
-                            <label class="sp-pill-option"><input type="radio" name="deadline" value="flexible" data-sp-initial-checked="{{ 'true' if form_data.get('deadline') == 'flexible' else 'false' }}"><span data-i18n="startProject.deadlineFlexible">Flexible</span></label>
-                        </div>
-                    </section>
-
-                    <!-- STEP 4 -->
-                    <section class="sp-step-panel" data-step-panel="3" aria-labelledby="spStep4Heading">
-                        <div class="sp-section-heading">
-                            <span class="sp-section-number">04 / 04</span>
-                            <h3 id="spStep4Heading" data-i18n="startProject.contactLabel">A few final details</h3>
-                            <p data-i18n="startProject.contactHint">Tell us how to reach you and add any details that will help us understand the project.</p>
-                        </div>
-
-                        <label class="sp-field"><span data-i18n="startProject.audienceLabel">Who is the website for? (optional)</span><input type="text" name="target_audience" maxlength="500" value="{{ form_data.get('target_audience', '') }}" placeholder="{{ 'e.g. local customers, companies, students...' }}" data-i18n-placeholder="startProject.audiencePlaceholder"></label>
-                        <label class="sp-field"><span data-i18n="startProject.descriptionLabel">Describe your idea <em>*</em></span><textarea name="description" rows="5" maxlength="3000" placeholder="Tell us what the website should do, what problem it solves and anything else we should know..." data-i18n-placeholder="startProject.descriptionPlaceholder">{{ form_data.get('description', '') }}</textarea><small data-i18n="startProject.descriptionHint">20–3,000 characters. Do not include passwords or confidential information.</small></label>
-
-                        <div class="sp-section-heading sp-subheading"><h3 data-i18n="startProject.yourContact">Your contact details</h3></div>
-                        <div class="sp-two-fields">
-                            <label class="sp-field"><span data-i18n="startProject.nameLabel">Full name <em>*</em></span><input type="text" name="full_name" maxlength="80" autocomplete="name" value="{{ form_data.get('full_name', '') }}" required></label>
-                            <label class="sp-field"><span data-i18n="startProject.emailLabel">Email address <em>*</em></span><input type="email" name="email" maxlength="120" autocomplete="email" value="{{ form_data.get('email', '') }}" required></label>
-                            <label class="sp-field"><span data-i18n="startProject.phoneLabel">Phone / Telegram (optional)</span><input type="text" name="phone" maxlength="40" autocomplete="tel" value="{{ form_data.get('phone', '') }}"></label>
-                            <label class="sp-field"><span data-i18n="startProject.companyLabel">Company (optional)</span><input type="text" name="company" maxlength="120" autocomplete="organization" value="{{ form_data.get('company', '') }}"></label>
-                        </div>
-
-                        <div class="sp-summary-box">
-                            <div class="sp-summary-heading"><span data-i18n="startProject.summaryLabel">YOUR PROJECT SUMMARY</span><span class="sp-summary-light"></span></div>
-                            <div id="spSummaryContent" class="sp-summary-content" data-i18n="startProject.summaryEmpty">Your selections will appear here as you complete the form.</div>
-                        </div>
-
-                        {% if turnstile_site_key %}
-                        <div class="sp-turnstile">
-                            <div id="startProjectTurnstile" data-turnstile-container data-turnstile-lazy="true" data-turnstile-sitekey="{{ turnstile_site_key }}" data-turnstile-action="start_project" data-turnstile-theme="dark" data-turnstile-size="normal" aria-label="Security verification"></div>
-                        </div>
-                        {% endif %}
-
-                        <label class="sp-consent"><input type="checkbox" name="consent" value="yes" data-sp-initial-checked="{{ 'true' if form_data.get('consent') == 'yes' else 'false' }}"><span data-i18n="startProject.consent">I agree that KNOWME Studio may use these details to review my project request and contact me about it.</span></label>
-                    </section>
-
-                    <div class="sp-form-bottom">
-                        <div class="sp-step-note"><span class="sp-note-dot"></span><span data-i18n="startProject.privateNote">Your brief is sent securely over HTTPS.</span></div>
-
-                        <div class="sp-wizard-controls" id="spWizardControls">
-                            <button type="button" class="sp-button sp-button-ghost" id="spPrevButton"><span>←</span><span data-i18n="startProject.previous">Back</span></button>
-                            <button type="button" class="sp-button sp-button-primary" id="spNextButton"><span data-i18n="startProject.continue">Continue</span><span>→</span><i class="sp-button-shine"></i></button>
-                            <button type="submit" class="sp-button sp-button-primary sp-submit-button" id="spSubmitButton"><span data-i18n="startProject.submit">Send project brief</span><span>↗</span><i class="sp-button-shine"></i></button>
-                        </div>
-                        <button type="submit" class="sp-nojs-submit" data-i18n="startProject.submit">Send project brief</button>
+                            <option value="{{ model.id }}" {% if model.id == 'recursive/flint-v1.1:free' %}selected{% endif %}>{{ display_model_label }}</option>
+                            {% endfor %}
+                        </select>
                     </div>
-                        </div><!-- /.sp-config-fields -->
+                    <div class="sp-ai-panel-top">
+                        <div class="sp-ai-panel-title">
+                            <span class="sp-ai-panel-icon" aria-hidden="true">K</span>
+                            <div><h3 id="spAiChatTitle" data-sp3d-liquid-text="glyphs">KNOWME AI</h3><small data-sp-ai-i18n="chatSubtitle">Your design partner</small></div>
+                        </div>
+                        <span class="sp-ai-status"><i></i><span data-sp-ai-i18n="ready">READY</span></span>
+                    </div>
+                    <div class="sp-ai-messages" id="spAiMessages" role="log" aria-live="polite" aria-relevant="additions">
+                        <article class="sp-ai-message sp-ai-message-assistant">
+                            <span class="sp-ai-message-avatar">K</span>
+                            <div class="sp-ai-message-bubble">
+                                <strong>KNOWME AI</strong>
+                                <p data-sp-ai-i18n="welcome">Tell me about your business, audience and the feeling you want your website to create. I’ll turn your brief into a design blueprint and a live concept.</p>
+                            </div>
+                        </article>
+                    </div>
+                    <div class="sp-ai-suggestions" aria-label="Suggested prompts">
+                        <button type="button" data-sp-ai-prompt="Create a premium modern business website with a clear services section and strong contact path.">＋ <span data-sp-ai-i18n="suggestBusiness">Business website</span></button>
+                        <button type="button" data-sp-ai-prompt="Design a creative portfolio with a cinematic hero, project gallery and elegant typography.">＋ <span data-sp-ai-i18n="suggestPortfolio">Creative portfolio</span></button>
+                        <button type="button" data-sp-ai-prompt="Create a futuristic technology landing page with subtle 3D-inspired motion and a dark blue palette.">＋ <span data-sp-ai-i18n="suggestFuturistic">Futuristic landing page</span></button>
+                    </div>
+                    <form class="sp-ai-composer" id="spAiChatForm">
+                        <label class="sp-ai-sr-only" for="spAiChatInput" data-sp-ai-i18n="inputLabel">Describe your website idea</label>
+                        <textarea id="spAiChatInput" rows="2" maxlength="1800" placeholder="Describe the website you want to create…" data-sp-ai-placeholder="inputPlaceholder" required></textarea>
+                        <div class="sp-ai-composer-bottom">
+                            <span class="sp-ai-composer-hint" data-sp-ai-i18n="composerHint">AI creates a blueprint, not executable code.</span>
+                            <button type="submit" class="sp-ai-send-button" id="spAiSendButton"><span data-sp-ai-i18n="send">Send</span><b aria-hidden="true">↗</b></button>
+                        </div>
+                    </form>
+                    <p class="sp-ai-disclaimer" data-sp-ai-i18n="privacyNote">Do not enter passwords, payment details or confidential information.</p>
+                </section>
 
-                        <aside class="sp-live-preview" aria-label="Responsive website concept preview">
-                            <div class="sp-preview-heading">
-                                <div><span data-i18n="startProject.previewKicker">LIVE CANVAS</span><h3 data-i18n="startProject.previewTitle">Your website takes shape</h3></div>
-                                <span class="sp-preview-live-dot"><i></i><span data-i18n="startProject.previewLive">LIVE</span></span>
-                            </div>
-                            <div class="sp-preview-device-switch" role="group" aria-label="Preview device">
-                                <button type="button" class="is-active" data-sp-preview-device="desktop" aria-pressed="true" aria-label="Desktop preview"><span>▭</span><small data-i18n="startProject.previewDesktop">DESKTOP</small></button>
-                                <button type="button" data-sp-preview-device="tablet" aria-pressed="false" aria-label="Tablet preview"><span>▣</span><small>TABLET</small></button>
-                                <button type="button" data-sp-preview-device="mobile" aria-pressed="false" aria-label="Mobile preview"><span>▯</span><small data-i18n="startProject.previewMobile">MOBILE</small></button>
-                            </div>
-                            <div class="sp-preview-browser">
-                                <div class="sp-preview-browser-bar"><span></span><span></span><span></span><div id="spPreviewUrl">your-domain.com</div></div>
-                                <div class="sp-preview-screen" id="spPreviewScreen" data-preview-device="desktop" data-style="modern" data-layout="balanced" data-font="modern" data-motion="subtle" data-type="business" aria-live="polite">
-                                    <div class="sp-preview-image-stage" id="spPreviewImageStage">
-                                        <img id="spPreviewReference" src="{{ url_for('static', filename='images/project-previews/business.png') }}?v=5" alt="Business website visual reference preview" loading="eager" decoding="async">
-                                        <div class="sp-preview-image-shade" aria-hidden="true"></div>
-                                        <div class="sp-preview-image-badges"><span id="spPreviewTypeLabel">BUSINESS WEBSITE</span><span id="spPreviewStyleLabel">MODERN</span></div>
-                                        <span class="sp-preview-canvas-stamp">KNOWME / LIVE CONCEPT</span>
-                                    </div>
-                                    <div class="sp-preview-live-copy">
-                                        <div><span class="sp-preview-live-overline" id="spPreviewEyebrow">WEBSITE CONCEPT / 01</span><h2 id="spPreviewHeadingText">Your website, shaped around your idea.</h2><p id="spPreviewDescription">Choose a website type and visual style to see the concept update instantly.</p></div>
-                                        <span class="sp-preview-cta" data-i18n="startProject.previewButton">Discover more ↗</span>
-                                    </div>
-                                    <div class="sp-preview-live-specs"><span id="spPreviewLayoutValue">BALANCED LAYOUT</span><span id="spPreviewFontValue">MODERN TYPE</span><span id="spPreviewMotionValue">SUBTLE MOTION</span></div>
-                                    <div class="sp-preview-responsive-sections" aria-hidden="true">
-                                        <span class="sp-preview-responsive-heading"></span>
-                                        <span></span><span></span><span></span>
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="sp-preview-meta"><span id="spPreviewStyle">BUSINESS / MODERN / BALANCED</span><span data-i18n="startProject.previewNote">Illustrative preview · final design is refined during planning</span></div>
-                        </aside>
-                    </div><!-- /.sp-config-layout -->
+                <section class="sp-ai-canvas-column" aria-label="Live website canvas">
+
+            <aside class="sp-live-preview sp-ai-live-preview is-desktop" aria-label="Responsive website preview">
+                <div class="sp-preview-heading">
+                    <div class="sp-preview-heading-copy"><span class="sp-ai-eyebrow" data-sp-ai-i18n="previewKicker">LIVE WEBSITE</span><h3 data-sp3d-liquid-text="glyphs" data-sp-ai-i18n="previewTitle">Your website takes shape</h3></div>
+                    <span class="sp-preview-live-dot"><i></i><span data-sp-ai-i18n="live">LIVE PREVIEW</span></span>
+                    <canvas id="spPreview3dCanvas" class="sp-preview-3d-canvas" width="240" height="112" aria-hidden="true"></canvas>
+                </div>
+                <div class="sp-preview-device-switch" role="group" aria-label="Preview device">
+                    <button type="button" class="is-active" data-sp-preview-device="desktop" aria-pressed="true" aria-label="Desktop preview"><span>▭</span><small>DESKTOP</small></button>
+                    <button type="button" data-sp-preview-device="tablet" aria-pressed="false" aria-label="Tablet preview"><span>▣</span><small>TABLET</small></button>
+                    <button type="button" data-sp-preview-device="mobile" aria-pressed="false" aria-label="Mobile preview"><span>▯</span><small>MOBILE</small></button>
+                </div>
+                <div class="sp-preview-browser sp-ai-preview-browser">
+                    <div class="sp-preview-browser-bar"><div id="spPreviewUrl">your-domain.com</div></div>
+                    <div class="sp-preview-screen sp-ai-preview-screen" id="spPreviewScreen" data-preview-device="desktop" data-style="modern" data-layout="balanced" data-font="modern" data-motion="subtle" data-type="business" aria-live="polite">
+                        <iframe id="spAiPreviewFrame" class="sp-ai-preview-iframe" title="Live website concept preview" sandbox="" loading="eager" referrerpolicy="no-referrer"></iframe>
+                    </div>
+                </div>
+                <div class="sp-preview-meta"><span id="spPreviewStyle">BUSINESS / MODERN / BALANCED</span><span data-sp-ai-i18n="previewNote">Interactive concept preview · not a published website</span></div>
+            </aside>
+                </section>
+            </div>
+
+            <section class="sp-ai-blueprint-panel" aria-labelledby="spAiBlueprintTitle">
+                <div class="sp-ai-blueprint-heading">
+                    <div><span class="sp-ai-eyebrow" data-sp-ai-i18n="blueprintKicker">PROJECT BLUEPRINT</span><h3 id="spAiBlueprintTitle" data-sp3d-liquid-text="glyphs" data-sp-ai-i18n="blueprintTitle">Structure, design and assets</h3></div>
+                    <span class="sp-ai-blueprint-state" id="spAiBlueprintState" data-sp-ai-i18n="blueprintPending">Waiting for your first design</span>
+                </div>
+                <div class="sp-ai-blueprint-grid">
+                    <div class="sp-ai-blueprint-summary">
+                        <div class="sp-ai-subhead"><span data-sp-ai-i18n="structureLabel">SITE STRUCTURE</span><small data-sp-ai-i18n="structureHelp">AI-suggested sections</small></div>
+                        <p id="spAiBlueprintSummary" data-sp3d-liquid-text data-sp-ai-i18n="structureEmpty">Your page structure and content plan will appear here after the first AI design response.</p>
+                        <div class="sp-ai-section-chips" id="spAiBlueprintSections"></div>
+                    </div>
+                    <div class="sp-ai-design-controls">
+                        <div class="sp-ai-subhead"><span data-sp-ai-i18n="designControls">DESIGN CONTROLS</span><small data-sp-ai-i18n="designControlsHelp">Adjust the concept</small></div>
+                        <div class="sp-ai-control-field">
+                            <label id="spAiStyleLabel" for="spAiStyleSelect"><span data-sp-ai-i18n="styleLabel">Style</span></label>
+                            <select id="spAiStyleSelect"><option value="modern">Modern</option><option value="minimal">Minimal</option><option value="corporate">Corporate</option><option value="luxury">Luxury</option><option value="creative">Creative</option><option value="futuristic">Futuristic</option><option value="reference">Reference-led</option></select>
+                        </div>
+                        <div class="sp-ai-control-field">
+                            <label id="spAiLayoutLabel" for="spAiLayoutSelect"><span data-sp-ai-i18n="layoutLabel">Layout</span></label>
+                            <select id="spAiLayoutSelect"><option value="balanced">Balanced</option><option value="editorial">Editorial</option><option value="grid">Grid</option><option value="immersive">Immersive</option></select>
+                        </div>
+                        <div class="sp-ai-control-field">
+                            <label id="spAiFontLabel" for="spAiFontSelect"><span data-sp-ai-i18n="fontLabel">Typography</span></label>
+                            <select id="spAiFontSelect"><option value="modern">Modern</option><option value="geometric">Geometric</option><option value="editorial">Editorial</option><option value="technical">Technical</option></select>
+                        </div>
+                        <div class="sp-ai-control-field">
+                            <label id="spAiMotionLabel" for="spAiMotionSelect"><span data-sp-ai-i18n="motionLabel">Motion</span></label>
+                            <select id="spAiMotionSelect"><option value="subtle">Subtle</option><option value="expressive">Expressive</option><option value="none">None</option></select>
+                        </div>
+                        <label class="sp-ai-color-field"><span data-sp-ai-i18n="primaryColor">Primary</span><input type="color" id="spAiPrimaryColor" value="#5a9cff"></label>
+                        <label class="sp-ai-color-field"><span data-sp-ai-i18n="secondaryColor">Accent</span><input type="color" id="spAiSecondaryColor" value="#a17bff"></label>
+                    </div>
+                    <div class="sp-ai-assets-panel">
+                        <div class="sp-ai-subhead"><span data-sp-ai-i18n="assetsLabel">IMAGES & VISUALS</span><small data-sp-ai-i18n="assetsHelp">Upload references or generate a concept</small></div>
+                        <label class="sp-ai-upload-zone" for="spAiImageUpload">
+                            <input type="file" id="spAiImageUpload" name="reference_images" form="startProjectForm" accept="image/png,image/jpeg,image/webp" multiple>
+                            <span class="sp-ai-upload-icon" aria-hidden="true">＋</span>
+                            <strong data-sp-ai-i18n="uploadTitle">Upload reference images</strong>
+                            <small data-sp-ai-i18n="uploadHint">PNG, JPG or WEBP · up to 4 images · 2 MB each</small>
+                        </label>
+                        <div class="sp-ai-upload-list" id="spAiUploadList" aria-live="polite"></div>
+                        <p class="sp-ai-upload-note" data-sp-ai-i18n="uploadPrivacy">Images are attached to your project brief and used in the local preview. The selected text model does not inspect image pixels.</p>
+                        <button type="button" class="sp-ai-image-button" id="spAiGenerateImage"><span data-sp-ai-i18n="generateImage">Generate concept image</span><b>✦</b></button>
+                        <p class="sp-ai-image-status" id="spAiImageStatus" role="status" aria-live="polite"></p>
+                    </div>
+                </div>
+                <form id="startProjectForm" class="sp-vortex-handoff" method="POST"
+                      enctype="multipart/form-data" action="{{ url_for('start_project') }}" novalidate>
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input type="text" name="website_check" class="sp-vortex-honeypot" tabindex="-1" autocomplete="off" aria-hidden="true">
+
+                    <div class="sp-vortex-handoff-heading">
+                        <span class="sp-ai-eyebrow" data-sp-ai-i18n="vortexKicker">PROJECT DELIVERY</span>
+                        <h3 data-sp3d-liquid-text="glyphs" data-sp-ai-i18n="vortexTitle">Send your AI-built website to KNOWME Studio</h3>
+                        <p data-sp3d-liquid-text data-sp-ai-i18n="vortexHelp">The AI design, website preview and project blueprint will be packed into an editable starter ZIP for the KNOWME team.</p>
+                    </div>
+
+                    <div class="sp-vortex-contact-grid">
+                        <label class="sp-vortex-field"><span data-sp-ai-i18n="contactName">Your name *</span><input type="text" name="full_name" maxlength="80" autocomplete="name" required></label>
+                        <label class="sp-vortex-field"><span data-sp-ai-i18n="contactEmail">Email address *</span><input type="email" name="email" maxlength="120" autocomplete="email" required></label>
+                        <label class="sp-vortex-field"><span data-sp-ai-i18n="contactPhone">Phone / Telegram (optional)</span><input type="text" name="phone" maxlength="40" autocomplete="tel"></label>
+                        <label class="sp-vortex-field"><span data-sp-ai-i18n="contactCompany">Company / brand (optional)</span><input type="text" name="company" maxlength="120" autocomplete="organization"></label>
+                        <label class="sp-vortex-field sp-vortex-field-wide"><span data-sp-ai-i18n="contactDomain">Preferred domain (optional)</span><input type="text" name="preferred_domain" maxlength="253" autocomplete="off" placeholder="yourbrand.com"></label>
+                    </div>
+
+                    <input type="hidden" name="website_type" value="business">
+                    <input type="hidden" name="website_goal" value="information">
+                    <input type="hidden" name="design_style" value="modern">
+                    <input type="hidden" name="pages_scope" value="3-5">
+                    <input type="hidden" name="layout_style" value="balanced">
+                    <input type="hidden" name="font_style" value="modern">
+                    <input type="hidden" name="animation_level" value="subtle">
+                    <input type="hidden" name="primary_color" value="#5a9cff">
+                    <input type="hidden" name="secondary_color" value="#a17bff">
+                    <input type="hidden" name="target_audience" value="">
+                    <input type="hidden" name="reference_url" value="">
+                    <input type="hidden" name="budget" value="discuss">
+                    <input type="hidden" name="deadline" value="flexible">
+                    <input type="hidden" name="description" value="">
+                    <input type="hidden" name="ai_blueprint" value="" id="spAiBlueprintPayload">
+                    <input type="hidden" name="website_html" value="" id="spAiWebsiteHtmlPayload">
+                    <div id="spAiHiddenProjectFields" hidden></div>
+
+                    {% if turnstile_site_key %}
+                    <div class="sp-turnstile sp-vortex-turnstile">
+                        <div id="startProjectTurnstile" data-turnstile-container data-turnstile-lazy="true" data-turnstile-sitekey="{{ turnstile_site_key }}" data-turnstile-action="start_project" data-turnstile-theme="dark" data-turnstile-size="normal" aria-label="Security verification"></div>
+                    </div>
+                    {% endif %}
+
+                    <label class="sp-vortex-consent"><input type="checkbox" name="consent" value="yes" required><span data-sp-ai-i18n="contactConsent">I agree that KNOWME Studio may review this project and contact me about it.</span></label>
+
+                    <div class="sp-ai-blueprint-footer sp-vortex-footer">
+                        <span data-sp-ai-i18n="blueprintFooter">Your design is a live concept. The final scope is confirmed with KNOWME Studio.</span>
+                        <button type="submit" class="sp-ai-primary-button sp-vortex-submit" id="spAiVortexSubmit" disabled>
+                            <span data-sp-ai-i18n="vortexSubmit">Send</span><b aria-hidden="true">↗</b>
+                        </button>
+                    </div>
+                    <p class="sp-vortex-status" id="spAiVortexStatus" role="status" aria-live="polite"></p>
                 </form>
-            </main>
-        </div>
-
-        <section class="sp-bonus-panel sp-reveal" aria-labelledby="spBonusTitle">
-            <div class="sp-bonus-heading">
-                <span class="sp-bonus-kicker" data-i18n="startProject.bonusKicker">COMPLIMENTARY PROJECT STARTER</span>
-                <h2 id="spBonusTitle" data-i18n="startProject.bonusTitle">A clearer first step, included.</h2>
-                <p data-i18n="startProject.bonusIntro">Every completed brief receives a first-pass project outline after review: a visual direction, key feature map and suggested build path.</p>
-            </div>
-            <div class="sp-bonus-grid">
-                <article class="sp-bonus-item"><span class="sp-bonus-index">01</span><i class="sp-bonus-icon">◈</i><strong data-i18n="startProject.bonusVisual">Visual direction</strong><small data-i18n="startProject.bonusVisualText">A practical starting point based on your chosen references.</small></article>
-                <article class="sp-bonus-item"><span class="sp-bonus-index">02</span><i class="sp-bonus-icon">⌘</i><strong data-i18n="startProject.bonusBlueprint">Feature blueprint</strong><small data-i18n="startProject.bonusBlueprintText">A structured overview of pages, functions and priorities.</small></article>
-                <article class="sp-bonus-item"><span class="sp-bonus-index">03</span><i class="sp-bonus-icon">↗</i><strong data-i18n="startProject.bonusNext">Recommended next steps</strong><small data-i18n="startProject.bonusNextText">A suggested route from idea to a confirmed project scope.</small></article>
-            </div>
-            <div class="sp-bonus-footnote" data-i18n="startProject.bonusFootnote">Included with the project brief review. Final scope, price and delivery schedule are confirmed separately.</div>
+            </section>
         </section>
 
         <section class="sp-codex-signoff sp-reveal" aria-label="KNOWME and Codex development attribution">
@@ -508,14 +321,14 @@
                 </div>
             </div>
             <div class="sp-codex-copy">
-                <strong data-i18n="startProject.codexTitle">SECURITY-MINDED DEVELOPMENT</strong>
-                <p data-i18n="startProject.codexText">Security controls are implemented and reviewed by KNOWME Studio, with Codex-assisted development.</p>
+                <strong data-sp3d-liquid-text data-i18n="startProject.codexTitle">SECURITY-MINDED DEVELOPMENT</strong>
+                <p data-sp3d-liquid-text data-i18n="startProject.codexText">Security controls are implemented and reviewed by KNOWME Studio, with Codex-assisted development.</p>
             </div>
-            <span class="sp-codex-status"><i></i><span data-i18n="startProject.codexStatus">BUILT WITH CARE · REVIEWED BY KNOWME</span></span>
+            <span class="sp-codex-status"><i></i><span data-sp3d-liquid-text data-i18n="startProject.codexStatus">BUILT WITH CARE · REVIEWED BY KNOWME</span></span>
         </section>
 
-        <footer class="sp-footer sp-reveal"><span><span class="sp-footer-k">K</span>NOW<span class="sp-footer-m">M</span>E STUDIO</span><span data-i18n="startProject.footer">A thoughtful process. A secure result.</span><a href="{{ url_for('contact') }}" data-i18n="startProject.needHelp">Need help? Contact us</a></footer>
+        <footer class="sp-footer sp-reveal"><span data-sp3d-liquid-text="glyphs"><span class="sp-footer-k">K</span>NOW<span class="sp-footer-m">M</span>E STUDIO</span><span data-sp3d-liquid-text data-i18n="startProject.footer">A thoughtful process. A secure result.</span><a data-sp3d-liquid-text href="{{ url_for('contact') }}" data-i18n="startProject.needHelp">Need help? Contact us</a></footer>
     </div>
 </section>
-<script type="module" src="{{ url_for('static', filename='js/start_project_3d.js') }}?v=8"></script>
+<script type="module" src="{{ url_for('static', filename='js/start_project_3d.js') }}?v=19"></script>
 {% endblock %}

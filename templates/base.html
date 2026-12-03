@@ -41,7 +41,7 @@
 </head>
 <body>
 <header class="topbar">
-    <a href="{{ url_for('landing') }}" class="logo"><span class="logo-k">K</span>NOWME Studio</a>
+    <a href="{{ url_for('landing') }}" class="logo" data-sp3d-liquid-text="glyphs"><span class="logo-k">K</span>NOWME Studio</a>
     <nav class="main-nav">
         <a href="{{ url_for('why_knowme') }}" class="nav-btn" data-i18n="nav.why">Why KNOWME?</a>
         <a href="{{ url_for('home') }}" class="nav-btn" data-i18n="nav.home">Home</a>
@@ -66,7 +66,7 @@
     {% block content %}{% endblock %}
 </main>
 
-{% if request.endpoint != "home" %}
+{% if request.endpoint != "home" and request.endpoint != "start_project" %}
 <!-- Shared KNOWME AI floating chat. The homepage already renders this widget. -->
 <div class="knowme-chat-dock" id="knowmeChatDock">
     <div class="knowme-chat-panel" id="knowmeChatPanel" aria-hidden="true">
@@ -122,7 +122,7 @@
 </div>
 {% endif %}
 
-<script src="{{ url_for('static', filename='script.js') }}"></script>
+<script src="{{ url_for('static', filename='script.js') }}?v=20261202-start-project-pro"></script>
 {% if turnstile_site_key %}
 <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?onload=knowmeTurnstileOnload&render=explicit" async defer></script>
 {% endif %}
