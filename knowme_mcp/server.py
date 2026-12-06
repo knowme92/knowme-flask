@@ -105,16 +105,17 @@ async def health(_: Request) -> JSONResponse:
 
 
 async def protected_resource_metadata(_: Request) -> JSONResponse:
+    """RFC 9728 resource metadata for the MCP resource identifier."""
     return JSONResponse({
         "resource": KNOWME_MCP_RESOURCE_URL,
         "authorization_servers": [KNOWME_PUBLIC_BASE_URL],
         "scopes_supported": [
             "projects:read", "sites:read", "sites:write", "assets:read",
-            "assets:write", "publish:request",
+            "assets:write", "preview:read", "publish:request", "offline_access",
         ],
         "bearer_methods_supported": ["header"],
         "resource_documentation": f"{KNOWME_PUBLIC_BASE_URL}/integrations",
-    })
+    }, headers={"Cache-Control": "public, max-age=300"})
 
 
 @asynccontextmanager
@@ -149,7 +150,11 @@ if KNOWME_MCP_ALLOWED_ORIGINS:
 host_app = Starlette(
     routes=[
         Route("/health", health, methods=["GET"]),
+        # RFC 9728 permits both root discovery and a path-derived discovery URL.
+        # MCP clients typically try the path-derived location for resource URLs
+        # ending in /mcp, then fall back to the root location.
         Route("/.well-known/oauth-protected-resource", protected_resource_metadata, methods=["GET"]),
+        Route("/.well-known/oauth-protected-resource/mcp", protected_resource_metadata, methods=["GET"]),
         Mount("/", app=mcp_http_app),
     ],
     middleware=cors_middleware,

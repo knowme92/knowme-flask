@@ -2,7 +2,7 @@
 {% block title %}AI Connections | KNOWME Studio{% endblock %}
 {% block meta_description %}Connect an external AI agent to a verified KNOWME website project with project-scoped permissions.{% endblock %}
 {% block page_head %}
-<link rel="stylesheet" href="{{ url_for('static', filename='start-project-ai-builder.css') }}?v=20261206-agent-chat-2">
+<link rel="stylesheet" href="{{ url_for('static', filename='start-project-ai-builder.css') }}?v=20261206-agent-chat-3">
 {% endblock %}
 {% block content %}
 <section class="kn-ai-page">
@@ -73,6 +73,15 @@
       {% else %}
         <div class="kn-ai-steps"><article class="kn-ai-step"><span class="kn-ai-step-number">01</span><h2>Submit your brief</h2><p>Use Start Project and enter the email you own.</p></article><article class="kn-ai-step"><span class="kn-ai-step-number">02</span><h2>Verify ownership</h2><p>Open the one-time link sent after submission.</p></article><article class="kn-ai-step"><span class="kn-ai-step-number">03</span><h2>Connect your AI</h2><p>Authorize the client and select the project and scopes.</p></article></div>
         <form class="kn-ai-login-form" method="post" action="{{ url_for('integrations.request_agent_login') }}"><label for="knAiLoginEmail">Email used for your verified KNOWME project</label><input id="knAiLoginEmail" name="email" type="email" maxlength="254" autocomplete="email" required placeholder="you@example.com"><button class="kn-ai-primary-link" type="submit">Email me a sign-in link →</button></form>
+        <div class="kn-ai-project-claim-panel">
+          <h2 class="kn-ai-section-title">Already submitted a project?</h2>
+          <p class="kn-ai-muted">If you submitted your KNOWME brief before external Agent access was enabled, enter the same email address here. We will send an ownership-verification link for matching project requests, so you do not need to submit the brief again.</p>
+          <form class="kn-ai-login-form" method="post" action="{{ url_for('integrations.request_project_claims_by_email') }}">
+            <label for="knAiClaimEmail">Email used when you submitted your project</label>
+            <input id="knAiClaimEmail" name="email" type="email" maxlength="254" autocomplete="email" required placeholder="you@example.com">
+            <button class="kn-ai-primary-link" type="submit">Send project verification link →</button>
+          </form>
+        </div>
       {% endif %}
       <a class="kn-ai-primary-link" href="{{ url_for('start_project') }}">Start a website project <span aria-hidden="true">→</span></a>
     {% endif %}

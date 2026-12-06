@@ -88,6 +88,11 @@ class CimdMetadataTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self._run_fetch(payload)
 
+    def test_unsupported_response_types_are_rejected(self):
+        payload = dict(self.payload, response_types=["code", "token"])
+        with self.assertRaisesRegex(ValueError, "response type"):
+            self._run_fetch(payload)
+
     def test_redirect_uri_must_be_predeclared_and_safe(self):
         payload = dict(self.payload, redirect_uris=["http://evil.example/callback"])
         with self.assertRaisesRegex(ValueError, "redirect_uris"):

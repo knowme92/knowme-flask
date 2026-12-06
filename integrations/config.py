@@ -7,6 +7,7 @@ provider API keys and never exposes the admin session to external agents.
 from __future__ import annotations
 
 import json
+import ipaddress
 import os
 import re
 from dataclasses import dataclass
@@ -56,13 +57,24 @@ def _clean_base_url(value: str, name: str) -> str:
 
 
 def _clean_internal_base_url(value: str, name: str) -> str:
-    """Allow HTTP for private service networking; reject URL credentials."""
+    """Allow HTTP only for local/private service networking."""
     value = value.strip().rstrip("/")
     parsed = urlsplit(value)
     if (parsed.scheme not in {"https", "http"} or not parsed.netloc or parsed.username
             or parsed.password or parsed.query or parsed.fragment):
         raise RuntimeError(f"{name} must be an absolute HTTP(S) URL without credentials, query or fragment")
+    if parsed.scheme == "http" and not _is_private_network_host(parsed.hostname or ""):
+        raise RuntimeError(f"{name} must use HTTPS unless it targets a local or private-network host")
     return value
+
+
+def _is_private_network_host(host: str) -> bool:
+    host = host.lower().rstrip(".")
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return host in {"localhost", "localhost.localdomain"} or host.endswith((".internal", ".local")) or "." not in host
+    return address.is_private or address.is_loopback or address.is_link_local
 
 
 
@@ -179,12 +191,15 @@ class IntegrationSettings:
             os.getenv("KNOWME_MCP_PUBLIC_URL", "https://knowme-mcp.onrender.com"),
             "KNOWME_MCP_PUBLIC_URL",
         )
-        resource_url = os.getenv("KNOWME_MCP_RESOURCE_URL", f"{mcp_public_url}/mcp").strip()
+        resource_url = os.getenv("KNOWME_MCP_RESOURCE_URL", f"{mcp_public_url}/mcp").strip().rstrip("/")
         parsed_resource = urlsplit(resource_url)
+        parsed_mcp_public = urlsplit(mcp_public_url)
         if parsed_resource.scheme not in {"https", "http"} or not parsed_resource.netloc or parsed_resource.username or parsed_resource.password or parsed_resource.query or parsed_resource.fragment:
             raise RuntimeError("KNOWME_MCP_RESOURCE_URL must be an absolute URL without query or fragment")
         if parsed_resource.scheme != "https" and parsed_resource.hostname not in {"localhost", "127.0.0.1", "::1"}:
             raise RuntimeError("KNOWME_MCP_RESOURCE_URL must use HTTPS in production")
+        if (parsed_resource.scheme, parsed_resource.netloc, parsed_resource.path) != (parsed_mcp_public.scheme, parsed_mcp_public.netloc, "/mcp"):
+            raise RuntimeError("KNOWME_MCP_RESOURCE_URL must exactly match KNOWME_MCP_PUBLIC_URL plus /mcp")
 
         internal_api_base = _clean_internal_base_url(
             os.getenv("KNOWME_INTERNAL_API_BASE_URL", site_url),
@@ -208,8 +223,6 @@ class IntegrationSettings:
         }
         if not scopes or not set(scopes).issubset(supported):
             raise RuntimeError("KNOWME_AGENT_SCOPES contains an unsupported scope")
-        if "offline_access" not in scopes:
-            scopes = (*scopes, "offline_access")
 
         catalog = list(load_asset_catalog())
 
@@ -266,7 +279,15 @@ def assert_production_secrets() -> None:
     if production and enabled:
         if len(settings.internal_api_secret) < 32:
             raise RuntimeError("KNOWME_INTERNAL_API_SECRET must contain at least 32 characters")
-        if len(os.getenv("AGENT_TOKEN_PEPPER", "").strip()) < 32:
+        pepper = os.getenv("AGENT_TOKEN_PEPPER", "").strip()
+        app_secret = os.getenv("SECRET_KEY", "").strip()
+        if len(pepper) < 32:
             raise RuntimeError("AGENT_TOKEN_PEPPER must be an independent secret of at least 32 characters")
+        if pepper in {settings.internal_api_secret, app_secret}:
+            raise RuntimeError("AGENT_TOKEN_PEPPER must be different from the Flask and internal API secrets")
+        if settings.internal_api_secret == app_secret:
+            raise RuntimeError("KNOWME_INTERNAL_API_SECRET must be different from the Flask SECRET_KEY")
         if not settings.email_enabled or not settings.smtp_host or not settings.email_from:
             raise RuntimeError("Agent email delivery must be configured before enabling external agents")
+        if bool(settings.smtp_username) != bool(settings.smtp_password):
+            raise RuntimeError("AGENT_SMTP_USERNAME and AGENT_SMTP_PASSWORD must be configured together")

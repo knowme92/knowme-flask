@@ -183,7 +183,12 @@ def _fetch_cimd_metadata(client_id_url: str) -> dict:
         raise ValueError("CIMD must support the authorization_code grant")
     if any(value not in {"authorization_code", "refresh_token"} for value in grant_types):
         raise ValueError("The requested OAuth grant type is not supported")
-    if not isinstance(response_types, list) or any(not isinstance(x, str) for x in response_types) or "code" not in response_types:
+    if (
+        not isinstance(response_types, list)
+        or any(not isinstance(value, str) for value in response_types)
+        or "code" not in response_types
+        or any(value != "code" for value in response_types)
+    ):
         raise ValueError("CIMD must support the code response type")
     client_uri = str(metadata.get("client_uri", ""))[:500]
     if client_uri:
@@ -338,7 +343,12 @@ def oauth_register():
     auth_method = data.get("token_endpoint_auth_method", "none")
     if not isinstance(grant_types, list) or any(not isinstance(x, str) for x in grant_types) or "authorization_code" not in grant_types or any(x not in {"authorization_code", "refresh_token"} for x in grant_types):
         return _oauth_error("invalid_client_metadata", "Only authorization_code and refresh_token grants are supported")
-    if not isinstance(response_types, list) or any(not isinstance(x, str) for x in response_types) or "code" not in response_types:
+    if (
+        not isinstance(response_types, list)
+        or any(not isinstance(value, str) for value in response_types)
+        or "code" not in response_types
+        or any(value != "code" for value in response_types)
+    ):
         return _oauth_error("invalid_client_metadata", "Only the code response type is supported")
     if auth_method != "none" or "client_secret" in data:
         return _oauth_error("invalid_client_metadata", "Only public clients using token_endpoint_auth_method=none are supported")
@@ -588,7 +598,11 @@ def oauth_token():
                 AgentProjectGrant.project_request_id == row.project_request_id,
                 AgentProjectGrant.revoked_at.is_(None),
             ))
-            if grant is None or not set(row.scopes or []).issubset(set(grant.allowed_scopes or [])):
+            if (
+                grant is None
+                or not set(row.scopes or []).issubset(set(grant.allowed_scopes or []))
+                or not set(row.scopes or []).issubset(set(settings.allowed_scopes))
+            ):
                 return _oauth_error("invalid_grant", "Project permission was revoked")
             row.consumed_at = now
             token_pair = _create_token_pair(
@@ -626,7 +640,11 @@ def oauth_token():
                 AgentProjectGrant.project_request_id == row.project_request_id,
                 AgentProjectGrant.revoked_at.is_(None),
             ))
-            if grant is None or not set(row.scopes or []).issubset(set(grant.allowed_scopes or [])):
+            if (
+                grant is None
+                or not set(row.scopes or []).issubset(set(grant.allowed_scopes or []))
+                or not set(row.scopes or []).issubset(set(settings.allowed_scopes))
+            ):
                 row.revoked_at = now
                 db.commit()
                 return _oauth_error("invalid_grant", "Project permission was revoked")

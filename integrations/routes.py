@@ -24,7 +24,7 @@ import uuid
 import zipfile
 
 from flask import Response, abort, current_app, flash, g, jsonify, redirect, render_template, render_template_string, request, send_file, session, url_for
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import SQLAlchemyError
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 from cryptography.fernet import Fernet, InvalidToken
@@ -1001,6 +1001,48 @@ def request_project_claim():
     return "If the project and email match, a verification message will be sent.", 200
 
 
+@bp.post("/integrations/request-project-claims")
+def request_project_claims_by_email():
+    """Resend owner-verification links for existing briefs matching this email.
+
+    This supports projects submitted before external Agents were enabled. The
+    response is identical whether a match exists or not, so it cannot be used
+    to enumerate customer emails or project IDs.
+    """
+    try:
+        email = normalize_email(request.form.get("email", ""))
+    except ValueError:
+        email = ""
+
+    if email:
+        with SessionLocal() as db:
+            project_ids = db.scalars(
+                select(ProjectRequest.id)
+                .where(func.lower(ProjectRequest.email) == email)
+                .order_by(ProjectRequest.created_at.desc())
+                .limit(20)
+            ).all()
+        for project_id in project_ids:
+            try:
+                send_project_claim_invitation(int(project_id))
+            except EmailDeliveryUnavailable:
+                current_app.logger.warning("A project ownership email could not be delivered")
+                break
+            except Exception as error:
+                current_app.logger.warning(
+                    "A project ownership request could not be processed: %s",
+                    type(error).__name__,
+                )
+                break
+
+    return (
+        "If this email belongs to one or more KNOWME project requests, "
+        "a project verification message will be sent. Check your inbox and spam folder.",
+        200,
+        {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
+    )
+
+
 @bp.get("/integrations")
 def integrations_home():
     identity = _require_identity()
@@ -1796,6 +1838,9 @@ def internal_publish_request():
 def internal_get_approval(approval_id: str):
     principal = _internal_principal("projects:read")
     try:
-        return jsonify(get_approval(principal.project_request_id, approval_id))
+        result = get_approval(principal.project_request_id, approval_id)
+        audit_tool(principal.identity_id, principal.project_request_id, principal.client_id, "knowme_get_publish_approval", "success", {"approval_id": approval_id})
+        return jsonify(result)
     except Exception as exc:
+        audit_tool(principal.identity_id, principal.project_request_id, principal.client_id, "knowme_get_publish_approval", "failure", {"approval_id": approval_id})
         return _internal_error(exc)
