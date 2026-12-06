@@ -1,8 +1,7 @@
-from database import Base, engine
-import models
+"""Create missing KNOWME application and integration tables safely."""
+
+from check_database import main
 
 
-Base.metadata.create_all(engine)
-
-
-print("Database tables created successfully.")
+if __name__ == "__main__":
+    raise SystemExit(main())

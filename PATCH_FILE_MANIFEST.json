@@ -1,0 +1,247 @@
+{
+  "patch_name": "KNOWME Agent Connect Modal Visual Refinement and Three.js Interaction",
+  "source_root": "knowme-flask/",
+  "baseline_archive": "knowme-flask.zip supplied by project owner",
+  "file_count_including_manifest": 33,
+  "files": [
+    {
+      "path": ".gitignore",
+      "change": "modified",
+      "size_bytes": 189,
+      "sha256": "9aff25452bce231303b6bea83e97bee5b3399e81c981930d79c86dad80ea1bca"
+    },
+    {
+      "path": "app.py",
+      "change": "modified",
+      "size_bytes": 134436,
+      "sha256": "d3fd19a907e0494fcd3d8340ea88bd2a17abe7854cd3c179af2dc0cecb4a6a76"
+    },
+    {
+      "path": "check_database.py",
+      "change": "modified",
+      "size_bytes": 2316,
+      "sha256": "b085dfcb5cc81c83d602358b165cf870ca1c8955372b8881f99c0795f54f7c9c"
+    },
+    {
+      "path": "create_db.py",
+      "change": "modified",
+      "size_bytes": 162,
+      "sha256": "cf26be9568e7a28f3ab8e6f0fa881b30e8cc11b8d3bb8814562382f3e60ea2eb"
+    },
+    {
+      "path": "integrations/README.md",
+      "change": "modified",
+      "size_bytes": 1584,
+      "sha256": "d9910a4caa77380bc7c009238d92feb2148ddf3515345ad5532323193a50d125"
+    },
+    {
+      "path": "integrations/__init__.py",
+      "change": "modified",
+      "size_bytes": 4366,
+      "sha256": "d353598bd9f3f600afefd5bd3d445a171d97a3875ad6b5e7ce0050e5c6f51abd"
+    },
+    {
+      "path": "integrations/claims.py",
+      "change": "modified",
+      "size_bytes": 6485,
+      "sha256": "5bf053bc3d4a166b39820b8a402f56802b273ca4cc15896444d6298a4ed92bfa"
+    },
+    {
+      "path": "integrations/config.py",
+      "change": "modified",
+      "size_bytes": 11816,
+      "sha256": "b03397049d1039597c874d01ce8ccd9f845bf93a8f48b8bca6041d151d541d5e"
+    },
+    {
+      "path": "integrations/models.py",
+      "change": "modified",
+      "size_bytes": 18491,
+      "sha256": "b0ea478d56bbeba742eebe94e9efb9f0badc5e4d7f12de6c8cd2c41eeaa1b9b9"
+    },
+    {
+      "path": "integrations/oauth.py",
+      "change": "modified",
+      "size_bytes": 36366,
+      "sha256": "f5fbe43a79168376fc8c07f2751bca51bb426d8a0ca345a5b8bc9c4ad2055e55"
+    },
+    {
+      "path": "integrations/routes.py",
+      "change": "modified",
+      "size_bytes": 95521,
+      "sha256": "2a8ddf268fb2f0c373d0abbd238a65b4830f12126c09692037b02ef1fa30dc63"
+    },
+    {
+      "path": "integrations/security.py",
+      "change": "modified",
+      "size_bytes": 4599,
+      "sha256": "1cfeb849d4f530ef31d32d8ff49f1829d1e431296d967bef0608f94ea935ac46"
+    },
+    {
+      "path": "integrations/services/project_service.py",
+      "change": "modified",
+      "size_bytes": 12343,
+      "sha256": "5d37357a992fa9aab2b01ad3a96a3cdebe6c4b62ff83b87b030d4c244163734e"
+    },
+    {
+      "path": "integrations/tests/test_oauth_cimd.py",
+      "change": "added",
+      "size_bytes": 4193,
+      "sha256": "dcb8c166fd5dbdcc0a34aa58211b376bac484a5bc574e3c752322611e415f0ec"
+    },
+    {
+      "path": "integrations/tests/test_security.py",
+      "change": "modified",
+      "size_bytes": 2282,
+      "sha256": "d7c0702cf6b8d61986998adc054d21e8920b143e5a080e308ef95b679bbb8340"
+    },
+    {
+      "path": "integrations/tests/test_sketchfab_import_safety.py",
+      "change": "added",
+      "size_bytes": 3738,
+      "sha256": "a2af00fd6768fbdcf8e7d1fc31bd14e9f17ea3d2b6f0779356fa6a8d6124caa2"
+    },
+    {
+      "path": "knowme_mcp/README.md",
+      "change": "modified",
+      "size_bytes": 629,
+      "sha256": "14bd4b4cefc13aa1763b36cdc83a68f6b2043ac5eeb5a29c08f28834dc79e901"
+    },
+    {
+      "path": "knowme_mcp/config.py",
+      "change": "modified",
+      "size_bytes": 3530,
+      "sha256": "a484c63fc6a0fa876923079023120c821cd51aacb071f8108a7207e09c3a1df5"
+    },
+    {
+      "path": "knowme_mcp/security/bearer_middleware.py",
+      "change": "modified",
+      "size_bytes": 5259,
+      "sha256": "8f37033c9225c998a132099236ca91587855a962677ad48dc6ea68f126ea1bc9"
+    },
+    {
+      "path": "knowme_mcp/server.py",
+      "change": "modified",
+      "size_bytes": 5900,
+      "sha256": "9cf2d795dbb5e0807712ab45bf9be3e132f74c00557206b44baeedd983ccbbf4"
+    },
+    {
+      "path": "knowme_mcp/tools/assets_3d.py",
+      "change": "modified",
+      "size_bytes": 1071,
+      "sha256": "1cdc32fb3d64e40f4a390b29f2fa28d80002b6419319899a879d93cc453093df"
+    },
+    {
+      "path": "knowme_mcp/tools/deployment.py",
+      "change": "modified",
+      "size_bytes": 1153,
+      "sha256": "83b8bcf92798ef7764e3cc7a201b7480679d0ff3d0cab4deb7445385f08b1190"
+    },
+    {
+      "path": "knowme_mcp/tools/website.py",
+      "change": "modified",
+      "size_bytes": 1108,
+      "sha256": "c9fbbc4882f738054cd5aeea658908839fb00ac50f8ce644d59b638f865f21be"
+    },
+    {
+      "path": "requirements.txt",
+      "change": "modified",
+      "size_bytes": 433,
+      "sha256": "639d3a9c982d215600068323efe99b0e2beaab1620589ccd95fac37052c1c96a"
+    },
+    {
+      "path": "static/js/start_project_3d.js",
+      "change": "modified",
+      "size_bytes": 219119,
+      "sha256": "fe69734785bd8b586f18d87ab0b4ea0ecb6b4bedf6690de87688debf6eed3080"
+    },
+    {
+      "path": "static/script.js",
+      "change": "modified",
+      "size_bytes": 203752,
+      "sha256": "9cb3e226dc3e39482bb22cf58f54c1710557e41bd675b412b57f9e2cd60909c7"
+    },
+    {
+      "path": "static/start-project-ai-builder.css",
+      "change": "modified",
+      "size_bytes": 194863,
+      "sha256": "6274d769802cb7e0ec75de4087e2034e2a593d74a184e87791c98633a96827cf"
+    },
+    {
+      "path": "static/style.css",
+      "change": "modified",
+      "size_bytes": 359496,
+      "sha256": "89e3b0af776350cd0173bd62e25427ab0333dc2bf5ba05f5606428689102a0ff"
+    },
+    {
+      "path": "templates/ai_connections_setup.html",
+      "change": "added",
+      "size_bytes": 9637,
+      "sha256": "9cfd9f02b2ae9bd769716d326036dc10d021d0fa5b998667d1c137f3c3e7f6a9"
+    },
+    {
+      "path": "templates/ai_project_workspace.html",
+      "change": "added",
+      "size_bytes": 3282,
+      "sha256": "f3c8c959c3880b5928ab6e6c716df7131fde7cf61933893a99f797d6bafcda04"
+    },
+    {
+      "path": "templates/base.html",
+      "change": "modified",
+      "size_bytes": 7851,
+      "sha256": "a8c5ab1036fcb639ef8073c0210fc133ec824f410589fec75e45c964e504d23e"
+    },
+    {
+      "path": "templates/start-project.html",
+      "change": "modified",
+      "size_bytes": 35907,
+      "sha256": "a209c0455c18b93d2596dfce2e3d006b09a219dc6fafae2c78194ab0e1348dd1"
+    }
+  ],
+  "manifest_note": "Checksums and sizes are refreshed for files present in this ZIP. file_count_including_manifest counts the listed patch files plus this manifest.",
+  "runtime_javascript_files": [
+    "static/script.js",
+    "static/js/start_project_3d.js"
+  ],
+  "runtime_stylesheet_files": [
+    "static/style.css",
+    "static/start-project-ai-builder.css"
+  ],
+  "no_new_standalone_js_css": true,
+  "excluded": [
+    ".venv / .venv315 Python virtual environments (recreated locally)",
+    "Git metadata",
+    "Python bytecode and caches",
+    "pytest cache"
+  ],
+  "known_scope_limits": [
+    "Production adapter publishes static HTML/CSS/browser JavaScript and approved GLB/glTF assets only.",
+    "Customer-specific Python/Flask backends, database services, private APIs and custom domains are not deployed by this release.",
+    "Cloudflare Workers for Platforms namespace/dispatcher/wildcard DNS and Sketchfab OAuth app credentials must be provisioned in operator accounts."
+  ],
+  "latest_update": {
+    "summary": "Refined the KNOWME global AI Agent connection dialog with richer glass styling, differentiated provider cards, more expressive connection actions, a lightweight Three.js agent-network scene that highlights the selected/hovered provider, reduced-motion and low-WebGL fallbacks, and a mobile compact layout. Updated existing stylesheet and JavaScript only; no new standalone CSS or JS files were added.",
+    "modified_files": [
+      "static/script.js",
+      "static/style.css",
+      "templates/base.html"
+    ],
+    "behavior": [
+      "The four provider buttons remain semantic, keyboard-accessible HTML buttons; Three.js renders the interactive 3D network and responds to provider selection/focus/hover.",
+      "The 3D scene loads only after the dialog opens, pauses when the dialog closes or the document is hidden, and follows reduced-motion/low-power preferences.",
+      "If WebGL is unavailable, the modal and provider-selection behavior remain usable with the CSS visual fallback.",
+      "The existing provider selection and project-scoped AI connection URL behavior are preserved."
+    ],
+    "security_notes": [
+      "No OAuth, CSRF, server-side authorization, provider-selection route, or project permission checks were changed.",
+      "The project owner's existing local .env is retained unchanged for local development; keep this ZIP private and do not publish or share it because it may contain secrets."
+    ],
+    "verification": [
+      "JavaScript syntax check: passed (node --check).",
+      "CSS delimiter sanity check: passed.",
+      "Jinja base template parse: passed.",
+      "Browser UI interaction: four provider cards render, selection state updates, selected client query parameter is generated, close button stays absolutely positioned; passed in a headless DOM test with WebGL disabled.",
+      "Responsive layout checks at desktop and 390px/360px mobile widths: no horizontal overflow; passed.",
+      "Actual WebGL rendering could not be exercised in the sandbox because Chromium could not create a WebGL context; graceful fallback was checked."
+    ]
+  }
+}

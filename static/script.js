@@ -3222,7 +3222,7 @@ if (
 })();
 
 
-/* Route-only pointer water motion is owned by start_project_ai_builder.js. */
+/* Route-only pointer water motion is owned by start_project_3d.js. */
 
 /* =========================================================
    START PROJECT — LIVE MOBILE HEADER OFFSET
@@ -3310,3 +3310,969 @@ if (
     languageSwitcher.appendChild(mark);
 })();
 
+/* KNOWME EXTERNAL AGENT LAUNCHER + PRIVATE PREVIEW EXTENSIONS (merged into the existing global script). */
+
+/*
+ * KNOWME Agent launcher.
+ * The header control is available on every public route. Three.js is loaded
+ * lazily for this small decorative scene; connection/authentication remains
+ * server-side and is never simulated by this UI.
+ */
+function initKnowmeAgentMenu() {
+    if (document.getElementById("knAgentMenuRoot")) return;
+
+    const utility = document.querySelector(".topbar .header-utility");
+    if (!utility || window.location.pathname.startsWith("/admin")) return;
+
+    const connectionsUrl = utility.dataset.aiConnectionsUrl || "/ai-connections";
+    const startProjectUrl = utility.dataset.startProjectUrl || "/start-project";
+
+    const translations = {
+        en: {
+            open: "Open AI Agent settings",
+            close: "Close AI Agent settings",
+            kicker: "KNOWME STUDIO · AGENT ECOSYSTEM",
+            subkicker: "ONE WORKSPACE · YOUR CHOICE OF AI",
+            title: "Bring your AI agent into KNOWME.",
+            copy: "Choose the AI assistant you already use. Connect it to a KNOWME website project, let it help build and refine the site, then review the result in your private workspace.",
+            choose: "Choose your AI workspace",
+            examples: "Compatible clients",
+            chatgpt: "ChatGPT",
+            claude: "Claude",
+            cursor: "Cursor",
+            other: "Another agent",
+            chatgptNote: "OpenAI assistant",
+            claudeNote: "Anthropic assistant",
+            cursorNote: "AI coding workspace",
+            otherNote: "Other compatible client",
+            chooseHint: "Select the AI tool you want to connect.",
+            selectedHint: "Selected: {name}. Continue to see the connection steps for your project.",
+            connect: "Continue to connect",
+            project: "Create a website project",
+            footnote: "Your agent can only access the project and actions you approve. Public publishing stays under your control.",
+            noClient: "Choose one of the AI clients above to continue.",
+        },
+        hy: {
+            open: "Բացել AI Agent կարգավորումները",
+            close: "Փակել AI Agent կարգավորումները",
+            kicker: "KNOWME STUDIO · AGENT ՄԻՋԱՎԱՅՐ",
+            subkicker: "ՄԵԿ ԱՇԽԱՏԱՆՔԱՅԻՆ ՄԻՋԱՎԱՅՐ · ՔՈ ԸՆՏՐԱԾ AI-Ն",
+            title: "Միացրու քո AI Agent-ը KNOWME-ին։",
+            copy: "Ընտրիր այն AI օգնականը, որն արդեն օգտագործում ես։ Միացրու այն KNOWME-ի կայքի նախագծին, թույլ տուր կառուցել և կատարելագործել կայքը, ապա ստուգիր արդյունքը քո անձնական աշխատանքային միջավայրում։",
+            choose: "Ընտրիր քո AI հարթակը",
+            examples: "Համատեղելի հաճախորդներ",
+            chatgpt: "ChatGPT",
+            claude: "Claude",
+            cursor: "Cursor",
+            other: "Այլ Agent",
+            chatgptNote: "OpenAI օգնական",
+            claudeNote: "Anthropic օգնական",
+            cursorNote: "AI ծրագրավորման միջավայր",
+            otherNote: "Այլ համատեղելի հաճախորդ",
+            chooseHint: "Ընտրիր այն AI գործիքը, որը ցանկանում ես միացնել։",
+            selectedHint: "Ընտրված է՝ {name}։ Շարունակիր՝ նախագծիդ միացման քայլերը տեսնելու համար։",
+            connect: "Շարունակել միացումը",
+            project: "Ստեղծել կայքի նախագիծ",
+            footnote: "Agent-ը կարող է հասանելիություն ստանալ միայն քո հաստատած նախագծին և գործողություններին։ Հանրային հրապարակումը մնում է քո վերահսկողության տակ։",
+            noClient: "Շարունակելու համար ընտրիր վերևի AI գործիքներից մեկը։",
+        },
+        ru: {
+            open: "Открыть настройки AI Agent",
+            close: "Закрыть настройки AI Agent",
+            kicker: "KNOWME STUDIO · ЭКОСИСТЕМА AGENT",
+            subkicker: "ОДНО РАБОЧЕЕ ПРОСТРАНСТВО · ВАШ ВЫБОР AI",
+            title: "Подключите своего AI-агента к KNOWME.",
+            copy: "Выберите AI-помощника, которым уже пользуетесь. Подключите его к проекту сайта KNOWME, позвольте ему создавать и улучшать сайт, а затем проверьте результат в личном рабочем пространстве.",
+            choose: "Выберите свою AI-платформу",
+            examples: "Совместимые клиенты",
+            chatgpt: "ChatGPT",
+            claude: "Claude",
+            cursor: "Cursor",
+            other: "Другой Agent",
+            chatgptNote: "Помощник OpenAI",
+            claudeNote: "Помощник Anthropic",
+            cursorNote: "AI-среда разработки",
+            otherNote: "Другой совместимый клиент",
+            chooseHint: "Выберите AI-инструмент для подключения.",
+            selectedHint: "Выбрано: {name}. Продолжите, чтобы увидеть шаги подключения к проекту.",
+            connect: "Продолжить подключение",
+            project: "Создать проект сайта",
+            footnote: "Агент получит доступ только к проекту и действиям, которые вы разрешите. Публичная публикация остаётся под вашим контролем.",
+            noClient: "Для продолжения выберите один из AI-инструментов выше.",
+        },
+    };
+
+    const currentLanguage = () => {
+        const active = utility.closest(".topbar")?.querySelector(".lang-btn.active")?.dataset.lang;
+        const stored = (() => { try { return localStorage.getItem("knowme-language"); } catch { return null; } })();
+        const lang = String(active || stored || document.documentElement.lang || "en").slice(0, 2).toLowerCase();
+        return Object.prototype.hasOwnProperty.call(translations, lang) ? lang : "en";
+    };
+
+    const root = document.createElement("div");
+    root.id = "knAgentMenuRoot";
+
+    const launcher = document.createElement("button");
+    launcher.type = "button";
+    launcher.className = "kn-agent-launcher";
+    launcher.setAttribute("aria-expanded", "false");
+    launcher.setAttribute("aria-controls", "knAgentOverlay");
+    launcher.setAttribute("aria-haspopup", "dialog");
+    launcher.innerHTML = '<canvas class="kn-agent-launcher-canvas" aria-hidden="true"></canvas><span class="kn-agent-launcher-mark" aria-hidden="true"><i class="kn-agent-launcher-line"></i><i class="kn-agent-launcher-line"></i><i class="kn-agent-launcher-line"></i></span><span class="kn-agent-launcher-label"></span>';
+    utility.appendChild(launcher);
+
+    const overlay = document.createElement("div");
+    overlay.id = "knAgentOverlay";
+    overlay.className = "kn-agent-overlay";
+    overlay.setAttribute("aria-hidden", "true");
+    overlay.innerHTML = `
+      <section class="kn-agent-dialog" role="dialog" aria-modal="true" aria-labelledby="knAgentTitle" aria-describedby="knAgentCopy" tabindex="-1">
+        <canvas class="kn-agent-dialog-scene" aria-hidden="true"></canvas>
+        <button type="button" class="kn-agent-dialog-close" aria-label="Close">×</button>
+        <div class="kn-agent-dialog-topline">
+          <span class="kn-agent-dialog-orb" aria-hidden="true"><i class="kn-agent-dialog-orb-core"></i></span>
+          <span><span class="kn-agent-dialog-kicker"></span><span class="kn-agent-dialog-subkicker"></span></span>
+        </div>
+        <h2 class="kn-agent-dialog-title" id="knAgentTitle"></h2>
+        <p class="kn-agent-dialog-copy" id="knAgentCopy"></p>
+        <div class="kn-agent-provider-heading"><strong class="kn-agent-provider-label"></strong><span class="kn-agent-provider-caption"></span></div>
+        <!-- Brand marks are used only to identify the selected service: OpenAI mark (Microsoft Codicons, CC BY 4.0), Claude mark (Anthropic official platform docs), Cursor mark (Simple Icons, CC0). -->
+        <div class="kn-agent-providers" role="group" aria-label="Choose an AI client">
+          <button type="button" class="kn-agent-provider" data-agent-client="chatgpt" aria-pressed="false"><span class="kn-agent-provider-top"><span class="kn-agent-provider-mark" aria-hidden="true"><svg viewBox="0 0 16 16" width="23" height="23" xmlns="http://www.w3.org/2000/svg" focusable="false"><path fill="#F7FBFF" d="M13.67 6.1c.31-.89.24-1.87-.23-2.68c-.86-1.49-2.72-2.02-4.24-1.28A3.22 3.22 0 0 0 6.76 1C5.04 1 3.64 2.35 3.53 4.04c-.92.18-1.73.73-2.21 1.55C.46 7.08.93 8.96 2.34 9.9c-.31.89-.24 1.87.23 2.68c.6 1.04 1.7 1.62 2.82 1.62c.48 0 .97-.12 1.43-.34a3.21 3.21 0 0 0 2.44 1.13c1.72 0 3.12-1.35 3.23-3.04c.92-.18 1.73-.73 2.21-1.55c.86-1.49.39-3.37-1.02-4.31zm-1.1-2.18c.29.51.36 1.1.23 1.66l-2.55-1.47a.5.5 0 0 0-.5 0L6.5 5.99V4.84l3-1.73c1.07-.62 2.45-.25 3.07.82zM9.5 8.87L8 9.74l-1.5-.87V7.14L8 6.27l1.5.87zm-5-4.62C4.5 3.01 5.51 2 6.75 2c.58 0 1.13.23 1.55.63L5.75 4.1c-.15.09-.25.25-.25.43v3.75l-1-.58V4.24zM2.18 6.08c.29-.51.77-.86 1.32-1.03v2.94c0 .18.1.34.25.43L7 10.3l-1 .58l-3-1.73c-1.07-.62-1.44-2-.82-3.07m1.25 6c-.29-.51-.36-1.1-.23-1.66l2.55 1.47c.08.04.16.07.25.07s.17-.02.25-.07l3.25-1.88v1.15l-3 1.73c-1.07.62-2.45.25-3.07-.82zm8.07-.33c0 1.24-1.01 2.25-2.25 2.25c-.58 0-1.13-.23-1.55-.63l2.55-1.47c.15-.09.25-.25.25-.43V7.72l1 .58v3.46zm2.32-1.83c-.29-.51-.77-.86-1.32-1.03V8.01c0 .18-.1.34-.25.43L9 5.7l1-.58l3 1.73c1.07.62 1.44 2 .82 3.07"/></svg></span><span class="kn-agent-provider-check" aria-hidden="true">✓</span></span><span><span class="kn-agent-provider-name">ChatGPT</span><small class="kn-agent-provider-note"></small></span></button>
+          <button type="button" class="kn-agent-provider" data-agent-client="claude" aria-pressed="false"><span class="kn-agent-provider-top"><span class="kn-agent-provider-mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="23" height="23" xmlns="http://www.w3.org/2000/svg" focusable="false"><path fill="#D97757" d="M11.376 24L10.776 23.544L10.44 22.8L10.776 21.312L11.16 19.392L11.472 17.856L11.76 15.96L11.928 15.336L11.904 15.288L11.784 15.312L10.344 17.28L8.16 20.232L6.432 22.056L6.024 22.224L5.304 21.864L5.376 21.192L5.784 20.616L8.16 17.568L9.6 15.672L10.536 14.592L10.512 14.448H10.464L4.128 18.576L3 18.72L2.496 18.264L2.568 17.52L2.808 17.28L4.704 15.96L9.432 13.32L9.504 13.08L9.432 12.96H9.192L8.4 12.912L5.712 12.84L3.384 12.744L1.104 12.624L0.528 12.504L0 11.784L0.048 11.424L0.528 11.112L1.224 11.16L2.736 11.28L5.016 11.424L6.672 11.52L9.12 11.784H9.504L9.552 11.616L9.432 11.52L9.336 11.424L6.96 9.84L4.416 8.16L3.072 7.176L2.352 6.672L1.992 6.216L1.848 5.208L2.496 4.488L3.384 4.56L3.6 4.608L4.488 5.304L6.384 6.768L8.88 8.616L9.24 8.904L9.408 8.808V8.736L9.24 8.472L7.896 6.024L6.456 3.528L5.808 2.496L5.64 1.872C5.576 1.656 5.544 1.416 5.544 1.152L6.288 0.144001L6.696 0L7.704 0.144001L8.112 0.504001L8.736 1.92L9.72 4.152L11.28 7.176L11.736 8.088L11.976 8.904L12.072 9.168H12.24V9.024L12.36 7.296L12.6 5.208L12.84 2.52L12.912 1.752L13.296 0.840001L14.04 0.360001L14.616 0.624001L15.096 1.32L15.024 1.752L14.76 3.6L14.184 6.504L13.824 8.472H14.04L14.28 8.208L15.264 6.912L16.92 4.848L17.64 4.032L18.504 3.12L19.056 2.688H20.088L20.832 3.816L20.496 4.992L19.44 6.336L18.552 7.464L17.28 9.168L16.512 10.536L16.584 10.632H16.752L19.608 10.008L21.168 9.744L22.992 9.432L23.832 9.816L23.928 10.2L23.592 11.016L21.624 11.496L19.32 11.952L15.888 12.768L15.84 12.792L15.888 12.864L17.424 13.008L18.096 13.056H19.728L22.752 13.272L23.544 13.8L24 14.424L23.928 14.928L22.704 15.528L21.072 15.144L17.232 14.232L15.936 13.92H15.744V14.016L16.848 15.096L18.84 16.896L21.36 19.224L21.48 19.8L21.168 20.28L20.832 20.232L18.624 18.552L17.76 17.808L15.84 16.2H15.72V16.368L16.152 17.016L18.504 20.544L18.624 21.624L18.456 21.96L17.832 22.176L17.184 22.056L15.792 20.136L14.376 17.952L13.224 16.008L13.104 16.104L12.408 23.352L12.096 23.712L11.376 24Z"/></svg></span><span class="kn-agent-provider-check" aria-hidden="true">✓</span></span><span><span class="kn-agent-provider-name">Claude</span><small class="kn-agent-provider-note"></small></span></button>
+          <button type="button" class="kn-agent-provider" data-agent-client="cursor" aria-pressed="false"><span class="kn-agent-provider-top"><span class="kn-agent-provider-mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="23" height="23" xmlns="http://www.w3.org/2000/svg" focusable="false"><path fill="#F7FBFF" d="M11.503.131 1.891 5.678a.84.84 0 0 0-.42.726v11.188c0 .3.162.575.42.724l9.609 5.55a1 1 0 0 0 .998 0l9.61-5.55a.84.84 0 0 0 .42-.724V6.404a.84.84 0 0 0-.42-.726L12.497.131a1.01 1.01 0 0 0-.996 0M2.657 6.338h18.55c.263 0 .43.287.297.515L12.23 22.918c-.062.107-.229.064-.229-.06V12.335a.59.59 0 0 0-.295-.51l-9.11-5.257c-.109-.063-.064-.23.061-.23"/></svg></span><span class="kn-agent-provider-check" aria-hidden="true">✓</span></span><span><span class="kn-agent-provider-name">Cursor</span><small class="kn-agent-provider-note"></small></span></button>
+          <button type="button" class="kn-agent-provider" data-agent-client="other" aria-pressed="false"><span class="kn-agent-provider-top"><span class="kn-agent-provider-mark" aria-hidden="true">＋</span><span class="kn-agent-provider-check" aria-hidden="true">✓</span></span><span><span class="kn-agent-provider-name"></span><small class="kn-agent-provider-note"></small></span></button>
+        </div>
+        <p class="kn-agent-selection-note" role="status" aria-live="polite"></p>
+        <div class="kn-agent-dialog-actions">
+          <a class="kn-agent-primary" href="#" aria-disabled="true"><span class="kn-agent-primary-label"></span><span aria-hidden="true">→</span></a>
+          <a class="kn-agent-secondary"></a>
+        </div>
+        <p class="kn-agent-dialog-footnote"></p>
+      </section>`;
+    root.appendChild(overlay);
+    document.body.appendChild(root);
+
+    const closeButton = overlay.querySelector(".kn-agent-dialog-close");
+    const dialog = overlay.querySelector(".kn-agent-dialog");
+    const primary = overlay.querySelector(".kn-agent-primary");
+    const selectionNote = overlay.querySelector(".kn-agent-selection-note");
+    const providerButtons = Array.from(overlay.querySelectorAll("[data-agent-client]"));
+    const dialogSceneCanvas = overlay.querySelector(".kn-agent-dialog-scene");
+    let dialogSceneController = null;
+    let dialogScenePromise = null;
+    let selectedClient = "";
+    let language = currentLanguage();
+
+    function activateDialogScene() {
+        if (dialogSceneController) {
+            dialogSceneController.start();
+            return;
+        }
+        if (dialogScenePromise) return;
+        dialogScenePromise = mountAgentDialogScene(dialogSceneCanvas, dialog)
+            .then((controller) => {
+                dialogSceneController = controller;
+                if (overlay.classList.contains("is-open")) controller?.start();
+            })
+            .catch((error) => {
+                dialogSceneCanvas?.classList.add("kn-agent-scene-fallback");
+                if (window.console?.debug) console.debug("KNOWME Agent scene fallback:", error?.message || "WebGL unavailable");
+            });
+    }
+    const t = (key) => translations[language][key] || translations.en[key] || key;
+
+    const clientNames = { chatgpt: "ChatGPT", claude: "Claude", cursor: "Cursor", other: "Other AI Agent" };
+    const clientDisplayName = (client) => client === "other" ? t("other") : (clientNames[client] || t("other"));
+
+    function renderText() {
+        launcher.querySelector(".kn-agent-launcher-label").textContent = t(launcher.getAttribute("aria-expanded") === "true" ? "close" : "open");
+        launcher.setAttribute("aria-label", t(launcher.getAttribute("aria-expanded") === "true" ? "close" : "open"));
+        launcher.title = t(launcher.getAttribute("aria-expanded") === "true" ? "close" : "open");
+        overlay.querySelector(".kn-agent-dialog-kicker").textContent = t("kicker");
+        overlay.querySelector(".kn-agent-dialog-subkicker").textContent = t("subkicker");
+        overlay.querySelector(".kn-agent-dialog-title").textContent = t("title");
+        overlay.querySelector(".kn-agent-dialog-copy").textContent = t("copy");
+        overlay.querySelector(".kn-agent-provider-label").textContent = t("choose");
+        overlay.querySelector(".kn-agent-provider-caption").textContent = t("examples");
+        overlay.querySelector('[data-agent-client="chatgpt"] .kn-agent-provider-note').textContent = t("chatgptNote");
+        overlay.querySelector('[data-agent-client="claude"] .kn-agent-provider-note').textContent = t("claudeNote");
+        overlay.querySelector('[data-agent-client="cursor"] .kn-agent-provider-note').textContent = t("cursorNote");
+        overlay.querySelector('[data-agent-client="other"] .kn-agent-provider-name').textContent = t("other");
+        overlay.querySelector('[data-agent-client="other"] .kn-agent-provider-note').textContent = t("otherNote");
+        overlay.querySelector(".kn-agent-primary-label").textContent = t("connect");
+        overlay.querySelector(".kn-agent-secondary").textContent = t("project");
+        overlay.querySelector(".kn-agent-secondary").setAttribute("href", startProjectUrl);
+        overlay.querySelector(".kn-agent-dialog-footnote").textContent = t("footnote");
+        closeButton.setAttribute("aria-label", language === "hy" ? "Փակել" : language === "ru" ? "Закрыть" : "Close");
+        if (selectedClient) {
+            const name = clientDisplayName(selectedClient);
+            selectionNote.textContent = t("selectedHint").replace("{name}", name);
+        } else {
+            selectionNote.textContent = t("chooseHint");
+        }
+    }
+
+    function selectClient(client) {
+        if (!Object.prototype.hasOwnProperty.call(clientNames, client)) return;
+        selectedClient = client;
+        providerButtons.forEach((button) => {
+            button.setAttribute("aria-pressed", String(button.dataset.agentClient === client));
+        });
+        const target = new URL(connectionsUrl, window.location.href);
+        target.searchParams.set("client", client);
+        primary.href = target.pathname + target.search;
+        primary.setAttribute("aria-disabled", "false");
+        dialogSceneController?.highlight(client);
+        renderText();
+    }
+
+    function openMenu() {
+        launcher.setAttribute("aria-expanded", "true");
+        overlay.classList.add("is-open");
+        overlay.setAttribute("aria-hidden", "false");
+        document.body.classList.add("kn-agent-menu-open");
+        activateDialogScene();
+        renderText();
+        window.requestAnimationFrame(() => closeButton.focus());
+    }
+
+    function closeMenu(restoreFocus = false) {
+        launcher.setAttribute("aria-expanded", "false");
+        overlay.classList.remove("is-open");
+        overlay.setAttribute("aria-hidden", "true");
+        document.body.classList.remove("kn-agent-menu-open");
+        dialogSceneController?.stop();
+        if (restoreFocus) launcher.focus();
+        renderText();
+    }
+
+    launcher.addEventListener("click", () => {
+        launcher.getAttribute("aria-expanded") === "true" ? closeMenu() : openMenu();
+    });
+    closeButton.addEventListener("click", () => closeMenu(true));
+    overlay.addEventListener("click", (event) => {
+        if (event.target === overlay) closeMenu(true);
+    });
+    providerButtons.forEach((button) => {
+        const previewClient = () => dialogSceneController?.highlight(button.dataset.agentClient);
+        const restoreClient = () => dialogSceneController?.highlight(selectedClient);
+        button.addEventListener("click", () => selectClient(button.dataset.agentClient));
+        button.addEventListener("pointerenter", previewClient);
+        button.addEventListener("pointerleave", restoreClient);
+        button.addEventListener("focus", previewClient);
+        button.addEventListener("blur", restoreClient);
+    });
+    primary.addEventListener("click", (event) => {
+        if (!selectedClient) {
+            event.preventDefault();
+            selectionNote.textContent = t("noClient");
+        }
+    });
+    document.addEventListener("keydown", (event) => {
+        if (launcher.getAttribute("aria-expanded") !== "true") return;
+        if (event.key === "Escape") {
+            event.preventDefault();
+            closeMenu(true);
+            return;
+        }
+        if (event.key === "Tab") {
+            const focusable = Array.from(dialog.querySelectorAll('button:not([disabled]), a[href]:not([aria-disabled="true"])'));
+            if (!focusable.length) return;
+            const first = focusable[0];
+            const last = focusable[focusable.length - 1];
+            if (event.shiftKey && document.activeElement === first) {
+                event.preventDefault(); last.focus();
+            } else if (!event.shiftKey && document.activeElement === last) {
+                event.preventDefault(); first.focus();
+            }
+        }
+    });
+
+    document.addEventListener("knowme:languagechange", () => {
+        language = currentLanguage();
+        renderText();
+    });
+    document.addEventListener("click", (event) => {
+        if (event.target.closest?.(".lang-btn")) {
+            window.setTimeout(() => { language = currentLanguage(); renderText(); }, 0);
+        }
+    }, true);
+    renderText();
+
+    // Lazy Three.js: avoid loading the full renderer on a visitor's first page paint.
+    const canvas = launcher.querySelector(".kn-agent-launcher-canvas");
+    const startThree = () => mountAgentOrb(canvas, launcher);
+    if ("requestIdleCallback" in window) window.requestIdleCallback(startThree, { timeout: 1600 });
+    else window.setTimeout(startThree, 700);
+}
+
+async function mountAgentDialogScene(canvas, dialog) {
+    if (!canvas || !canvas.isConnected || !window.WebGLRenderingContext) {
+        canvas?.classList.add("kn-agent-scene-fallback");
+        return null;
+    }
+
+    const THREE = await import("/static/js/vendor/three.module.js");
+    if (!canvas.isConnected) return null;
+
+    const renderer = new THREE.WebGLRenderer({
+        canvas,
+        alpha: true,
+        antialias: true,
+        depth: true,
+        stencil: false,
+        powerPreference: "low-power",
+        premultipliedAlpha: true,
+    });
+    renderer.setPixelRatio(Math.min(1.25, window.devicePixelRatio || 1));
+    renderer.setClearColor(0x000000, 0);
+    if ("outputColorSpace" in renderer && THREE.SRGBColorSpace) renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.OrthographicCamera(-6, 6, 4.8, -4.8, 0.1, 80);
+    camera.position.set(0, 0, 18);
+    camera.lookAt(0, 0, 0);
+
+    const ambient = new THREE.AmbientLight(0x9abfff, 1.15);
+    scene.add(ambient);
+    const keyLight = new THREE.PointLight(0x579dff, 3.4, 12, 2);
+    keyLight.position.set(2.8, 2.4, 5);
+    scene.add(keyLight);
+    const warmLight = new THREE.PointLight(0xff668c, 1.75, 10, 2);
+    warmLight.position.set(4.4, -1.6, 3);
+    scene.add(warmLight);
+
+    const network = new THREE.Group();
+    network.position.set(2.45, 1.15, 0);
+    scene.add(network);
+
+    const resources = { geometries: [], materials: [] };
+    const track = (geometry, material) => {
+        resources.geometries.push(geometry);
+        resources.materials.push(material);
+        return new THREE.Mesh(geometry, material);
+    };
+    const coreMaterial = new THREE.MeshPhysicalMaterial({
+        color: 0x8ac5ff,
+        emissive: 0x1e438f,
+        emissiveIntensity: 0.9,
+        metalness: 0.62,
+        roughness: 0.22,
+        clearcoat: 0.95,
+        clearcoatRoughness: 0.2,
+        transparent: true,
+        opacity: 0.94,
+    });
+    const core = track(new THREE.IcosahedronGeometry(0.47, 2), coreMaterial);
+    network.add(core);
+
+    const wireMaterial = new THREE.MeshBasicMaterial({ color: 0xb5dcff, wireframe: true, transparent: true, opacity: 0.22 });
+    const wire = track(new THREE.IcosahedronGeometry(0.495, 1), wireMaterial);
+    network.add(wire);
+
+    const ringA = track(
+        new THREE.TorusGeometry(0.78, 0.014, 6, 84),
+        new THREE.MeshBasicMaterial({ color: 0x78b9ff, transparent: true, opacity: 0.72 })
+    );
+    ringA.rotation.set(0.92, 0.18, -0.34);
+    network.add(ringA);
+    const ringB = track(
+        new THREE.TorusGeometry(0.96, 0.009, 5, 84),
+        new THREE.MeshBasicMaterial({ color: 0xf17a9b, transparent: true, opacity: 0.56 })
+    );
+    ringB.rotation.set(0.25, 1.02, 0.72);
+    network.add(ringB);
+
+    const clientDefinitions = [
+        { id: "chatgpt", position: [-1.3, 0.76, 0.08], color: 0x8bc6ff },
+        { id: "claude", position: [1.34, 0.72, 0.02], color: 0xffa77a },
+        { id: "cursor", position: [-1.42, -0.82, -0.02], color: 0xc1a4ff },
+        { id: "other", position: [1.42, -0.78, 0.04], color: 0x75e0d0 },
+    ];
+    const clientNodes = new Map();
+    const clientLines = new Map();
+    const nodeGeometry = new THREE.SphereGeometry(0.115, 18, 14);
+    const nodeGlowGeometry = new THREE.SphereGeometry(0.19, 16, 12);
+    resources.geometries.push(nodeGeometry, nodeGlowGeometry);
+
+    clientDefinitions.forEach((definition) => {
+        const nodeMaterial = new THREE.MeshStandardMaterial({
+            color: definition.color,
+            emissive: definition.color,
+            emissiveIntensity: 0.28,
+            metalness: 0.28,
+            roughness: 0.3,
+            transparent: true,
+            opacity: 0.56,
+        });
+        resources.materials.push(nodeMaterial);
+        const node = new THREE.Mesh(nodeGeometry, nodeMaterial);
+        node.position.set(...definition.position);
+        network.add(node);
+
+        const glowMaterial = new THREE.MeshBasicMaterial({ color: definition.color, transparent: true, opacity: 0.10, depthWrite: false });
+        resources.materials.push(glowMaterial);
+        const glow = new THREE.Mesh(nodeGlowGeometry, glowMaterial);
+        glow.position.copy(node.position);
+        network.add(glow);
+
+        const points = [new THREE.Vector3(0, 0, -0.02), new THREE.Vector3(...definition.position)];
+        const lineGeometry = new THREE.BufferGeometry().setFromPoints(points);
+        const lineMaterial = new THREE.LineBasicMaterial({ color: definition.color, transparent: true, opacity: 0.18 });
+        resources.geometries.push(lineGeometry);
+        resources.materials.push(lineMaterial);
+        const line = new THREE.Line(lineGeometry, lineMaterial);
+        network.add(line);
+        clientNodes.set(definition.id, { node, glow, material: nodeMaterial, glowMaterial, color: definition.color });
+        clientLines.set(definition.id, lineMaterial);
+    });
+
+    const starPositions = new Float32Array(54 * 3);
+    for (let index = 0; index < 54; index += 1) {
+        starPositions[index * 3] = (Math.random() - 0.5) * 8.5;
+        starPositions[index * 3 + 1] = (Math.random() - 0.5) * 6.6;
+        starPositions[index * 3 + 2] = (Math.random() - 0.5) * 1.2 - 0.7;
+    }
+    const starGeometry = new THREE.BufferGeometry();
+    starGeometry.setAttribute("position", new THREE.BufferAttribute(starPositions, 3));
+    const starMaterial = new THREE.PointsMaterial({ size: 0.018, color: 0xc5e0ff, transparent: true, opacity: 0.45, depthWrite: false });
+    resources.geometries.push(starGeometry);
+    resources.materials.push(starMaterial);
+    network.add(new THREE.Points(starGeometry, starMaterial));
+
+    const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+    const cores = Number(navigator.hardwareConcurrency) || 0;
+    const memory = Number(navigator.deviceMemory) || 0;
+    const lowPower = (cores > 0 && cores <= 2) || (memory > 0 && memory <= 2);
+    const staticMode = reducedMotion || lowPower;
+    let frame = 0;
+    let lastFrame = 0;
+    let previous = 0;
+    let running = false;
+    let disposed = false;
+    let targetX = 0;
+    let targetY = 0;
+    let activeClient = "";
+
+    const resize = () => {
+        const width = Math.max(1, dialog.clientWidth);
+        const height = Math.max(1, dialog.clientHeight);
+        const aspect = width / height;
+        const viewHeight = 9.6;
+        camera.left = -viewHeight * aspect * 0.5;
+        camera.right = viewHeight * aspect * 0.5;
+        camera.top = viewHeight * 0.5;
+        camera.bottom = -viewHeight * 0.5;
+        camera.updateProjectionMatrix();
+        renderer.setSize(width, height, false);
+        renderer.render(scene, camera);
+    };
+
+    const render = (now = 0) => {
+        frame = 0;
+        if (disposed || !running || document.hidden || !canvas.isConnected) return;
+        if (now - lastFrame < (lowPower ? 1000 / 12 : 1000 / 22)) {
+            frame = window.requestAnimationFrame(render);
+            return;
+        }
+        const delta = previous ? Math.min((now - previous) / 1000, 0.05) : 1 / 60;
+        previous = now;
+        lastFrame = now;
+        const selectedAngle = activeClient ? 0.18 : 0;
+        network.rotation.y += delta * (staticMode ? 0 : 0.16);
+        network.rotation.x += ((targetY * 0.055) - network.rotation.x) * 0.035;
+        network.rotation.z += ((targetX * 0.035 + selectedAngle) - network.rotation.z) * 0.035;
+        core.rotation.y += delta * (staticMode ? 0 : 0.32);
+        core.rotation.x = Math.sin(now * 0.00045) * (staticMode ? 0 : 0.08);
+        wire.rotation.y = -core.rotation.y * 0.72;
+        ringA.rotation.z += delta * (staticMode ? 0 : 0.2);
+        ringB.rotation.x += delta * (staticMode ? 0 : 0.14);
+        clientNodes.forEach(({ node, glow }, id, map) => {
+            const isActive = activeClient ? id === activeClient : true;
+            const pulse = staticMode ? 1 : 1 + Math.sin(now * 0.002 + (id.length * 0.7)) * 0.06;
+            const scale = isActive && activeClient ? 1.28 * pulse : (activeClient ? 0.82 : pulse);
+            node.scale.setScalar(scale);
+            glow.scale.setScalar(isActive && activeClient ? 1.22 : 0.86);
+        });
+        renderer.render(scene, camera);
+        frame = window.requestAnimationFrame(render);
+    };
+
+    const start = () => {
+        if (disposed || running) return;
+        running = true;
+        previous = 0;
+        lastFrame = 0;
+        if (staticMode || document.hidden) renderer.render(scene, camera);
+        else if (!frame) frame = window.requestAnimationFrame(render);
+    };
+    const stop = () => {
+        running = false;
+        if (frame) window.cancelAnimationFrame(frame);
+        frame = 0;
+        renderer.render(scene, camera);
+    };
+    const highlight = (client) => {
+        activeClient = client && clientNodes.has(client) ? client : "";
+        clientNodes.forEach(({ material, glowMaterial, color }, id) => {
+            const active = !activeClient || id === activeClient;
+            material.opacity = active ? (activeClient ? 0.98 : 0.62) : 0.24;
+            material.emissiveIntensity = active ? (activeClient ? 0.95 : 0.3) : 0.08;
+            glowMaterial.opacity = active ? (activeClient ? 0.30 : 0.11) : 0.035;
+            glowMaterial.color.setHex(color);
+        });
+        clientLines.forEach((material, id) => {
+            material.opacity = !activeClient ? 0.18 : id === activeClient ? 0.72 : 0.06;
+        });
+        if (!running) renderer.render(scene, camera);
+    };
+    const pointerMove = (event) => {
+        const bounds = dialog.getBoundingClientRect();
+        if (!bounds.width || !bounds.height) return;
+        targetX = ((event.clientX - bounds.left) / bounds.width - 0.5) * 2;
+        targetY = ((event.clientY - bounds.top) / bounds.height - 0.5) * 2;
+    };
+    const pointerLeave = () => { targetX = 0; targetY = 0; };
+    const visibility = () => {
+        if (document.hidden) stop();
+        else if (dialog.closest(".kn-agent-overlay")?.classList.contains("is-open")) start();
+    };
+    const pageHide = () => dispose();
+    const dispose = () => {
+        if (disposed) return;
+        disposed = true;
+        stop();
+        resizeObserver?.disconnect();
+        dialog.removeEventListener("pointermove", pointerMove);
+        dialog.removeEventListener("pointerleave", pointerLeave);
+        document.removeEventListener("visibilitychange", visibility);
+        window.removeEventListener("pagehide", pageHide);
+        resources.geometries.forEach((geometry) => geometry.dispose());
+        resources.materials.forEach((material) => material.dispose());
+        renderer.dispose();
+    };
+
+    dialog.addEventListener("pointermove", pointerMove, { passive: true });
+    dialog.addEventListener("pointerleave", pointerLeave, { passive: true });
+    document.addEventListener("visibilitychange", visibility);
+    window.addEventListener("pagehide", pageHide, { once: true });
+    let resizeObserver = null;
+    if ("ResizeObserver" in window) {
+        resizeObserver = new ResizeObserver(resize);
+        resizeObserver.observe(dialog);
+    } else {
+        window.addEventListener("resize", resize, { passive: true });
+    }
+    resize();
+
+    return { start, stop, highlight, dispose };
+}
+
+async function mountAgentOrb(canvas, button) {
+    if (!canvas || !canvas.isConnected || button.dataset.threeReady === "true") return;
+    button.dataset.threeReady = "true";
+
+    let renderer;
+    let frame = 0;
+    let resizeObserver;
+    let disposed = false;
+
+    try {
+        const THREE = await import("/static/js/vendor/three.module.js");
+        if (!canvas.isConnected || !window.WebGLRenderingContext) throw new Error("WebGL unavailable");
+
+        renderer = new THREE.WebGLRenderer({
+            canvas,
+            alpha: true,
+            antialias: false,
+            depth: true,
+            stencil: false,
+            powerPreference: "low-power",
+            premultipliedAlpha: true,
+        });
+        renderer.setPixelRatio(Math.min(1.35, window.devicePixelRatio || 1));
+        renderer.setSize(68, 68, false);
+        renderer.setClearColor(0x000000, 0);
+        if ("outputColorSpace" in renderer && THREE.SRGBColorSpace) renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 30);
+        camera.position.set(0, 0, 3.1);
+
+        scene.add(new THREE.AmbientLight(0x91baff, 1.25));
+        const blueLight = new THREE.PointLight(0x4f91ff, 4.3, 8, 2);
+        blueLight.position.set(-1.0, 1.1, 1.7);
+        scene.add(blueLight);
+        const redLight = new THREE.PointLight(0xff466e, 2.8, 7, 2);
+        redLight.position.set(1.0, -0.7, 1.2);
+        scene.add(redLight);
+
+        const coreGroup = new THREE.Group();
+        scene.add(coreGroup);
+        const core = new THREE.Mesh(
+            new THREE.IcosahedronGeometry(0.38, 1),
+            new THREE.MeshPhysicalMaterial({
+                color: 0x7cbaff,
+                emissive: 0x253e9c,
+                emissiveIntensity: 0.75,
+                metalness: 0.68,
+                roughness: 0.24,
+                clearcoat: 0.85,
+                clearcoatRoughness: 0.22,
+            })
+        );
+        coreGroup.add(core);
+        const coreWire = new THREE.Mesh(
+            new THREE.IcosahedronGeometry(0.405, 1),
+            new THREE.MeshBasicMaterial({ color: 0x9ccfff, wireframe: true, transparent: true, opacity: 0.22 })
+        );
+        coreGroup.add(coreWire);
+
+        const ringOne = new THREE.Mesh(
+            new THREE.TorusGeometry(0.62, 0.018, 6, 52),
+            new THREE.MeshBasicMaterial({ color: 0x64a9ff, transparent: true, opacity: 0.78 })
+        );
+        ringOne.rotation.set(0.92, 0.2, -0.32);
+        coreGroup.add(ringOne);
+        const ringTwo = new THREE.Mesh(
+            new THREE.TorusGeometry(0.72, 0.009, 5, 52),
+            new THREE.MeshBasicMaterial({ color: 0xf05c82, transparent: true, opacity: 0.70 })
+        );
+        ringTwo.rotation.set(0.28, 1.0, 0.68);
+        coreGroup.add(ringTwo);
+
+        const nodes = [];
+        const nodeGeometry = new THREE.SphereGeometry(0.038, 8, 6);
+        const nodeMaterials = [
+            new THREE.MeshBasicMaterial({ color: 0xf36b92 }),
+            new THREE.MeshBasicMaterial({ color: 0x8ac4ff }),
+            new THREE.MeshBasicMaterial({ color: 0xe3f4ff }),
+        ];
+        for (let index = 0; index < 7; index += 1) {
+            const node = new THREE.Mesh(nodeGeometry, nodeMaterials[index % nodeMaterials.length]);
+            const angle = (index / 7) * Math.PI * 2;
+            node.userData.phase = angle;
+            node.userData.radius = 0.70 + (index % 2) * 0.12;
+            nodes.push(node);
+            coreGroup.add(node);
+        }
+
+        const starPositions = new Float32Array(42 * 3);
+        for (let index = 0; index < 42; index += 1) {
+            starPositions[index * 3] = (Math.random() - 0.5) * 2.6;
+            starPositions[index * 3 + 1] = (Math.random() - 0.5) * 2.6;
+            starPositions[index * 3 + 2] = (Math.random() - 0.5) * 0.8 - 0.3;
+        }
+        const starGeometry = new THREE.BufferGeometry();
+        starGeometry.setAttribute("position", new THREE.BufferAttribute(starPositions, 3));
+        const starMaterial = new THREE.PointsMaterial({ size: 0.023, color: 0xbad9ff, transparent: true, opacity: 0.62, depthWrite: false });
+        scene.add(new THREE.Points(starGeometry, starMaterial));
+
+        const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+        const cores = Number(navigator.hardwareConcurrency) || 0;
+        const memory = Number(navigator.deviceMemory) || 0;
+        const lowPower = (cores > 0 && cores <= 2) || (memory > 0 && memory <= 2);
+        const fpsInterval = window.matchMedia?.("(pointer: coarse)").matches ? 1000 / 18 : 1000 / 26;
+        let previous = 0;
+        let lastRender = 0;
+        let isPaused = document.hidden;
+
+        const renderStatic = () => renderer.render(scene, camera);
+        const animate = (now) => {
+            frame = 0;
+            if (disposed || isPaused || document.hidden || !canvas.isConnected) return;
+            if (now - lastRender < (lowPower ? 1000 / 14 : fpsInterval)) {
+                frame = window.requestAnimationFrame(animate);
+                return;
+            }
+            const delta = previous ? Math.min((now - previous) / 1000, 0.05) : 1 / 60;
+            previous = now;
+            lastRender = now;
+            const isOpen = button.getAttribute("aria-expanded") === "true";
+            const speed = isOpen ? 0.92 : 0.34;
+            coreGroup.rotation.y += delta * speed;
+            coreGroup.rotation.x = Math.sin(now * 0.00045) * 0.12;
+            ringOne.rotation.z += delta * speed * 0.68;
+            ringTwo.rotation.x += delta * speed * 0.48;
+            nodes.forEach((node, index) => {
+                const angle = node.userData.phase + now * 0.00036 * (index % 2 ? -1 : 1);
+                const radius = node.userData.radius;
+                node.position.set(Math.cos(angle) * radius, Math.sin(angle * 1.08) * radius * 0.72, Math.sin(angle * 2) * 0.15);
+            });
+            renderer.render(scene, camera);
+            frame = window.requestAnimationFrame(animate);
+        };
+
+        const start = () => {
+            if (disposed || reducedMotion || lowPower || document.hidden) {
+                renderStatic();
+                return;
+            }
+            if (!frame) frame = window.requestAnimationFrame(animate);
+        };
+        const stop = () => {
+            isPaused = true;
+            if (frame) window.cancelAnimationFrame(frame);
+            frame = 0;
+        };
+        const visibilityHandler = () => {
+            if (document.hidden) stop();
+            else { isPaused = false; previous = 0; lastRender = 0; start(); }
+        };
+        document.addEventListener("visibilitychange", visibilityHandler);
+        window.addEventListener("pagehide", () => {
+            disposed = true;
+            stop();
+            document.removeEventListener("visibilitychange", visibilityHandler);
+            resizeObserver?.disconnect();
+            renderer?.dispose();
+            core.geometry.dispose();
+            core.material.dispose();
+            coreWire.geometry.dispose();
+            coreWire.material.dispose();
+            ringOne.geometry.dispose(); ringOne.material.dispose();
+            ringTwo.geometry.dispose(); ringTwo.material.dispose();
+            nodeGeometry.dispose(); nodeMaterials.forEach((material) => material.dispose());
+            starGeometry.dispose(); starMaterial.dispose();
+        }, { once: true });
+
+        if ("ResizeObserver" in window) {
+            resizeObserver = new ResizeObserver(() => {
+                if (!renderer) return;
+                renderer.setSize(68, 68, false);
+                renderer.render(scene, camera);
+            });
+            resizeObserver.observe(button);
+        }
+        if (reducedMotion || lowPower) renderStatic();
+        else start();
+    } catch (error) {
+        button.classList.add("kn-agent-launcher-webgl-fallback");
+        if (renderer) renderer.dispose();
+        // The accessible three-line control and CSS glow remain functional.
+        if (window.console?.debug) console.debug("KNOWME Agent orb fallback:", error?.message || "WebGL unavailable");
+    }
+}
+
+/* Automatically refresh the owner's private workspace when an agent saves a draft. */
+/* Auto-refresh the private owner workspace when an external AI saves a new draft. */
+(() => {
+    "use strict";
+
+    const root = document.querySelector("[data-kn-workspace-poller]");
+    const frame = document.getElementById("knWorkspacePreviewFrame");
+    const empty = document.getElementById("knWorkspaceEmpty");
+    const revisionLabel = document.getElementById("knWorkspaceLiveLabel");
+    const savedAtLabel = document.getElementById("knWorkspaceUpdatedAt");
+    if (!root || !frame || !empty) return;
+
+    const latestUrl = root.dataset.latestUrl;
+    let currentRevision = Number(root.dataset.currentRevision || 0);
+    let timer = 0;
+    let checking = false;
+    let stopped = false;
+
+    const schedule = (delay = 5000) => {
+        window.clearTimeout(timer);
+        if (!stopped && !document.hidden) timer = window.setTimeout(checkLatest, delay);
+    };
+
+    async function checkLatest() {
+        if (stopped || checking || document.hidden) {
+            schedule();
+            return;
+        }
+        checking = true;
+        try {
+            const response = await fetch(latestUrl, {
+                method: "GET",
+                credentials: "same-origin",
+                cache: "no-store",
+                headers: { "Accept": "application/json" }
+            });
+            if (response.status === 401 || response.status === 403) {
+                stopped = true;
+                return;
+            }
+            if (response.redirected || !response.ok) {
+                if (response.redirected || response.status === 401 || response.status === 403) stopped = true;
+                throw new Error("Workspace status is temporarily unavailable");
+            }
+            const contentType = response.headers.get("content-type") || "";
+            if (!contentType.includes("application/json")) throw new Error("Workspace status returned an unexpected response");
+            const data = await response.json();
+            const nextRevision = Number(data.revision || 0);
+            if (data.has_draft && nextRevision > currentRevision && typeof data.preview_url === "string") {
+                currentRevision = nextRevision;
+                root.dataset.currentRevision = String(nextRevision);
+                frame.src = data.preview_url;
+                frame.dataset.revision = String(nextRevision);
+                frame.hidden = false;
+                empty.hidden = true;
+                if (revisionLabel) revisionLabel.textContent = `LIVE DRAFT PREVIEW · REVISION ${nextRevision}`;
+                if (savedAtLabel) savedAtLabel.textContent = data.created_at ? `Last saved ${data.created_at}` : "A new draft is ready";
+            }
+        } catch (_error) {
+            // A transient network issue should not interrupt the displayed draft.
+        } finally {
+            checking = false;
+            schedule();
+        }
+    }
+
+    document.addEventListener("visibilitychange", () => {
+        if (document.hidden) window.clearTimeout(timer);
+        else schedule(300);
+    });
+    window.addEventListener("pagehide", () => {
+        stopped = true;
+        window.clearTimeout(timer);
+    }, { once: true });
+
+    schedule(1200);
+})();
+
+/* Approved GLB preview renderer, loaded only when a draft contains 3D placeholders. */
+(() => {
+    "use strict";
+    const entries = Array.from(document.querySelectorAll("[data-knowme-3d-asset]"));
+    if (!entries.length) return;
+    Promise.all([
+        import("/static/js/vendor/three.module.js"),
+        import("/static/js/vendor/GLTFLoader.js")
+    ]).then(([THREE, gltfModule]) => {
+        const { GLTFLoader } = gltfModule;
+let assetMap = {};
+    try {
+        assetMap = JSON.parse(document.body.dataset.kn3dAssets || "{}");
+    } catch (_error) {
+        assetMap = {};
+    }
+
+    const loader = new GLTFLoader();
+
+    const showFallback = (container, message) => {
+        const note = document.createElement("span");
+        note.className = "kn-3d-fallback";
+        note.textContent = message;
+        container.appendChild(note);
+    };
+
+    const mount = (container) => {
+        if (container.dataset.kn3dMounted === "true") return;
+        container.dataset.kn3dMounted = "true";
+        const assetId = String(container.dataset.knowme3dAsset || "").trim();
+        const modelUrl = assetMap[assetId];
+        const localModelUrl = /^\/static\/models\/[A-Za-z0-9_.-]+\.glb$/.test(modelUrl || "");
+        const importedModelUrl = /^\/integrations\/preview-assets\/[A-Za-z0-9_.-]+\/[0-9]+\/sketchfab-[a-f0-9]{32}\/[A-Za-z0-9_./-]+$/.test(modelUrl || "")
+            && !String(modelUrl).split("/").includes("..");
+        if (!modelUrl || (!localModelUrl && !importedModelUrl)) {
+            showFallback(container, "This 3D model has not been attached to this project.");
+            return;
+        }
+
+        const width = Math.max(240, container.clientWidth || 640);
+        const height = Math.max(180, container.clientHeight || width * 0.56);
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(38, width / height, 0.01, 100000);
+        let renderer;
+        try {
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "low-power" });
+        } catch (_error) {
+            showFallback(container, "This device could not start a WebGL 3D preview.");
+            return;
+        }
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+        renderer.setSize(width, height, false);
+        renderer.outputColorSpace = THREE.SRGBColorSpace;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.15;
+        container.appendChild(renderer.domElement);
+
+        scene.add(new THREE.HemisphereLight(0xc7dcff, 0x18243c, 2.0));
+        const key = new THREE.DirectionalLight(0xffffff, 2.1);
+        key.position.set(4, 7, 8);
+        scene.add(key);
+        const rim = new THREE.PointLight(0x75aaff, 1.6, 100);
+        rim.position.set(-5, 2, -4);
+        scene.add(rim);
+
+        let modelRoot = null;
+        let animationFrame = 0;
+        let lastFrame = 0;
+        const resize = () => {
+            const w = Math.max(1, container.clientWidth);
+            const h = Math.max(1, container.clientHeight || w * 0.56);
+            camera.aspect = w / h;
+            camera.updateProjectionMatrix();
+            renderer.setSize(w, h, false);
+        };
+        const resizeObserver = "ResizeObserver" in window ? new ResizeObserver(resize) : null;
+        if (resizeObserver) resizeObserver.observe(container);
+        else window.addEventListener("resize", resize, { passive: true });
+
+        loader.load(modelUrl, (gltf) => {
+            modelRoot = gltf.scene;
+            const bounds = new THREE.Box3().setFromObject(modelRoot);
+            const center = bounds.getCenter(new THREE.Vector3());
+            const size = bounds.getSize(new THREE.Vector3());
+            const maxSize = Math.max(size.x, size.y, size.z, 0.01);
+            modelRoot.position.sub(center);
+            modelRoot.scale.setScalar(3.2 / maxSize);
+            scene.add(modelRoot);
+            camera.position.set(0, 0.28, 5.6);
+            camera.lookAt(0, 0, 0);
+            const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+            const render = (time) => {
+                animationFrame = requestAnimationFrame(render);
+                if (document.hidden || time - lastFrame < 32) return;
+                lastFrame = time;
+                if (!reducedMotion && modelRoot) modelRoot.rotation.y += 0.0018;
+                renderer.render(scene, camera);
+            };
+            if (reducedMotion) renderer.render(scene, camera);
+            else animationFrame = requestAnimationFrame(render);
+            container.addEventListener("kn-3d-dispose", () => {
+                cancelAnimationFrame(animationFrame);
+                if (resizeObserver) resizeObserver.disconnect();
+                else window.removeEventListener("resize", resize);
+                renderer.dispose();
+            }, { once: true });
+        }, undefined, () => {
+            renderer.dispose();
+            if (resizeObserver) resizeObserver.disconnect();
+            else window.removeEventListener("resize", resize);
+            showFallback(container, "The approved 3D model could not be loaded.");
+        });
+    };
+
+    if ("IntersectionObserver" in window) {
+        const observer = new IntersectionObserver((records) => {
+            records.forEach((record) => {
+                if (record.isIntersecting) {
+                    observer.unobserve(record.target);
+                    mount(record.target);
+                }
+            });
+        }, { rootMargin: "160px" });
+        entries.forEach((entry) => observer.observe(entry));
+    } else {
+        entries.forEach(mount);
+    }
+
+    }).catch(() => {
+        entries.forEach((container) => {
+            const note = document.createElement("span");
+            note.className = "kn-3d-fallback";
+            note.textContent = "The 3D preview could not be initialized on this device.";
+            container.appendChild(note);
+        });
+    });
+})();
+
+if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initKnowmeAgentMenu, { once: true });
+} else {
+    initKnowmeAgentMenu();
+}

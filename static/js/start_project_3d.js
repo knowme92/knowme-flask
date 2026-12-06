@@ -6,6 +6,9 @@ import * as THREE from "./vendor/three.module.js";
 import { RoomEnvironment } from "./vendor/RoomEnvironment.js";
 import { GLTFLoader } from "./vendor/GLTFLoader.js";
 
+/* Shared KNOWME Agent launcher is also loaded by base.html on every public route. */
+/* Agent launcher is loaded globally by base.html through the shared site script. */
+
 (() => {
     "use strict";
 
@@ -476,7 +479,7 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
                 powerPreference: "low-power",
                 premultipliedAlpha: true
             });
-        } catch (error) {
+        } catch {
             canvas.hidden = true;
             preview.classList.add("sp-preview-3d-css-fallback");
             return;
@@ -658,7 +661,7 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
                 stencil: false,
                 premultipliedAlpha: true
             });
-        } catch (error) {
+        } catch {
             panel.dataset.spChatThree = "fallback";
             return;
         }
@@ -1451,7 +1454,7 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
             lastPointerY = event.clientY;
             hero.classList.add("is-orbiting");
             if (isTouchPointer) hero.classList.add("is-touch-orbiting");
-            try { hero.setPointerCapture(event.pointerId); } catch (_) { /* optional */ }
+            try { hero.setPointerCapture(event.pointerId); } catch { /* optional */ }
             if (!isTouchPointer) event.preventDefault();
         };
 
@@ -1786,6 +1789,14 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
     if (!root || !projectForm) return;
 
     const routePage = root.closest(".start-project-page");
+    // This is a separate IIFE from the Three.js hero scene above. Keep its own
+    // reduced-motion and device-performance flags instead of referencing locals
+    // that are scoped to the first IIFE.
+    const builderReducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+    const builderHardwareCores = Math.max(0, Number(navigator.hardwareConcurrency) || 0);
+    const builderDeviceMemory = Math.max(0, Number(navigator.deviceMemory) || 0);
+    const builderLowPower = (builderHardwareCores > 0 && builderHardwareCores <= 4)
+        || (builderDeviceMemory > 0 && builderDeviceMemory <= 4);
 
     // Keep route content usable even though the legacy multi-step wizard is absent.
     // This page owns its own reveal observer instead of relying on script.js wizard code.
@@ -1828,6 +1839,31 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
     const chatForm = document.getElementById("spAiChatForm");
     const chatInput = document.getElementById("spAiChatInput");
     const sendButton = document.getElementById("spAiSendButton");
+    const agentGuide = document.getElementById("spAiAgentGuide");
+    const agentConnectButton = document.getElementById("spAiAgentConnectButton");
+
+    // Open the existing global Agent dialog in-place. The modal's Continue action
+    // handles the authenticated connection flow after the visitor chooses a client.
+    agentConnectButton?.addEventListener("click", () => {
+        const launcher = document.querySelector("#knAgentMenuRoot .kn-agent-launcher");
+        if (launcher && launcher.getAttribute("aria-expanded") !== "true") {
+            launcher.click();
+        } else if (!launcher) {
+            addMessage("assistant", langCode === "hy"
+                ? "Agent-ի կարգավորումները հասանելի չեն․ թարմացրու էջը և կրկին փորձիր։"
+                : langCode === "ru"
+                    ? "Настройки Agent недоступны. Обновите страницу и попробуйте снова."
+                    : "Agent settings are unavailable. Refresh the page and try again.", "sp-ai-message-error");
+        }
+    });
+
+    let initialGuideDismissed = false;
+    function dismissInitialGuide() {
+        if (initialGuideDismissed || !agentGuide) return;
+        initialGuideDismissed = true;
+        agentGuide.hidden = true;
+        agentGuide.setAttribute("aria-hidden", "true");
+    }
     const previewFrame = document.getElementById("spAiPreviewFrame");
     const previewUrl = document.getElementById("spPreviewUrl");
     const blueprintSummary = document.getElementById("spAiBlueprintSummary");
@@ -1841,6 +1877,8 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
     const vortexStatus = document.getElementById("spAiVortexStatus");
     const blueprintPayload = document.getElementById("spAiBlueprintPayload");
     const websiteHtmlPayload = document.getElementById("spAiWebsiteHtmlPayload");
+    const websiteCssPayload = document.getElementById("spAiWebsiteCssPayload");
+    const websiteJsPayload = document.getElementById("spAiWebsiteJsPayload");
 
     const controls = {
         style: document.getElementById("spAiStyleSelect"),
@@ -2075,19 +2113,31 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
 
     const copy = {
         en: {
-            vortexKicker: "PROJECT DELIVERY", vortexTitle: "Send your finished website to KNOWME Studio", vortexHelp: "The AI design, website preview and project blueprint will be packed into an editable starter ZIP for the KNOWME team.", contactName: "Your name *", contactEmail: "Email address *", contactPhone: "Phone / Telegram (optional)", contactCompany: "Company / brand (optional)", contactDomain: "Preferred domain (optional)", contactConsent: "I agree that KNOWME Studio may review this project and contact me about it.", vortexSubmit: "Send", vortexSending: "Preparing and sending…", vortexNeedDesign: "First describe your website in the AI chat and wait for the design preview to update.", vortexSuccess: "Project #{id} was sent to KNOWME Studio. The editable starter ZIP is ready in the Admin Dashboard.", vortexPackageWarning: "The project was received, but the ZIP could not be created. Check the server log.", vortexFailure: "The project could not be sent. Check the required fields and try again.",
+            vortexKicker: "PROJECT DELIVERY", vortexTitle: "Send your finished website to KNOWME Studio", vortexHelp: "The generated HTML, CSS, optional JavaScript and project brief will be packed into an editable website ZIP for KNOWME Studio.", contactName: "Your name *", contactEmail: "Email address *", contactPhone: "Phone / Telegram (optional)", contactCompany: "Company / brand (optional)", contactDomain: "Preferred domain (optional)", contactConsent: "I agree that KNOWME Studio may review this project and contact me about it.", vortexSubmit: "Send", vortexSending: "Preparing and sending…", vortexNeedDesign: "First describe your website in the AI chat and wait for the design preview to update.", vortexSuccess: "Project #{id} was sent to KNOWME Studio. The editable starter ZIP is ready in the Admin Dashboard.", vortexPackageWarning: "The project was received, but the ZIP could not be created. Check the server log.", vortexFailure: "The project could not be sent. Check the required fields and try again.",
+            agentAccessTitle: "External AI Agent access", agentClaimSent: "To connect an external AI assistant, check your email and confirm this project. After confirmation, you can manage connected AI clients in KNOWME Integrations.", agentClaimFailed: "Your project was received, but the external AI verification email could not be sent. Contact KNOWME Studio and quote your project number.", agentManage: "Open KNOWME Integrations",
             builderTitle: "Build your website with AI",
-            builderIntro: "Describe your idea. Shape the design together. See the website preview update as your blueprint evolves.",
-            ready: "READY", thinking: "KNOWME AI is thinking…", failed: "The request could not be completed. Please try again.",
+            builderIntro: "Ask questions or describe a website. KNOWME AI builds or edits the site only when you ask.",
+            ready: "READY", thinking: "KNOWME AI is thinking…", failed: "The request could not be completed. Please try again.", chatTyping: "KNOWME AI is replying…", chatFailed: "I could not get a reply just now. Please try again or choose another model.",
+            progressHeader: "WEBSITE BUILD PROCESS", progressIntro: "KNOWME AI is preparing your website. Follow the steps below to see what the Builder is doing.", progressWorking: "IN PROGRESS", progressDone: "COMPLETED", progressFailed: "NEEDS ATTENTION", progressModel: "Selected model",
+            progressChatHeader: "MESSAGE RESPONSE", progressChatIntro: "KNOWME AI is working on your message. Here are the steps involved in preparing the reply.", progressChatReadTitle: "Reading your message", progressChatReadDetail: "Checking the latest message and the conversation context.", progressChatUnderstandTitle: "Understanding your request", progressChatUnderstandDetail: "Identifying the question, language and kind of help you need.", progressChatRequestTitle: "Contacting the selected model", progressChatRequestDetail: "Sending the conversation to the AI model you selected.", progressChatReplyTitle: "Preparing the reply", progressChatReplyDetail: "Receiving the model response and preparing it for display in the chat.", progressChatDisclosure: "These are visible request-processing steps, not a transcript of the model's private internal reasoning.", progressChatCompleted: "Your message has been answered.",
+            progressStepBriefTitle: "Reading your brief", progressStepBriefDetail: "Collecting your latest request, website goals and existing design context.",
+            progressStepRequestTitle: "Sending the request", progressStepRequestDetail: "Preparing the prompt and routing it to the AI model you selected.",
+            progressStepBuildTitle: "Building the website", progressStepBuildDetail: "The model is interpreting the brief, planning the page structure and generating HTML/CSS. JavaScript is added only when the requested features need it.",
+            progressStepCheckTitle: "Checking the generated files", progressStepCheckDetail: "Confirming that HTML, CSS and optional JavaScript pass the server safety checks and Builder size limits.",
+            progressStepPreviewTitle: "Updating the live preview", progressStepPreviewDetail: "Loading the same generated files into the isolated website preview.",
+            progressDisclosure: "These are the Builder's workflow stages, not a transcript of the model's private internal reasoning.", progressCompleted: "The website files have been received, checked and applied to the live preview.", progressErrorPrefix: "This step could not be completed:", progressInvalidFiles: "The model response did not contain complete HTML and CSS files. Try again or choose another model.",
             imageWorking: "Generating a concept image…", imageReady: "Concept image generated and added to your project attachments.", imageAttachFailed: "The image is previewed, but could not be attached. Upload it separately or remove another reference image.",
             imageFailed: "Image generation is unavailable right now.", previewKicker: "LIVE WEBSITE", previewTitle: "Your website takes shape", live: "LIVE PREVIEW",
-            previewNote: "Interactive concept preview · not a published website", blueprintPending: "Waiting for your first design", blueprintReady: "Blueprint updated",
+            previewNote: "Live preview of the generated website · not published yet", blueprintPending: "Waiting for your first design", blueprintReady: "Blueprint updated",
             structureEmpty: "Your page structure and content plan will appear here after the first AI design response.", applied: "Blueprint applied to the project brief.",
             uploadError: "Use up to 4 PNG, JPG or WEBP images, 2 MB each (8 MB total).", uploading: "Checking image references…", removed: "Remove image",
-            send: "Send", modelLabel: "AI DESIGN ENGINE", modelNote: "Available models · availability and limits may vary", chatTitle: "KNOWME AI", chatSubtitle: "Your design partner",
-            welcome: "Tell me about your business, audience and the feeling you want your website to create. I’ll turn your brief into a design blueprint and a live concept.",
-            suggestBusiness: "Business website", suggestPortfolio: "Creative portfolio", suggestFuturistic: "Futuristic landing page", inputLabel: "Describe your website idea", inputPlaceholder: "Describe the website you want to create…",
-            composerHint: "AI creates a blueprint, not executable code.", privacyNote: "Do not enter passwords, payment details or confidential information.",
+            addAgentButton: "＋ Add agent", connectAgentSite: "Connect agent to website", agentModelChoiceNote: "Connect ChatGPT, Claude or Cursor to work on this website project", agentDefaultBadge: "START HERE", threeDPromptTitle: "Tell the AI how to use your selected 3D models", threeDPromptHint: "After selecting a model, describe in chat where it should appear, its scale, camera angle, lighting and motion. Your selections are included in the project context. External agents can use approved project assets after authorization; Sketchfab models must first be imported by the project owner.", agentConnected: "AGENT CONNECTED TO WEBSITE", agentProjectVerified: "PROJECT ACCESS VERIFIED", agentConnectedProject: "Authorized for project", agentNoActiveClient: "Project verified · no active AI client connection yet", manageAgents: "Manage agents ↗",
+            agentGuideTitle: "How to get the exact website you want", agentGuideIntro: "Give KNOWME AI one complete brief: what to build, for whom, which sections it needs, how every interaction should work and what to avoid. Do not ask only for extra buttons—describe the whole working website.", agentGuideStructure: "Goal and audience: explain the business, target visitors, pages, page sections and the content each page needs.", agentGuideDesign: "Visual direction: provide reference links or images, colors, typography, layout, responsive behavior and accessibility needs.", agentGuideInteractions: "Behavior: specify exactly what each button, link, form, filter and menu must do. Require working navigation, validation and responsive states—not decorative buttons or dead controls. State what must remain unchanged.", agentGuideThreeD: "Three.js and 3D: describe the object, scene, scale, position, camera, lighting and animation. Ask for a real interactive Three.js scene, not just a static image. Select approved models from the KNOWME 3D library or Sketchfab below; the authorized agent can use selected assets in this project.", agentGuideExample: "Example: “Build a complete responsive site for my brand with Home, Services and Contact pages. Make every call-to-action functional. Add an interactive Three.js product scene and use the 3D model I selected below.”",
+            free3dAssets: "3D MODEL LIBRARY", free3dAssetsHelp: "Select up to 12 license-verified models for your website brief", knowmeSketchfabNote: "KNOWME assets are available immediately. Sketchfab assets require the project owner to connect their Sketchfab account and confirm the model license before import.", noKnowmeAssetsNote: "No additional KNOWME 3D assets are available yet. You can still search Sketchfab below.", modelSourceAttribution: "Model source and attribution ↗", sketchfabTitle: "Explore Sketchfab 3D models", sketchfabIntro: "Search downloadable CC0 / CC Attribution models or paste a Sketchfab model link.", sketchfabOpen: "Open Sketchfab ↗", sketchfabSearchLabel: "Model name or Sketchfab URL", sketchfabSearchPlaceholder: "e.g. planet, architecture, chair…", sketchfabSearchButton: "Search models", sketchfabPolicy: "Only downloadable models under approved commercial-use licenses appear here. Import requires Sketchfab sign-in after your project email is verified.", sketchfabAttributionNote: "Sketchfab models are not copied from the public viewer. Each project owner signs in to Sketchfab, imports eligible downloadable files, and the original creator/license attribution is kept with the published website.",
+                        send: "Send", modelLabel: "AI DESIGN ENGINE", modelNote: "Available models · availability and limits may vary", chatTitle: "KNOWME AI", chatSubtitle: "Your design partner",
+            welcome: "Hello! I can answer your questions, discuss your idea, or build and refine a website when you ask. What would you like help with?",
+            suggestBusiness: "Business website", suggestPortfolio: "Creative portfolio", suggestFuturistic: "Futuristic landing page", inputLabel: "Ask a question or describe a website", inputPlaceholder: "Ask KNOWME AI anything, or describe a website to build…",
+            composerHint: "Chat normally, ask a question, or describe a website to create or edit.", privacyNote: "Do not enter passwords, payment details or confidential information.",
             blueprintKicker: "PROJECT BLUEPRINT", blueprintTitle: "Structure, design and assets", structureLabel: "SITE STRUCTURE", structureHelp: "AI-suggested sections",
             designControls: "DESIGN CONTROLS", designControlsHelp: "Adjust the concept", styleLabel: "Style", layoutLabel: "Layout", fontLabel: "Typography", motionLabel: "Motion", primaryColor: "Primary", secondaryColor: "Accent",
             applyBlueprint: "Apply to project brief", assetsLabel: "IMAGES & VISUALS", assetsHelp: "Upload references or generate a concept", uploadTitle: "Upload reference images", uploadHint: "PNG, JPG or WEBP · up to 4 images · 2 MB each",
@@ -2096,19 +2146,31 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
             generating: "Generating…", appliedLabel: "Applied", uploadCount: "reference image(s) selected", generatingDone: "Download the generated visual from the browser preview if needed."
         },
         hy: {
-            vortexKicker: "ՆԱԽԱԳԾԻ ՈՒՂԱՐԿՈՒՄ", vortexTitle: "Ուղարկիր պատրաստած կայքդ KNOWME Studio-ին", vortexHelp: "AI-ի դիզայնը, կայքի նախադիտումը և նախագծի blueprint-ը կներառվեն խմբագրվող ZIP փաթեթում, որպեսզի KNOWME-ի թիմը շարունակի աշխատանքը։", contactName: "Անուն, ազգանուն *", contactEmail: "Էլեկտրոնային հասցե *", contactPhone: "Հեռախոս / Telegram (ըստ ցանկության)", contactCompany: "Ընկերություն / բրենդ (ըստ ցանկության)", contactDomain: "Նախընտրելի դոմեն (ըստ ցանկության)", contactConsent: "Համաձայն եմ, որ KNOWME Studio-ն ուսումնասիրի նախագիծը և կապ հաստատի ինձ հետ։", vortexSubmit: "Ուղարկել", vortexSending: "Փաթեթը պատրաստվում և ուղարկվում է…", vortexNeedDesign: "Նախ նկարագրիր կայքիդ գաղափարը AI չաթում և սպասիր, մինչև նախադիտումը թարմացվի։", vortexSuccess: "Նախագիծ #{id}-ը ուղարկվեց KNOWME Studio-ին։ Խմբագրվող ZIP-ը պատրաստ է Admin Dashboard-ում։", vortexPackageWarning: "Նախագիծն ընդունվել է, բայց ZIP-ը չհաջողվեց ստեղծել։ Ստուգիր սերվերի log-ը։", vortexFailure: "Նախագիծը չհաջողվեց ուղարկել։ Ստուգիր պարտադիր դաշտերը և կրկին փորձիր։",
+            vortexKicker: "ՆԱԽԱԳԾԻ ՈՒՂԱՐԿՈՒՄ", vortexTitle: "Ուղարկիր պատրաստած կայքդ KNOWME Studio-ին", vortexHelp: "Գեներացված HTML-ը, CSS-ը, անհրաժեշտության դեպքում JavaScript-ը և նախագծի տվյալները կներառվեն խմբագրվող ZIP փաթեթում՝ KNOWME Studio-ի համար։", contactName: "Անուն, ազգանուն *", contactEmail: "Էլեկտրոնային հասցե *", contactPhone: "Հեռախոս / Telegram (ըստ ցանկության)", contactCompany: "Ընկերություն / բրենդ (ըստ ցանկության)", contactDomain: "Նախընտրելի դոմեն (ըստ ցանկության)", contactConsent: "Համաձայն եմ, որ KNOWME Studio-ն ուսումնասիրի նախագիծը և կապ հաստատի ինձ հետ։", vortexSubmit: "Ուղարկել", vortexSending: "Փաթեթը պատրաստվում և ուղարկվում է…", vortexNeedDesign: "Նախ նկարագրիր կայքիդ գաղափարը AI չաթում և սպասիր, մինչև նախադիտումը թարմացվի։", vortexSuccess: "Նախագիծ #{id}-ը ուղարկվեց KNOWME Studio-ին։ Խմբագրվող ZIP-ը պատրաստ է Admin Dashboard-ում։", vortexPackageWarning: "Նախագիծն ընդունվել է, բայց ZIP-ը չհաջողվեց ստեղծել։ Ստուգիր սերվերի log-ը։", vortexFailure: "Նախագիծը չհաջողվեց ուղարկել։ Ստուգիր պարտադիր դաշտերը և կրկին փորձիր։",
+            agentAccessTitle: "Արտաքին AI Agent-ի հասանելիություն", agentClaimSent: "Արտաքին AI օգնականին միացնելու համար ստուգիր էլ․ փոստդ և հաստատիր այս նախագիծը։ Հաստատումից հետո կարող ես կառավարել միացված AI հաճախորդներին KNOWME Integrations բաժնից։", agentClaimFailed: "Նախագիծն ընդունվել է, սակայն արտաքին AI-ին միանալու հաստատման նամակը չհաջողվեց ուղարկել։ Կապ հաստատիր KNOWME Studio-ի հետ և նշիր նախագծի համարը։", agentManage: "Բացել KNOWME Integrations-ը",
             builderTitle: "Ստեղծիր քո կայքը AI-ի օգնությամբ",
-            builderIntro: "Նկարագրիր գաղափարդ, միասին ձևավորենք դիզայնը և հետևիր, թե ինչպես է կայքի նախադիտումը թարմացվում նախագծային պլանի հետ։",
-            ready: "ՊԱՏՐԱՍՏ Է", thinking: "KNOWME AI-ն մտածում է…", failed: "Հարցումը չհաջողվեց։ Կրկին փորձիր։",
+            builderIntro: "Հարցեր տուր կամ նկարագրիր կայքիդ գաղափարը․ KNOWME AI-ն կայք կկառուցի կամ կփոփոխի, երբ դա խնդրես։",
+            ready: "ՊԱՏՐԱՍՏ Է", thinking: "KNOWME AI-ն մտածում է…", failed: "Հարցումը չհաջողվեց։ Կրկին փորձիր։", chatTyping: "KNOWME AI-ն պատասխանում է…", chatFailed: "Այս պահին չհաջողվեց ստանալ պատասխանը։ Փորձիր կրկին կամ ընտրիր այլ մոդել։",
+            progressHeader: "ԿԱՅՔԻ ԿԱՌՈՒՑՄԱՆ ԸՆԹԱՑՔԸ", progressIntro: "KNOWME AI-ն պատրաստում է քո կայքը։ Ստորև կարող ես հետևել Builder-ի աշխատանքային փուլերին։", progressWorking: "ԸՆԹԱՑՔԻ ՄԵՋ Է", progressDone: "ԱՎԱՐՏՎԱԾ Է", progressFailed: "ՊԱՀԱՆՋՈՒՄ Է ՈՒՇԱԴՐՈՒԹՅՈՒՆ", progressModel: "Ընտրված մոդել",
+            progressChatHeader: "ՀԱՐՑՄԱՆ ՄՇԱԿՄԱՆ ԸՆԹԱՑՔԸ", progressChatIntro: "KNOWME AI-ն մշակում է քո հաղորդագրությունը։ Այստեղ կարող ես հետևել պատասխանի պատրաստման քայլերին։", progressChatReadTitle: "Կարդում է հաղորդագրությունը", progressChatReadDetail: "Ուսումնասիրում է վերջին հաղորդագրությունն ու զրույցի համատեքստը։", progressChatUnderstandTitle: "Հասկանում է հարցումը", progressChatUnderstandDetail: "Որոշում է հարցի իմաստը, լեզուն և անհրաժեշտ օգնության տեսակը։", progressChatRequestTitle: "Կապվում է ընտրված մոդելի հետ", progressChatRequestDetail: "Զրույցն ուղարկում է քո ընտրած AI մոդելին։", progressChatReplyTitle: "Պատրաստում է պատասխանը", progressChatReplyDetail: "Ստանում է մոդելի պատասխանը և պատրաստում այն չաթում ցուցադրելու համար։", progressChatDisclosure: "Սրանք հարցման մշակման տեսանելի քայլերն են, ոչ թե մոդելի գաղտնի ներքին reasoning-ի գրառումը։", progressChatCompleted: "Քո հաղորդագրությանը պատասխան է տրվել։",
+            progressStepBriefTitle: "Ուսումնասիրում է նկարագրությունը", progressStepBriefDetail: "Հավաքում է վերջին խնդրանքը, կայքի նպատակներն ու արդեն ստեղծված դիզայնի տվյալները։",
+            progressStepRequestTitle: "Ուղարկում է հարցումը", progressStepRequestDetail: "Նախապատրաստում է հարցումը և փոխանցում քո ընտրած AI մոդելին։",
+            progressStepBuildTitle: "Կառուցում է կայքը", progressStepBuildDetail: "Մոդելը մշակում է նկարագրությունը, պլանավորում էջերի կառուցվածքը և ստեղծում HTML/CSS կոդը։ JavaScript ավելացվում է միայն այն դեպքում, երբ պահանջվող ֆունկցիաներին այն անհրաժեշտ է։",
+            progressStepCheckTitle: "Ստուգում է գեներացված ֆայլերը", progressStepCheckDetail: "Ստուգում է, որ HTML-ը, CSS-ը և անհրաժեշտության դեպքում JavaScript-ը անցնեն սերվերի անվտանգության ստուգումներն ու չափի սահմանաչափերը։",
+            progressStepPreviewTitle: "Թարմացնում է կենդանի նախադիտումը", progressStepPreviewDetail: "Նույն գեներացված ֆայլերը բեռնում է մեկուսացված կայքի նախադիտման մեջ։",
+            progressDisclosure: "Սրանք Builder-ի իրական աշխատանքային փուլերն են, ոչ թե մոդելի ներքին մտքերի կամ գաղտնի reasoning-ի գրառումը։", progressCompleted: "Կայքի ֆայլերը ստացվել, ստուգվել և տեղադրվել են կենդանի նախադիտման մեջ։", progressErrorPrefix: "Այս փուլը չհաջողվեց ավարտել․", progressInvalidFiles: "Մոդելի պատասխանում ամբողջական HTML և CSS ֆայլեր չկան։ Փորձիր կրկին կամ ընտրիր մեկ այլ մոդել։",
             imageWorking: "Գեներացվում է կոնցեպտային նկար…", imageReady: "Նկարը ստեղծվել և կցվել է նախագծի հայտին։", imageAttachFailed: "Նկարը երևում է նախադիտման մեջ, բայց չկցվեց հայտին։ Վերբեռնիր այն առանձին կամ հեռացրու մեկ այլ նկար։", imageFailed: "Նկարների գեներացումը հիմա հասանելի չէ։",
             previewKicker: "ԿԱՅՔԻ ԿԵՆԴԱՆԻ ՆԱԽԱԴԻՏՈՒՄ", previewTitle: "Քո կայքը ձևավորվում է", live: "ԿԵՆԴԱՆԻ ՆԱԽԱԴԻՏՈՒՄ",
-            previewNote: "Ինտերակտիվ կոնցեպտ · դեռ հրապարակված կայք չէ", blueprintPending: "Սպասում ենք առաջին դիզայնին", blueprintReady: "Blueprint-ը թարմացվել է",
+            previewNote: "Գեներացված կայքի կենդանի նախադիտում · դեռ հրապարակված չէ", blueprintPending: "Սպասում ենք առաջին դիզայնին", blueprintReady: "Blueprint-ը թարմացվել է",
             structureEmpty: "Կայքի կառուցվածքն ու բաժինները կհայտնվեն AI-ի առաջին պատասխանից հետո։", applied: "Blueprint-ը փոխանցվել է նախագծի հայտին։",
             uploadError: "Ընտրիր առավելագույնը 4 PNG, JPG կամ WEBP պատկեր՝ յուրաքանչյուրը մինչև 2 ՄԲ (ընդհանուր՝ 8 ՄԲ)։", uploading: "Ստուգվում են պատկերները…", removed: "Հեռացնել պատկերը",
-            send: "Ուղարկել", modelLabel: "AI ԴԻԶԱՅՆԻ ՇԱՐԺԻՉ", modelNote: "Հասանելի մոդելներ · հասանելիությունն ու սահմանաչափերը կարող են փոխվել", chatTitle: "KNOWME AI", chatSubtitle: "Քո դիզայնի գործընկերը",
-            welcome: "Պատմիր բիզնեսիդ, լսարանի և այն զգացողության մասին, որը պետք է փոխանցի կայքդ։ Ես կկազմեմ դիզայնի blueprint և կենդանի կոնցեպտ։",
-            suggestBusiness: "Բիզնեսի կայք", suggestPortfolio: "Ստեղծագործական պորտֆոլիո", suggestFuturistic: "Ֆուտուրիստական landing page", inputLabel: "Նկարագրիր կայքիդ գաղափարը", inputPlaceholder: "Նկարագրիր այն կայքը, որը ցանկանում ես ստեղծել…",
-            composerHint: "AI-ն ստեղծում է blueprint, ոչ թե գործարկվող կոդ։", privacyNote: "Մի՛ մուտքագրիր գաղտնաբառեր, վճարային կամ գաղտնի տվյալներ։",
+            addAgentButton: "＋ Ավելացնել Agent", connectAgentSite: "Միացնել Agent-ը կայքին", agentModelChoiceNote: "Միացրու ChatGPT-ը, Claude-ը կամ Cursor-ը՝ այս կայքի նախագծի վրա աշխատելու համար", agentDefaultBadge: "ՍԿՍԻՐ ԱՅՍՏԵՂ", threeDPromptTitle: "AI-ին հուշիր՝ ինչպես օգտագործել ընտրված 3D մոդելները", threeDPromptHint: "Մոդել ընտրելուց հետո չաթում նկարագրիր՝ որտեղ տեղադրել այն, ինչ չափով, ինչ տեսախցիկի անկյունով, լուսավորմամբ և շարժումով։ Ընտրած մոդելները փոխանցվում են նախագծի համատեքստին։ Արտաքին Agent-ը կարող է օգտագործել հաստատված նախագծային asset-ները թույլտվությունից հետո, իսկ Sketchfab-ի մոդելները նախ պետք է ներմուծի նախագծի սեփականատերը։", agentConnected: "AGENT-Ը ՄԻԱՑՎԱԾ Է ԿԱՅՔԻՆ", agentProjectVerified: "ՆԱԽԱԳԾԻ ՀԱՍԱՆԵԼԻՈՒԹՅՈՒՆԸ ՀԱՍՏԱՏՎԱԾ Է", agentConnectedProject: "Թույլտվություն նախագծի համար", agentNoActiveClient: "Նախագիծը հաստատված է · ակտիվ AI կապ դեռ չկա", manageAgents: "Կառավարել Agent-ները ↗",
+            agentGuideTitle: "Ինչպես ստանալ հենց այն կայքը, որը ցանկանում ես", agentGuideIntro: "KNOWME AI-ին տուր ամբողջական առաջադրանք՝ ինչ կառուցել, ում համար, ինչ բաժիններով, ինչպես պետք է աշխատի յուրաքանչյուր գործողություն և ինչից պետք է խուսափել։ Մի խնդրիր պարզապես մի քանի կոճակ ավելացնել․ նկարագրիր ամբողջական աշխատող կայքը։", agentGuideStructure: "Նպատակ և լսարան․ ներկայացրու բիզնեսը, թիրախային այցելուներին, էջերը, յուրաքանչյուր էջի բաժիններն ու անհրաժեշտ բովանդակությունը։", agentGuideDesign: "Տեսողական ուղղություն․ տրամադրիր օրինակների հղումներ կամ նկարներ, գույներ, տառատեսակներ, դասավորություն, հարմարվող դիզայնի և հասանելիության պահանջներ։", agentGuideInteractions: "Գործողություններ․ հստակ նշիր՝ ինչ պետք է անի յուրաքանչյուր կոճակ, հղում, ձև, ֆիլտր և ընտրացանկ։ Պահանջիր աշխատող նավիգացիա, տվյալների ստուգում և հարմարվող վիճակներ, ոչ թե պարզապես դեկորատիվ կոճակներ։ Նշիր նաև՝ ինչը չպետք է փոխվի։", agentGuideThreeD: "Three.js և 3D․ նկարագրիր օբյեկտը, տեսարանը, չափերը, դիրքը, տեսախցիկը, լուսավորությունն ու անիմացիան։ Պահանջիր իրական ինտերակտիվ Three.js տեսարան, ոչ թե պարզապես ստատիկ նկար։ Ստորև ընտրիր հաստատված մոդելներ KNOWME-ի 3D գրադարանից կամ Sketchfab-ից․ լիազորված Agent-ը կարող է դրանք օգտագործել այս նախագծում։", agentGuideExample: "Օրինակ․ «Կառուցիր իմ բրենդի ամբողջական հարմարվող կայքը՝ Գլխավոր, Ծառայություններ և Կապ էջերով։ Ակտիվացրու բոլոր CTA կոճակները։ Ավելացրու ինտերակտիվ Three.js ապրանքային տեսարան և օգտագործիր ստորև իմ ընտրած 3D մոդելը»։",
+            free3dAssets: "3D ՄՈԴԵԼՆԵՐԻ ԳՐԱԴԱՐԱՆ", free3dAssetsHelp: "Ընտրիր մինչև 12 լիցենզիայի ստուգում անցած մոդել կայքիդ համար", knowmeSketchfabNote: "KNOWME-ի մոդելներն անմիջապես հասանելի են։ Sketchfab-ի մոդելները ներմուծելու համար նախագծի սեփականատերը պետք է միացնի իր Sketchfab հաշիվը և հաստատի մոդելի լիցենզիան։", noKnowmeAssetsNote: "KNOWME-ի լրացուցիչ 3D մոդելներ դեռ հասանելի չեն։ Ստորև կարող ես որոնել Sketchfab-ում։", modelSourceAttribution: "Մոդելի աղբյուրն ու հեղինակային նշումը ↗", sketchfabTitle: "Ուսումնասիրել Sketchfab-ի 3D մոդելները", sketchfabIntro: "Փնտրիր ներբեռնվող CC0 / CC Attribution լիցենզիայով մոդելներ կամ տեղադրիր Sketchfab մոդելի հղումը։", sketchfabOpen: "Բացել Sketchfab ↗", sketchfabSearchLabel: "Մոդելի անունը կամ Sketchfab հղումը", sketchfabSearchPlaceholder: "օր.՝ մոլորակ, ճարտարապետություն, աթոռ…", sketchfabSearchButton: "Որոնել մոդելներ", sketchfabPolicy: "Այստեղ ցուցադրվում են միայն ներբեռնվող մոդելները՝ հաստատված կոմերցիոն օգտագործման լիցենզիայով։ Ներմուծման համար պետք է մուտք գործել Sketchfab՝ նախագծի էլ․ փոստը հաստատելուց հետո։", sketchfabAttributionNote: "Sketchfab-ի մոդելները չեն պատճենվում հանրային դիտիչից։ Նախագծի սեփականատերը մուտք է գործում Sketchfab, ներմուծում համապատասխան ներբեռնվող ֆայլերը, իսկ սկզբնական ստեղծողի և լիցենզիայի նշումը պահպանվում է հրապարակված կայքում։",
+                        send: "Ուղարկել", modelLabel: "AI ԴԻԶԱՅՆԻ ՇԱՐԺԻՉ", modelNote: "Հասանելի մոդելներ · հասանելիությունն ու սահմանաչափերը կարող են փոխվել", chatTitle: "KNOWME AI", chatSubtitle: "Քո դիզայնի գործընկերը",
+            welcome: "Բարև։ Կարող եմ պատասխանել հարցերիդ, քննարկել գաղափարդ կամ քո խնդրանքով ստեղծել ու փոփոխել կայք։ Ինչո՞վ օգնեմ։",
+            suggestBusiness: "Բիզնեսի կայք", suggestPortfolio: "Ստեղծագործական պորտֆոլիո", suggestFuturistic: "Ֆուտուրիստական landing page", inputLabel: "Հարց տուր կամ նկարագրիր կայքիդ գաղափարը", inputPlaceholder: "Հարցրու KNOWME AI-ին կամ նկարագրիր ստեղծվելիք կայքը…",
+            composerHint: "Կարող ես պարզապես զրուցել, հարց տալ կամ խնդրել կայք ստեղծել ու փոփոխել։", privacyNote: "Մի՛ մուտքագրիր գաղտնաբառեր, վճարային կամ գաղտնի տվյալներ։",
             blueprintKicker: "ՆԱԽԱԳԾԻ BLUEPRINT", blueprintTitle: "Կառուցվածք, դիզայն և պատկերներ", structureLabel: "ԿԱՅՔԻ ԿԱՌՈՒՑՎԱԾՔ", structureHelp: "AI-ի առաջարկած բաժիններ",
             designControls: "ԴԻԶԱՅՆԻ ԿԱՐԳԱՎՈՐՈՒՄՆԵՐ", designControlsHelp: "Փոխիր կոնցեպտը", styleLabel: "Ոճ", layoutLabel: "Դասավորություն", fontLabel: "Տառատեսակ", motionLabel: "Անիմացիա", primaryColor: "Հիմնական", secondaryColor: "Շեշտադրում",
             applyBlueprint: "Կիրառել նախագծի հայտում", assetsLabel: "ՆԿԱՐՆԵՐ ԵՎ ՎԻԶՈՒԱԼՆԵՐ", assetsHelp: "Վերբեռնիր օրինակներ կամ գեներացրու կոնցեպտ", uploadTitle: "Վերբեռնել հղումային նկարներ", uploadHint: "PNG, JPG կամ WEBP · մինչև 4 նկար · 2 ՄԲ յուրաքանչյուրը",
@@ -2117,19 +2179,31 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
             generating: "Գեներացվում է…", appliedLabel: "Կիրառված է", uploadCount: "հղումային նկար ընտրված", generatingDone: "Անհրաժեշտության դեպքում ներբեռնիր գեներացված նկարը բրաուզերի նախադիտումից։"
         },
         ru: {
-            vortexKicker: "ОТПРАВКА ПРОЕКТА", vortexTitle: "Отправьте готовый сайт в KNOWME Studio", vortexHelp: "AI-дизайн, предпросмотр сайта и blueprint будут собраны в редактируемый ZIP-пакет для команды KNOWME.", contactName: "Ваше имя *", contactEmail: "Электронная почта *", contactPhone: "Телефон / Telegram (необязательно)", contactCompany: "Компания / бренд (необязательно)", contactDomain: "Предпочитаемый домен (необязательно)", contactConsent: "Я согласен(на), что KNOWME Studio рассмотрит проект и свяжется со мной.", vortexSubmit: "Отправить", vortexSending: "Подготовка и отправка…", vortexNeedDesign: "Сначала опишите сайт в чате AI и дождитесь обновления предпросмотра.", vortexSuccess: "Проект #{id} отправлен в KNOWME Studio. Редактируемый ZIP доступен в Admin Dashboard.", vortexPackageWarning: "Проект получен, но ZIP создать не удалось. Проверьте журнал сервера.", vortexFailure: "Не удалось отправить проект. Проверьте обязательные поля и повторите попытку.",
+            vortexKicker: "ОТПРАВКА ПРОЕКТА", vortexTitle: "Отправьте готовый сайт в KNOWME Studio", vortexHelp: "Сгенерированные HTML, CSS, при необходимости JavaScript и данные проекта будут собраны в редактируемый ZIP для KNOWME Studio.", contactName: "Ваше имя *", contactEmail: "Электронная почта *", contactPhone: "Телефон / Telegram (необязательно)", contactCompany: "Компания / бренд (необязательно)", contactDomain: "Предпочитаемый домен (необязательно)", contactConsent: "Я согласен(на), что KNOWME Studio рассмотрит проект и свяжется со мной.", vortexSubmit: "Отправить", vortexSending: "Подготовка и отправка…", vortexNeedDesign: "Сначала опишите сайт в чате AI и дождитесь обновления предпросмотра.", vortexSuccess: "Проект #{id} отправлен в KNOWME Studio. Редактируемый ZIP доступен в Admin Dashboard.", vortexPackageWarning: "Проект получен, но ZIP создать не удалось. Проверьте журнал сервера.", vortexFailure: "Не удалось отправить проект. Проверьте обязательные поля и повторите попытку.",
+            agentAccessTitle: "Доступ внешнего AI-агента", agentClaimSent: "Чтобы подключить внешнего AI-помощника, проверьте почту и подтвердите этот проект. После подтверждения вы сможете управлять подключёнными AI-клиентами в KNOWME Integrations.", agentClaimFailed: "Проект принят, но письмо для подтверждения внешнего AI-доступа не удалось отправить. Свяжитесь с KNOWME Studio и укажите номер проекта.", agentManage: "Открыть KNOWME Integrations",
             builderTitle: "Создайте сайт с помощью ИИ",
-            builderIntro: "Опишите свою идею, вместе настройте дизайн и наблюдайте, как обновляется предварительный просмотр сайта по мере развития плана проекта.",
-            ready: "ГОТОВО", thinking: "KNOWME AI думает…", failed: "Не удалось выполнить запрос. Попробуйте ещё раз.",
+            builderIntro: "Задавайте вопросы или опишите идею сайта. KNOWME AI создаст или изменит сайт только по вашему запросу.",
+            ready: "ГОТОВО", thinking: "KNOWME AI думает…", failed: "Не удалось выполнить запрос. Попробуйте ещё раз.", chatTyping: "KNOWME AI отвечает…", chatFailed: "Сейчас не удалось получить ответ. Попробуйте ещё раз или выберите другую модель.",
+            progressHeader: "ЭТАПЫ СОЗДАНИЯ САЙТА", progressIntro: "KNOWME AI готовит ваш сайт. Ниже показаны текущие этапы работы Builder.", progressWorking: "В ПРОЦЕССЕ", progressDone: "ЗАВЕРШЕНО", progressFailed: "ТРЕБУЕТ ВНИМАНИЯ", progressModel: "Выбранная модель",
+            progressChatHeader: "ОБРАБОТКА СООБЩЕНИЯ", progressChatIntro: "KNOWME AI обрабатывает ваше сообщение. Ниже показаны этапы подготовки ответа.", progressChatReadTitle: "Читает сообщение", progressChatReadDetail: "Изучает последнее сообщение и контекст беседы.", progressChatUnderstandTitle: "Понимает запрос", progressChatUnderstandDetail: "Определяет смысл вопроса, язык и необходимый тип помощи.", progressChatRequestTitle: "Обращается к выбранной модели", progressChatRequestDetail: "Отправляет беседу выбранной вами AI-модели.", progressChatReplyTitle: "Готовит ответ", progressChatReplyDetail: "Получает ответ модели и подготавливает его для отображения в чате.", progressChatDisclosure: "Это видимые этапы обработки запроса, а не запись скрытых внутренних рассуждений модели.", progressChatCompleted: "На ваше сообщение дан ответ.",
+            progressStepBriefTitle: "Изучение вашего описания", progressStepBriefDetail: "Собираем последнее сообщение, цели сайта и контекст уже созданного дизайна.",
+            progressStepRequestTitle: "Отправка запроса", progressStepRequestDetail: "Подготавливаем запрос и передаём его выбранной вами AI-модели.",
+            progressStepBuildTitle: "Создание сайта", progressStepBuildDetail: "Модель обрабатывает описание, планирует структуру страниц и генерирует HTML/CSS. JavaScript добавляется только тогда, когда он нужен запрошенным функциям.",
+            progressStepCheckTitle: "Проверка созданных файлов", progressStepCheckDetail: "Проверяем, что HTML, CSS и необязательный JavaScript проходят проверки безопасности сервера и ограничения размера Builder.",
+            progressStepPreviewTitle: "Обновление предпросмотра", progressStepPreviewDetail: "Загружаем те же сгенерированные файлы в изолированный предпросмотр сайта.",
+            progressDisclosure: "Это этапы работы Builder, а не запись скрытых внутренних рассуждений модели.", progressCompleted: "Файлы сайта получены, проверены и применены в живом предпросмотре.", progressErrorPrefix: "Не удалось завершить этот этап:", progressInvalidFiles: "В ответе модели нет полных HTML и CSS файлов. Попробуйте ещё раз или выберите другую модель.",
             imageWorking: "Создаём концептуальное изображение…", imageReady: "Изображение создано и добавлено к заявке проекта.", imageAttachFailed: "Изображение видно в предпросмотре, но не удалось прикрепить его к заявке. Загрузите его отдельно или удалите другое изображение.", imageFailed: "Генерация изображений сейчас недоступна.",
             previewKicker: "ЖИВОЙ САЙТ", previewTitle: "Ваш сайт обретает форму", live: "ПРЕДПРОСМОТР",
-            previewNote: "Интерактивная концепция · сайт ещё не опубликован", blueprintPending: "Ожидаем первый дизайн", blueprintReady: "Blueprint обновлён",
+            previewNote: "Живой предпросмотр сайта · ещё не опубликован", blueprintPending: "Ожидаем первый дизайн", blueprintReady: "Blueprint обновлён",
             structureEmpty: "Структура страниц и план контента появятся после первого ответа AI.", applied: "Blueprint применён к заявке проекта.",
             uploadError: "Выберите до 4 изображений PNG, JPG или WEBP, до 2 МБ каждое (8 МБ всего).", uploading: "Проверяем изображения…", removed: "Удалить изображение",
-            send: "Отправить", modelLabel: "ДВИЖОК AI-ДИЗАЙНА", modelNote: "Доступные модели · доступность и ограничения могут меняться", chatTitle: "KNOWME AI", chatSubtitle: "Ваш партнёр по дизайну",
-            welcome: "Расскажите о бизнесе, аудитории и ощущении, которое должен передавать сайт. Я превращу описание в дизайн-план и живую концепцию.",
-            suggestBusiness: "Сайт компании", suggestPortfolio: "Портфолио", suggestFuturistic: "Футуристический лендинг", inputLabel: "Опишите идею сайта", inputPlaceholder: "Опишите сайт, который хотите создать…",
-            composerHint: "AI создаёт blueprint, а не исполняемый код.", privacyNote: "Не вводите пароли, платёжные данные или конфиденциальную информацию.",
+            addAgentButton: "＋ Добавить агента", connectAgentSite: "Подключить агента к сайту", agentModelChoiceNote: "Подключите ChatGPT, Claude или Cursor для работы над этим проектом сайта", agentDefaultBadge: "НАЧАТЬ ЗДЕСЬ", threeDPromptTitle: "Укажите AI, как использовать выбранные 3D-модели", threeDPromptHint: "После выбора модели опишите в чате, где её разместить, её масштаб, угол камеры, освещение и движение. Выбранные модели передаются в контекст проекта. Внешний Agent сможет использовать разрешённые ресурсы проекта после авторизации; модели Sketchfab сначала должен импортировать владелец проекта.", agentConnected: "АГЕНТ ПОДКЛЮЧЁН К САЙТУ", agentProjectVerified: "ДОСТУП К ПРОЕКТУ ПОДТВЕРЖДЁН", agentConnectedProject: "Доступ к проекту", agentNoActiveClient: "Проект подтверждён · активного AI-подключения пока нет", manageAgents: "Управление агентами ↗",
+            agentGuideTitle: "Как получить именно тот сайт, который вам нужен", agentGuideIntro: "Дайте KNOWME AI полное техническое задание: что создать, для кого, какие разделы нужны, как должны работать взаимодействия и чего следует избегать. Не просите только добавить пару кнопок — опишите весь работающий сайт.", agentGuideStructure: "Цель и аудитория: расскажите о бизнесе, целевых посетителях, страницах, разделах каждой страницы и необходимом содержании.", agentGuideDesign: "Визуальное направление: приложите ссылки или изображения-примеры, укажите цвета, типографику, компоновку, адаптивность и требования доступности.", agentGuideInteractions: "Поведение: точно укажите, что должна делать каждая кнопка, ссылка, форма, фильтр и меню. Требуйте рабочую навигацию, проверку данных и адаптивные состояния, а не декоративные кнопки без действий. Отдельно укажите, что нельзя менять.", agentGuideThreeD: "Three.js и 3D: опишите объект, сцену, масштаб, положение, камеру, освещение и анимацию. Попросите создать настоящую интерактивную сцену Three.js, а не просто статичное изображение. Выберите разрешённые модели из библиотеки KNOWME 3D или Sketchfab ниже; авторизованный агент сможет использовать их в этом проекте.", agentGuideExample: "Пример: «Создай полноценный адаптивный сайт для моего бренда со страницами Главная, Услуги и Контакты. Сделай все CTA-кнопки рабочими. Добавь интерактивную продуктовую сцену Three.js и используй выбранную ниже 3D-модель».",
+            free3dAssets: "БИБЛИОТЕКА 3D-МОДЕЛЕЙ", free3dAssetsHelp: "Выберите до 12 моделей с проверенной лицензией для вашего сайта", knowmeSketchfabNote: "Модели KNOWME доступны сразу. Для импорта моделей Sketchfab владелец проекта должен подключить свой аккаунт Sketchfab и подтвердить лицензию модели.", noKnowmeAssetsNote: "Дополнительные 3D-модели KNOWME пока недоступны. Ниже можно выполнить поиск на Sketchfab.", modelSourceAttribution: "Источник модели и указание авторства ↗", sketchfabTitle: "Каталог 3D-моделей Sketchfab", sketchfabIntro: "Ищите доступные для скачивания модели CC0 / CC Attribution или вставьте ссылку на модель Sketchfab.", sketchfabOpen: "Открыть Sketchfab ↗", sketchfabSearchLabel: "Название модели или ссылка Sketchfab", sketchfabSearchPlaceholder: "например: планета, архитектура, стул…", sketchfabSearchButton: "Найти модели", sketchfabPolicy: "Здесь отображаются только скачиваемые модели с лицензиями, разрешающими подтверждённое коммерческое использование. Для импорта требуется вход в Sketchfab после подтверждения электронной почты проекта.", sketchfabAttributionNote: "Модели Sketchfab не копируются из публичного просмотрщика. Владелец проекта входит в Sketchfab, импортирует подходящие файлы, а сведения об авторе и лицензии сохраняются на опубликованном сайте.",
+                        send: "Отправить", modelLabel: "ДВИЖОК AI-ДИЗАЙНА", modelNote: "Доступные модели · доступность и ограничения могут меняться", chatTitle: "KNOWME AI", chatSubtitle: "Ваш партнёр по дизайну",
+            welcome: "Здравствуйте! Я могу отвечать на вопросы, обсуждать идеи или создавать и изменять сайт по вашему запросу. Чем могу помочь?",
+            suggestBusiness: "Сайт компании", suggestPortfolio: "Портфолио", suggestFuturistic: "Футуристический лендинг", inputLabel: "Задайте вопрос или опишите сайт", inputPlaceholder: "Задайте вопрос KNOWME AI или опишите сайт для создания…",
+            composerHint: "Общайтесь, задавайте вопросы или просите создать и изменить сайт.", privacyNote: "Не вводите пароли, платёжные данные или конфиденциальную информацию.",
             blueprintKicker: "ПЛАН ПРОЕКТА", blueprintTitle: "Структура, дизайн и материалы", structureLabel: "СТРУКТУРА САЙТА", structureHelp: "Предложенные AI-разделы",
             designControls: "НАСТРОЙКИ ДИЗАЙНА", designControlsHelp: "Настройте концепцию", styleLabel: "Стиль", layoutLabel: "Макет", fontLabel: "Типографика", motionLabel: "Анимация", primaryColor: "Основной", secondaryColor: "Акцент",
             applyBlueprint: "Применить к заявке", assetsLabel: "ИЗОБРАЖЕНИЯ И ВИЗУАЛЫ", assetsHelp: "Загрузите референсы или создайте концепцию", uploadTitle: "Загрузить изображения-референсы", uploadHint: "PNG, JPG или WEBP · до 4 изображений · 2 МБ каждое",
@@ -2246,11 +2320,219 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
     };
 
     let generatedImageDataUrl = "";
-    let uploadedImageDataUrl = "";
     let isSending = false;
     let isSubmitting = false;
     let hasAiDesign = false;
     let currentPreviewHtml = "";
+    let currentSite = { html: "", css: "", js: "" };
+
+    function initBuilderButtonThreeFx() {
+        const buttons = root.querySelectorAll(
+            ".sp-ai-send-button, .sp-ai-primary-button, .sp-ai-image-button, " +
+            ".sp-vortex-submit, .sp-ai-suggestions button, .sp-preview-device-switch button"
+        );
+        if (!buttons.length || builderReducedMotion || !THREE?.WebGLRenderer) return;
+
+        let renderer = null;
+        let scene = null;
+        let camera = null;
+        let geometry = null;
+        let material = null;
+        let positionAttribute = null;
+        let colorAttribute = null;
+        let animationFrame = 0;
+        let previousFrame = 0;
+        let canvas = null;
+        let resizeObserver = null;
+        const particles = [];
+        const particleLimit = builderLowPower ? 42 : 84;
+        const positions = new Float32Array(particleLimit * 3);
+        const colors = new Float32Array(particleLimit * 3);
+
+        function triggerCssFallback(button) {
+            button.classList.remove("sp-ai-button-burst");
+            button.addEventListener("animationend", () => {
+                button.classList.remove("sp-ai-button-burst");
+            }, { once: true });
+            window.requestAnimationFrame(() => {
+                if (button.isConnected) button.classList.add("sp-ai-button-burst");
+            });
+        }
+
+        function resizeRenderer() {
+            if (!renderer || !camera) return;
+            const width = Math.max(1, root.clientWidth);
+            const height = Math.max(1, root.clientHeight);
+            renderer.setSize(width, height, false);
+            camera.left = -width / 2;
+            camera.right = width / 2;
+            camera.top = height / 2;
+            camera.bottom = -height / 2;
+            camera.updateProjectionMatrix();
+        }
+
+        function createRenderer() {
+            if (renderer) return true;
+            try {
+                canvas = document.createElement("canvas");
+                canvas.className = "sp-ai-button-fx-canvas";
+                canvas.setAttribute("aria-hidden", "true");
+                root.appendChild(canvas);
+
+                renderer = new THREE.WebGLRenderer({
+                    canvas,
+                    alpha: true,
+                    antialias: false,
+                    powerPreference: "low-power",
+                });
+                renderer.setPixelRatio(Math.min(1.35, window.devicePixelRatio || 1));
+                renderer.setClearColor(0x000000, 0);
+
+                scene = new THREE.Scene();
+                camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 20);
+                camera.position.z = 10;
+
+                geometry = new THREE.BufferGeometry();
+                positionAttribute = new THREE.BufferAttribute(positions, 3);
+                colorAttribute = new THREE.BufferAttribute(colors, 3);
+                geometry.setAttribute("position", positionAttribute);
+                geometry.setAttribute("color", colorAttribute);
+                geometry.setDrawRange(0, 0);
+
+                material = new THREE.PointsMaterial({
+                    size: builderLowPower ? 2.1 : 2.8,
+                    sizeAttenuation: false,
+                    vertexColors: true,
+                    transparent: true,
+                    opacity: 0.9,
+                    depthWrite: false,
+                    blending: THREE.AdditiveBlending,
+                });
+                scene.add(new THREE.Points(geometry, material));
+                resizeRenderer();
+
+                if ("ResizeObserver" in window) {
+                    resizeObserver = new ResizeObserver(resizeRenderer);
+                    resizeObserver.observe(root);
+                } else {
+                    window.addEventListener("resize", resizeRenderer, { passive: true });
+                }
+                return true;
+            } catch {
+                renderer?.dispose();
+                renderer = null;
+                canvas?.remove();
+                canvas = null;
+                return false;
+            }
+        }
+
+        function emitBurst(button) {
+            const bounds = button.getBoundingClientRect();
+            const rootBounds = root.getBoundingClientRect();
+            const originX = bounds.left + bounds.width / 2 - rootBounds.left - rootBounds.width / 2;
+            const originY = rootBounds.height / 2 - (bounds.top + bounds.height / 2 - rootBounds.top);
+            const count = builderLowPower ? 12 : 22;
+            const palette = [0xff4a66, 0x57aaff, 0xf3f8ff];
+
+            for (let index = 0; index < count; index += 1) {
+                const angle = (Math.PI * 2 * index) / count + (Math.random() - 0.5) * 0.38;
+                const speed = 45 + Math.random() * (builderLowPower ? 75 : 125);
+                particles.push({
+                    x: originX,
+                    y: originY,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed,
+                    life: 0.42 + Math.random() * 0.34,
+                    maxLife: 0.76,
+                    color: new THREE.Color(palette[index % palette.length]),
+                });
+            }
+
+            if (particles.length > particleLimit) {
+                particles.splice(0, particles.length - particleLimit);
+            }
+            if (!animationFrame) {
+                previousFrame = 0;
+                animationFrame = window.requestAnimationFrame(animate);
+            }
+        }
+
+        function animate(now) {
+            animationFrame = 0;
+            if (!renderer || !scene || !camera || document.hidden) return;
+
+            const delta = previousFrame
+                ? Math.min((now - previousFrame) / 1000, 0.04)
+                : 1 / 60;
+            previousFrame = now;
+
+            let visibleCount = 0;
+            let opacityTotal = 0;
+            for (let index = particles.length - 1; index >= 0; index -= 1) {
+                const particle = particles[index];
+                particle.life -= delta;
+                if (particle.life <= 0) {
+                    particles.splice(index, 1);
+                    continue;
+                }
+
+                particle.x += particle.vx * delta;
+                particle.y += particle.vy * delta;
+                particle.vx *= 0.975;
+                particle.vy *= 0.975;
+
+                const offset = visibleCount * 3;
+                const fade = Math.max(0, particle.life / particle.maxLife);
+                positions[offset] = particle.x;
+                positions[offset + 1] = particle.y;
+                positions[offset + 2] = 0;
+                colors[offset] = particle.color.r * fade;
+                colors[offset + 1] = particle.color.g * fade;
+                colors[offset + 2] = particle.color.b * fade;
+                opacityTotal += fade;
+                visibleCount += 1;
+            }
+
+            positionAttribute.needsUpdate = true;
+            colorAttribute.needsUpdate = true;
+            geometry.setDrawRange(0, visibleCount);
+            material.opacity = visibleCount ? Math.min(0.92, opacityTotal / visibleCount) : 0;
+            renderer.render(scene, camera);
+
+            if (particles.length) {
+                animationFrame = window.requestAnimationFrame(animate);
+            } else {
+                previousFrame = 0;
+                renderer.clear();
+            }
+        }
+
+        buttons.forEach((button) => {
+            button.addEventListener("click", () => {
+                if (button.disabled) return;
+                triggerCssFallback(button);
+                if (createRenderer()) emitBurst(button);
+            });
+        });
+
+        document.addEventListener("visibilitychange", () => {
+            if (!document.hidden && particles.length && !animationFrame) {
+                previousFrame = 0;
+                animationFrame = window.requestAnimationFrame(animate);
+            }
+        });
+
+        window.addEventListener("pagehide", () => {
+            if (animationFrame) window.cancelAnimationFrame(animationFrame);
+            resizeObserver?.disconnect();
+            if (!resizeObserver) window.removeEventListener("resize", resizeRenderer);
+            geometry?.dispose();
+            material?.dispose();
+            renderer?.dispose();
+            canvas?.remove();
+        }, { once: true });
+    }
 
     function escapeHtml(value) {
         return String(value ?? "").replace(/[&<>"']/g, (character) => ({
@@ -2269,6 +2551,21 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
             || ""
         );
         const get = (name) => projectForm.elements[name]?.value?.trim?.() || "";
+        const knowmeModels = Array.from(document.querySelectorAll('input[name="selected_3d_models"]:checked'))
+            .slice(0, 12)
+            .map((input) => ({
+                id: String(input.value || "").slice(0, 80),
+                title: input.closest(".sp-ai-3d-asset-card")?.querySelector("strong")?.textContent?.trim().slice(0, 160) || "Selected KNOWME 3D model",
+                provider: "knowme"
+            }));
+        const sketchfabModels = Array.from(document.querySelectorAll("#spSketchfabSelected .kn-sketchfab-selected-chip"))
+            .slice(0, Math.max(0, 12 - knowmeModels.length))
+            .map((chip) => ({
+                id: `sketchfab-${String(chip.dataset.sketchfabUid || "").slice(0, 32)}`,
+                title: chip.querySelector("span")?.textContent?.trim().slice(0, 160) || "Selected Sketchfab model",
+                provider: "sketchfab"
+            }))
+            .filter((item) => /^sketchfab-[a-f0-9]{32}$/.test(item.id));
         return {
             website_type: read("website_type"),
             website_goal: read("website_goal"),
@@ -2280,7 +2577,8 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
             preferred_domain: get("preferred_domain"),
             company: get("company"),
             target_audience: get("target_audience"),
-            description: get("description")
+            description: get("description"),
+            selected_3d_models: [...knowmeModels, ...sketchfabModels].slice(0, 12)
         };
     }
 
@@ -2317,6 +2615,165 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
         return article;
     }
 
+    function createChatTypingMessage() {
+        // Ordinary chat gets a compact typing bubble, never the website-build
+        // progress card. It is removed as soon as the reply or an error arrives.
+        const article = addMessage("assistant", t("chatTyping"), "sp-ai-message-typing");
+        if (!article) return null;
+        article.setAttribute("aria-busy", "true");
+        return {
+            remove() {
+                article.remove();
+            },
+            fail() {
+                article.remove();
+                addMessage("assistant", t("chatFailed"), "sp-ai-message-error");
+            }
+        };
+    }
+
+    function createProgressMessage(mode = "build") {
+        const isChatMode = mode === "chat";
+        const article = addMessage(
+            "assistant",
+            t(isChatMode ? "progressChatIntro" : "progressIntro"),
+            `sp-ai-message-progress${isChatMode ? " sp-ai-message-progress-chat" : ""}`
+        );
+        if (!article) return null;
+
+        const bubble = article.querySelector(".sp-ai-message-bubble");
+        const summary = article.querySelector(".sp-ai-message-bubble > p");
+        if (!bubble || !summary) return null;
+        summary.classList.add("sp-ai-progress-summary");
+
+        const panel = document.createElement("section");
+        panel.className = `sp-ai-progress-panel${isChatMode ? " is-chat-progress" : " is-website-progress"}`;
+        panel.setAttribute("aria-label", t(isChatMode ? "progressChatHeader" : "progressHeader"));
+
+        const heading = document.createElement("div");
+        heading.className = "sp-ai-progress-heading";
+        const title = document.createElement("span");
+        title.className = "sp-ai-progress-title";
+        title.textContent = t(isChatMode ? "progressChatHeader" : "progressHeader");
+        const state = document.createElement("span");
+        state.className = "sp-ai-progress-state is-working";
+        state.setAttribute("aria-live", "polite");
+        state.setAttribute("aria-atomic", "true");
+        state.textContent = t("progressWorking");
+        heading.append(title, state);
+
+        const model = document.createElement("p");
+        model.className = "sp-ai-progress-model";
+        const selectedModel = modelSelect?.selectedOptions?.[0]?.textContent?.trim();
+        model.textContent = selectedModel ? `${t("progressModel")}: ${selectedModel}` : t("progressModel");
+
+        const stageDefinitions = isChatMode
+            ? [
+                ["progressChatReadTitle", "progressChatReadDetail"],
+                ["progressChatUnderstandTitle", "progressChatUnderstandDetail"],
+                ["progressChatRequestTitle", "progressChatRequestDetail"],
+                ["progressChatReplyTitle", "progressChatReplyDetail"]
+            ]
+            : [
+                ["progressStepBriefTitle", "progressStepBriefDetail"],
+                ["progressStepRequestTitle", "progressStepRequestDetail"],
+                ["progressStepBuildTitle", "progressStepBuildDetail"],
+                ["progressStepCheckTitle", "progressStepCheckDetail"],
+                ["progressStepPreviewTitle", "progressStepPreviewDetail"]
+            ];
+        const list = document.createElement("ol");
+        list.className = "sp-ai-progress-steps";
+        const entries = stageDefinitions.map(([titleKey, detailKey], index) => {
+            const item = document.createElement("li");
+            item.className = "sp-ai-progress-step";
+            item.dataset.state = "pending";
+
+            const marker = document.createElement("span");
+            marker.className = "sp-ai-progress-marker";
+            marker.setAttribute("aria-hidden", "true");
+            marker.textContent = String(index + 1).padStart(2, "0");
+
+            const content = document.createElement("div");
+            content.className = "sp-ai-progress-content";
+            const stepTitle = document.createElement("strong");
+            stepTitle.textContent = t(titleKey);
+            const detail = document.createElement("p");
+            detail.textContent = t(detailKey);
+            content.append(stepTitle, detail);
+            item.append(marker, content);
+            list.appendChild(item);
+            return item;
+        });
+
+        const disclosure = document.createElement("p");
+        disclosure.className = "sp-ai-progress-disclosure";
+        disclosure.textContent = t(isChatMode ? "progressChatDisclosure" : "progressDisclosure");
+        panel.append(heading, model, list, disclosure);
+        bubble.appendChild(panel);
+
+        let activeIndex = 0;
+        let finished = false;
+
+        function renderStates() {
+            entries.forEach((item, index) => {
+                let stepState = "pending";
+                if (finished || index < activeIndex) stepState = "done";
+                else if (index === activeIndex) stepState = "active";
+                item.dataset.state = stepState;
+                if (stepState === "done") item.querySelector(".sp-ai-progress-marker").textContent = "✓";
+                else item.querySelector(".sp-ai-progress-marker").textContent = String(index + 1).padStart(2, "0");
+                if (stepState === "active") item.setAttribute("aria-current", "step");
+                else item.removeAttribute("aria-current");
+            });
+            scrollChatHistoryToLatest("smooth");
+        }
+
+        return {
+            remove() {
+                article.remove();
+            },
+            setActive(index) {
+                if (finished) return;
+                activeIndex = Math.max(0, Math.min(entries.length - 1, index));
+                state.className = "sp-ai-progress-state is-working";
+                state.textContent = t("progressWorking");
+                renderStates();
+            },
+            complete() {
+                finished = true;
+                activeIndex = entries.length;
+                entries.forEach((item) => {
+                    item.dataset.state = "done";
+                    item.querySelector(".sp-ai-progress-marker").textContent = "✓";
+                    item.removeAttribute("aria-current");
+                });
+                article.classList.add("is-complete");
+                state.className = "sp-ai-progress-state is-done";
+                state.textContent = t("progressDone");
+                summary.textContent = t(isChatMode ? "progressChatCompleted" : "progressCompleted");
+                scrollChatHistoryToLatest("smooth");
+            },
+            fail(message) {
+                if (finished) return;
+                const active = entries[Math.max(0, Math.min(entries.length - 1, activeIndex))];
+                if (active) {
+                    active.dataset.state = "error";
+                    active.removeAttribute("aria-current");
+                    active.querySelector(".sp-ai-progress-marker").textContent = "!";
+                }
+                state.className = "sp-ai-progress-state is-failed";
+                state.textContent = t("progressFailed");
+                summary.textContent = t("progressErrorPrefix");
+                const error = document.createElement("p");
+                error.className = "sp-ai-progress-error";
+                error.textContent = String(message || t("failed"));
+                panel.appendChild(error);
+                article.classList.add("has-error");
+                scrollChatHistoryToLatest("smooth");
+            }
+        };
+    }
+
     function normalizeDesign(incoming) {
         if (!incoming || typeof incoming !== "object") return null;
         const next = { ...design };
@@ -2342,49 +2799,86 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
         return next;
     }
 
-    function getSafeImageSource() {
-        for (const candidate of [generatedImageDataUrl, uploadedImageDataUrl]) {
-            if (typeof candidate === "string" && /^data:image\/(jpeg|webp|png);base64,[A-Za-z0-9+/=]+$/.test(candidate)) return candidate;
+    function normalizeWebsiteFiles(value) {
+        if (!value || typeof value !== "object") return null;
+        if (typeof value.html !== "string" || !value.html.trim()) return null;
+        if (typeof value.css !== "string" || !value.css.trim()) return null;
+        const jsCode = typeof value.js === "string" ? value.js : "";
+        const totalLength = value.html.length + value.css.length + jsCode.length;
+        if (value.html.length > 65000 || value.css.length > 80000 || jsCode.length > 30000 || totalLength > 160000) {
+            return null;
         }
-        return "";
+        return {
+            html: value.html,
+            css: value.css,
+            js: jsCode
+        };
+    }
+
+    function renderGeneratedSitePreview() {
+        if (!previewFrame || !currentSite.html) return;
+
+        const primary = validColor(design.primary_color, "#5a9cff");
+        const secondary = validColor(design.secondary_color, "#a17bff");
+        const previewLanguage = ["en", "hy", "ru"].includes(langCode) ? langCode : "en";
+        const css = currentSite.css.replace(/<\/style/gi, "<\\/style");
+        const script = currentSite.js.replace(/<\/script/gi, "<\\/script");
+        const scriptTag = script ? `<script>${script}<\/script>` : "";
+        const documentHtml = `<!doctype html>
+<html lang="${previewLanguage}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; media-src data: blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; font-src data:; connect-src 'none'; form-action 'none'; object-src 'none'; base-uri 'none'">
+<style>${css}</style>
+<style>:root{--brand-primary:${primary};--brand-accent:${secondary}}</style>
+</head>
+<body>${currentSite.html}${scriptTag}</body>
+</html>`;
+
+        currentPreviewHtml = documentHtml;
+        previewFrame.setAttribute("sandbox", "allow-scripts");
+        previewFrame.srcdoc = documentHtml;
+        const domain = projectForm.elements.preferred_domain?.value?.trim();
+        if (previewUrl) previewUrl.textContent = domain || "your-domain.com";
     }
 
     function renderPreview() {
         if (!previewFrame) return;
-        const primary = validColor(design.primary_color, "#5a9cff");
-        const secondary = validColor(design.secondary_color, "#a17bff");
-        const brand = escapeHtml(design.brand_name || "Your Brand");
-        const title = escapeHtml(design.hero_title);
-        const subtitle = escapeHtml(design.hero_subtitle);
-        const cta = escapeHtml(design.cta_label);
-        const sectionCards = (design.sections || []).slice(0, 5).map((section, index) => `
-            <article class="feature-card"><span class="card-index">0${index + 1}</span><h3>${escapeHtml(section.title)}</h3><p>${escapeHtml(section.description)}</p></article>
-        `).join("");
-        const image = getSafeImageSource();
-        const heroVisual = image
-            ? `<div class="hero-image"><img src="${image}" alt="Website visual concept"></div>`
-            : `<div class="hero-orbit" aria-hidden="true"><span></span><i></i><b></b></div>`;
-        const style = design.design_style;
-        const font = design.font_style === "editorial" ? "Georgia,serif" : design.font_style === "technical" ? "'Courier New',monospace" : design.font_style === "geometric" ? "Arial,sans-serif" : "Inter,Arial,sans-serif";
-        const background = style === "minimal" ? "#f5f6f8" : style === "luxury" ? "#15110f" : style === "corporate" ? "#edf3f9" : style === "creative" ? "#f4eefb" : style === "futuristic" ? "#071326" : "#0b1526";
-        const foreground = ["minimal", "corporate", "creative"].includes(style) ? "#172338" : "#f3f7ff";
-        const muted = ["minimal", "corporate", "creative"].includes(style) ? "#52637a" : "#a8bad3";
-        const navLabels = {
-            en: { home: "Home", about: "About", services: "Services", projects: "Projects", pricing: "Pricing", blog: "Blog", contact: "Contact", faq: "FAQ", shop: "Shop", other: "More" },
-            hy: { home: "Գլխավոր", about: "Մեր մասին", services: "Ծառայություններ", projects: "Նախագծեր", pricing: "Գներ", blog: "Բլոգ", contact: "Կապ", faq: "ՀՏՀ", shop: "Խանութ", other: "Այլ" },
-            ru: { home: "Главная", about: "О нас", services: "Услуги", projects: "Проекты", pricing: "Цены", blog: "Блог", contact: "Контакты", faq: "Вопросы", shop: "Магазин", other: "Другое" }
-        }[langCode];
-        const navItems = (design.required_pages || ["home", "about", "services", "contact"]).slice(0, 4).map((item) => `<span>${escapeHtml(navLabels[item] || item.replace(/-/g, " "))}</span>`).join("");
-        const motion = design.animation_level === "none" ? "none" : design.animation_level === "expressive" ? "float 4.5s ease-in-out infinite" : "float 8s ease-in-out infinite";
-        const doc = `<!doctype html><html lang="${langCode}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src 'none'; form-action 'none'; base-uri 'none'"><style>
-            *{box-sizing:border-box}html,body{margin:0;min-height:100%;font-family:${font};background:${background};color:${foreground};}body{overflow-x:hidden} .site{min-height:100vh;padding:24px clamp(18px,5vw,60px) 38px;position:relative;overflow:hidden}.site:before{content:"";position:absolute;inset:-15%;pointer-events:none;background:radial-gradient(circle at 75% 16%,${secondary}28,transparent 32%),radial-gradient(circle at 15% 64%,${primary}24,transparent 33%);filter:blur(10px)}header,.hero,.features,footer{position:relative;z-index:1}.nav{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:7px 0 25px}.brand{font-size:15px;font-weight:900;letter-spacing:.12em}.nav-items{display:flex;gap:clamp(7px,2vw,22px);color:${muted};font-size:9px;text-transform:capitalize}.nav-items span{white-space:nowrap;cursor:default;transition:color .22s ease,transform .22s ease}.nav-items span:hover{color:${foreground};transform:translateY(-1px)}.nav-cta{border:1px solid ${primary}88;border-radius:999px;padding:8px 12px;color:${foreground};font-size:9px;background:${primary}12;box-shadow:0 4px 16px ${primary}12;transition:transform .22s ease,background .22s ease,box-shadow .22s ease}.nav-cta:hover{transform:translateY(-2px);background:${primary}22;box-shadow:0 8px 22px ${primary}20}.hero{display:grid;grid-template-columns:1.05fr .95fr;align-items:center;gap:25px;min-height:300px;padding:22px 0 38px}.hero>div:first-child{animation:riseIn .75s cubic-bezier(.2,.7,.25,1) both}.hero-orbit,.hero-image{box-shadow:0 20px 55px rgba(0,0,0,.13),inset 0 1px 0 rgba(255,255,255,.08)}@keyframes riseIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}.kicker{color:${primary};font-size:8px;font-weight:900;letter-spacing:.2em;text-transform:uppercase}.hero h1{max-width:520px;margin:13px 0;font-size:clamp(28px,5vw,54px);letter-spacing:-.055em;line-height:1.02}.hero p{max-width:410px;color:${muted};font-size:12px;line-height:1.7}.button{display:inline-flex;margin-top:12px;padding:12px 17px;border-radius:8px;background:linear-gradient(120deg,${primary},${secondary});color:white;font-size:10px;font-weight:800;box-shadow:0 9px 24px ${primary}30,inset 0 1px 0 rgba(255,255,255,.22);transition:transform .24s ease,filter .24s ease,box-shadow .24s ease;cursor:pointer}.button:hover{transform:translateY(-2px);filter:brightness(1.08);box-shadow:0 13px 30px ${primary}40,inset 0 1px 0 rgba(255,255,255,.24)}.button:focus-visible{outline:2px solid ${primary};outline-offset:4px}.hero-orbit,.hero-image{position:relative;min-height:230px;border-radius:22px;overflow:hidden;background:linear-gradient(135deg,${primary}22,${secondary}20);border:1px solid ${primary}44;animation:${motion}}.hero-orbit span{position:absolute;width:175px;height:175px;left:50%;top:50%;transform:translate(-50%,-50%);border:1px solid ${primary}88;border-radius:50%;box-shadow:0 0 60px ${primary}42,inset 0 0 45px ${secondary}22}.hero-orbit i{position:absolute;width:90px;height:90px;left:50%;top:50%;transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(circle at 32% 30%,#fff,${primary} 24%,${secondary} 66%,transparent 70%);filter:drop-shadow(0 0 24px ${primary})}.hero-orbit b{position:absolute;width:230px;height:70px;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-24deg);border:1px solid ${secondary}88;border-radius:50%}.hero-image img{width:100%;height:100%;min-height:230px;object-fit:cover;display:block}.features{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:11px;padding:8px 0 25px}.feature-card{min-height:122px;padding:16px;border:1px solid ${primary}28;border-radius:12px;background:${["minimal","corporate","creative"].includes(style)?"#ffffffb8":"#ffffff0b"};backdrop-filter:blur(7px);transition:transform .28s ease,border-color .28s ease,box-shadow .28s ease}.feature-card:hover{transform:translateY(-4px);border-color:${primary}70;box-shadow:0 13px 30px ${primary}16}.feature-card:focus-within{outline:2px solid ${primary}70;outline-offset:3px}.card-index{color:${primary};font-size:8px;font-weight:900}.feature-card h3{margin:12px 0 6px;font-size:14px}.feature-card p{margin:0;color:${muted};font-size:10px;line-height:1.6}.bottom{display:flex;justify-content:space-between;gap:12px;padding-top:18px;border-top:1px solid ${primary}26;color:${muted};font-size:8px;text-transform:uppercase;letter-spacing:.12em}.layout-editorial .hero{grid-template-columns:1fr;gap:14px}.layout-editorial .hero-orbit,.layout-editorial .hero-image{min-height:190px;max-width:76%}.layout-grid .hero{grid-template-columns:1fr;min-height:240px}.layout-grid .features{grid-template-columns:repeat(2,minmax(0,1fr))}.layout-immersive .hero{grid-template-columns:1fr;min-height:420px;position:relative}.layout-immersive .hero>div:first-child{position:relative;z-index:2;max-width:58%}.layout-immersive .hero-orbit,.layout-immersive .hero-image{position:absolute;right:0;top:8px;width:48%;height:92%;min-height:300px;z-index:1}.layout-immersive .hero-image img{height:100%}@keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}@media(max-width:620px){.site{padding:17px 15px 24px}.nav-items{display:none}.hero{grid-template-columns:1fr;gap:16px;min-height:0;padding-top:14px}.hero h1{font-size:35px}.hero-orbit,.hero-image{min-height:170px}.hero-image img{min-height:170px}.features{grid-template-columns:1fr}.layout-grid .features{grid-template-columns:1fr}.layout-editorial .hero-orbit,.layout-editorial .hero-image{max-width:100%}.layout-immersive .hero{min-height:370px}.layout-immersive .hero>div:first-child{max-width:100%}.layout-immersive .hero-orbit,.layout-immersive .hero-image{position:relative;inset:auto;width:100%;height:auto;min-height:180px}.feature-card{min-height:0}.bottom{flex-direction:column}}@media(prefers-reduced-motion:reduce){.hero-orbit,.hero-image{animation:none!important}}
-            </style></head><body><main class="site layout-${design.layout_style}"><header class="nav"><div class="brand">${brand.toUpperCase()}</div><nav class="nav-items">${navItems}</nav><span class="nav-cta">${cta}</span></header><section class="hero"><div><span class="kicker">${escapeHtml(style)} / DIGITAL EXPERIENCE</span><h1>${title}</h1><p>${subtitle}</p><span class="button">${cta} ↗</span></div>${heroVisual}</section><section class="features">${sectionCards}</section><footer class="bottom"><span>Designed with KNOWME Studio</span><span>${escapeHtml(design.layout_style)} · ${escapeHtml(design.animation_level)} motion</span></footer></main></body></html>`;
-        currentPreviewHtml = doc;
-        previewFrame.srcdoc = doc;
-        if (previewUrl) {
-            const domain = projectForm.elements.preferred_domain?.value?.trim();
-            previewUrl.textContent = domain || "your-domain.com";
+        if (currentSite.html) {
+            renderGeneratedSitePreview();
+            return;
         }
+
+        const waitingCopy = {
+            en: "Your generated website will appear here after the first AI response.",
+            hy: "Առաջին AI պատասխանից հետո այստեղ կհայտնվի գեներացված կայքը։",
+            ru: "После первого ответа ИИ здесь появится сгенерированный сайт."
+        }[langCode] || "Your generated website will appear here after the first AI response.";
+
+        const documentHtml = `<!doctype html>
+<html lang="${["en", "hy", "ru"].includes(langCode) ? langCode : "en"}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<style>
+*{box-sizing:border-box}
+html,body{min-height:100%;margin:0}
+body{display:grid;min-height:100vh;place-items:center;padding:28px;background:#0b1526;color:#dce9fb;font:500 14px/1.7 Inter,Arial,sans-serif}
+main{max-width:440px;text-align:center}
+span{display:block;margin-bottom:12px;color:#76b7ff;font-size:10px;font-weight:800;letter-spacing:.2em;text-transform:uppercase}
+p{margin:0;color:#a8bad3}
+</style>
+</head>
+<body><main><span>KNOWME AI WEBSITE BUILDER</span><p>${escapeHtml(waitingCopy)}</p></main></body>
+</html>`;
+
+        currentPreviewHtml = "";
+        previewFrame.setAttribute("sandbox", "allow-scripts");
+        previewFrame.srcdoc = documentHtml;
+        const domain = projectForm.elements.preferred_domain?.value?.trim();
+        if (previewUrl) previewUrl.textContent = domain || "your-domain.com";
     }
 
     function renderBlueprint() {
@@ -2424,6 +2918,58 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
         renderPreview();
     }
 
+    function classifyBuilderIntent(message) {
+        const value = String(message || "")
+            .normalize("NFKC")
+            .toLocaleLowerCase()
+            .replace(/[’‘]/g, "'")
+            .replace(/\s+/g, " ")
+            .trim();
+        if (!value) return "chat";
+
+        const simpleGreeting = value
+            .replace(/[\s!?.։՝،,;:]+/g, " ")
+            .trim();
+        const greetingMessages = new Set([
+            "barev", "barev dzez", "barev jan", "բարև", "բարեւ", "ողջույն",
+            "բարի լույս", "բարի երեկո", "բարի օր", "hi", "hello", "hey",
+            "good morning", "good afternoon", "good evening", "how are you",
+            "how are you doing", "привет", "здравствуйте", "добрый день",
+            "доброе утро", "как дела", "շնորհակալություն", "շնորհակալ եմ",
+            "մերսի", "thanks", "thank you", "thank you very much", "спасибо",
+            "inchpes es", "vonc es", "lav es", "inch ka"
+        ]);
+        if (greetingMessages.has(simpleGreeting)) return "chat";
+
+        const websiteTopic = /\b(?:website|web\s*site|site|webpage|web\s*page|landing\s*page|online\s*store|web\s*app|portfolio|e-?commerce|shop|sayt|kayq|kayi|web\s*kayq|web\s*sayt|сайт|вебсайт|страниц(?:а|у|ы)?|лендинг|магазин|портфолио)\b/u.test(value)
+            || /(կայք|վեբկայք|վեբ\s*կայք|կայքէջ|վեբէջ|ինտերնետային\s*էջ|լենդինգ|պորտֆոլիո|օնլայն\s*խանութ|сайт|вебсайт|страниц(?:а|у|ы)?|лендинг|магазин|портфолио)/u.test(value);
+        const buildAction = /\b(?:create|build|make|generate|design|develop|code|construct|launch|start|need|want|looking\s+for|stexcir|stexcnel|stexcel|sarqir|sarqel|sarcir|sargir|patrastir|patrastel|generacru|uzum\s+em|petq\s+e|indz\s+petq)\b/u.test(value)
+            || /(ստեղծիր|ստեղծել|ստեղծենք|կառուցիր|կառուցել|պատրաստիր|պատրաստել|սարքիր|սարքել|գեներացրու|ուզում\s+եմ|պետք\s+է|ինձ\s+պետք\s+է|ցանկանում\s+եմ)/u.test(value);
+        const russianBuildAction = /(создай|создать|сделай|сделать|сгенерируй|разработай|построй|нужен|нужна|хочу|нужен\s+мне)/u.test(value);
+        const needPhrase = /\b(?:i\s+need|i\s+want|we\s+need|we\s+want|looking\s+for)\b/u.test(value)
+            || /(ուզում\s+եմ|եմ\s+ուզում|պետք\s+է|ինձ\s+պետք\s+է|uzum\s+em|em\s+uzum|petq\s+e|indz\s+petq)/u.test(value)
+            || /(хочу|мне\s+нужен|мне\s+нужна|нам\s+нужен)/u.test(value);
+        const negatedWebsiteIntent = /\b(?:don't|do not|not|never)\b.{0,55}\b(?:website|site|web\s*page)\b/u.test(value)
+            || /(չեմ\s+ուզում.{0,45}(կայք|վեբ)|կայք.{0,25}(պետք\s+չէ|չեմ\s+ուզում)|մի\s+(?:ստեղծիր|կառուցիր).{0,30}կայք|не\s+(?:хочу|нужен|создавай).{0,45}(сайт|вебсайт))/u.test(value);
+        const asksForInstructions = /^(?:how\s+(?:do\s+i|can\s+i|to)|tell\s+me\s+how|show\s+me\s+how|explain|teach\s+me|i\s+want\s+to\s+know|can\s+you\s+explain)\b/u.test(value)
+            || /^(?:ինչպես\s+(?:կարող\s+եմ|ստեղծել|կառուցել)|ասա\s+ինչպես|բացատրիր|սովորեցրու|ուզում\s+եմ\s+իմանալ|ինչպես\s+անել)/u.test(value)
+            || /^(?:как\s+(?:мне|создать|сделать)|расскажи\s+как|объясни|научи|хочу\s+узнать)/u.test(value);
+
+        if (!negatedWebsiteIntent && !asksForInstructions && websiteTopic && (buildAction || russianBuildAction || needPhrase)) return "build";
+
+        if (currentSite?.html) {
+            const editAction = /\b(?:change|edit|modify|update|replace|add|remove|delete|fix|improve|redesign|make\s+it|move|resize|rewrite|shorten|expand|translate|poxir|poxel|avelacru|avelacnel|hanir|jnjir|lavacru)\b/u.test(value)
+                || /(փոխիր|փոխել|փոփոխիր|ավելացրու|ավելացնել|հեռացրու|հանել|ջնջիր|կրճատիր|երկարացրու|մեծացրու|փոքրացրու|դարձրու|վերաձևավորիր|լավացրու|թարգմանիր)/u.test(value)
+                || /(измени|изменить|добавь|добавить|убери|удали|замени|исправь|улучши|переделай|переведи)/u.test(value);
+            const questionOnly = /^(?:what|why|how|what can|what do|do you|is it|does it)\b/u.test(value)
+                || /^(?:ինչ|ինչու|ինչպես|հնարավո՞ր է|ինչ կարող ես|ինչպես կարող եմ|что|почему|как|что можешь|можно ли)/u.test(value);
+            const negativeEdit = /^(?:don't|do not|never|մի\s|չ|не\s|не\s+надо)/u.test(value);
+            if (editAction && !questionOnly && !negativeEdit) return "build";
+        }
+
+        return "chat";
+    }
+
     async function sendChatMessage(message) {
         const text = String(message || "").trim();
         if (!text || isSending) return;
@@ -2431,15 +2977,36 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
             addMessage("assistant", t("failed"), "sp-ai-message-error");
             return;
         }
+
+        const requestMode = classifyBuilderIntent(text);
+        dismissInitialGuide();
         isSending = true;
         if (sendButton) sendButton.disabled = true;
         addMessage("user", text);
         conversation.push({ role: "user", content: text });
         conversation = conversation.slice(-6);
-        const waiting = addMessage("assistant", t("thinking"));
+        const progress = requestMode === "build" ? createProgressMessage("build") : null;
+        const chatTyping = requestMode === "chat" ? createChatTypingMessage() : null;
 
         try {
-            const response = await fetch(assistantUrl, {
+            // Build-mode progress describes website work only. Ordinary chat
+            // uses the small typing bubble above and never mentions website prep.
+            progress?.setActive(0);
+            const requestBody = {
+                mode: requestMode,
+                has_current_site: Boolean(currentSite.html),
+                model: modelSelect?.value || root.dataset.defaultModel,
+                language: langCode,
+                messages: conversation,
+                project_context: currentFormContext(),
+                current_design: design,
+                current_site: requestMode === "build" && currentSite.html ? currentSite : null
+            };
+
+            // Stage 2: send the request. Stage 3 remains active while the provider
+            // works; the UI describes the Builder workflow, not hidden chain-of-thought.
+            progress?.setActive(1);
+            const requestPromise = fetch(assistantUrl, {
                 method: "POST",
                 credentials: "same-origin",
                 headers: {
@@ -2447,40 +3014,64 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
                     "X-CSRFToken": csrfToken,
                     "Accept": "application/json"
                 },
-                body: JSON.stringify({
-                    model: modelSelect?.value || root.dataset.defaultModel,
-                    language: langCode,
-                    messages: conversation,
-                    project_context: currentFormContext(),
-                    current_design: design
-                })
+                body: JSON.stringify(requestBody)
             });
+            progress?.setActive(2);
+
+            const response = await requestPromise;
             const payload = await response.json().catch(() => ({}));
             if (!response.ok || !payload.success) {
-                waiting?.remove();
-                addMessage("assistant", payload.error || t("failed"), "sp-ai-message-error");
+                if (requestMode === "chat") chatTyping?.fail();
+                else progress?.fail(payload.error || t("failed"));
                 return;
             }
-            const reply = typeof payload.reply === "string" ? payload.reply : "The design has been updated.";
-            if (waiting) {
-                waiting.querySelector("p").textContent = reply;
-                scrollChatHistoryToLatest("smooth");
-            } else {
-                addMessage("assistant", reply);
+
+            // Chat mode answers the message without creating, replacing or clearing
+            // website files. Existing preview and design state remain untouched.
+            if (payload.mode === "chat" || requestMode === "chat") {
+                progress?.remove();
+                chatTyping?.remove();
+                const chatReply = typeof payload.reply === "string" && payload.reply.trim()
+                    ? payload.reply.trim()
+                    : t("chatFailed");
+                conversation.push({ role: "assistant", content: chatReply });
+                conversation = conversation.slice(-6);
+                addMessage("assistant", chatReply);
+                return;
             }
+
+            // Stage 4: the server has returned validated files; normalize them again
+            // before they are placed in the browser preview.
+            progress?.setActive(3);
+            const normalized = normalizeDesign(payload.design);
+            const generatedSite = normalizeWebsiteFiles(payload.site);
+            if (!generatedSite) {
+                progress?.fail(t("progressInvalidFiles"));
+                return;
+            }
+
+            // Stage 5: apply those same HTML/CSS/JS files to the isolated preview.
+            progress?.setActive(4);
+            const reply = typeof payload.reply === "string" && payload.reply.trim()
+                ? payload.reply.trim()
+                : "The website preview has been updated.";
+            design = normalized || design;
+            currentSite = generatedSite;
+            hasAiDesign = true;
+            if (vortexButton) vortexButton.disabled = false;
+            renderBlueprint();
+            renderPreview();
+            progress?.complete();
+
             conversation.push({ role: "assistant", content: reply });
             conversation = conversation.slice(-6);
-            const normalized = normalizeDesign(payload.design);
-            if (normalized) {
-                design = normalized;
-                hasAiDesign = true;
-                if (vortexButton) vortexButton.disabled = false;
-                renderBlueprint();
-                renderPreview();
-            }
+            addMessage("assistant", reply);
         } catch (error) {
-            waiting?.remove();
-            addMessage("assistant", t("failed"), "sp-ai-message-error");
+            const messageText = error instanceof Error && error.message
+                ? error.message
+                : t("failed");
+            if (requestMode === "chat") chatTyping?.fail();
+            else progress?.fail(messageText);
         } finally {
             isSending = false;
             if (sendButton) sendButton.disabled = false;
@@ -2601,7 +3192,35 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
         setSubmissionList("required_pages", design.required_pages);
         setSubmissionList("features", design.features);
         if (blueprintPayload) blueprintPayload.value = JSON.stringify(design);
-        if (websiteHtmlPayload) websiteHtmlPayload.value = currentPreviewHtml;
+        if (websiteHtmlPayload) websiteHtmlPayload.value = currentSite.html;
+        if (websiteCssPayload) websiteCssPayload.value = currentSite.css;
+        if (websiteJsPayload) websiteJsPayload.value = currentSite.js;
+    }
+
+    function renderExternalAgentAccessNotice(emailSent) {
+        if (!vortexStatus) return;
+        document.getElementById("spExternalAgentAccessNotice")?.remove();
+
+        const card = document.createElement("section");
+        card.id = "spExternalAgentAccessNotice";
+        card.className = "sp-agent-access-card";
+        card.setAttribute("aria-live", "polite");
+
+        const heading = document.createElement("h3");
+        heading.textContent = t("agentAccessTitle");
+        const message = document.createElement("p");
+        message.textContent = emailSent ? t("agentClaimSent") : t("agentClaimFailed");
+        card.append(heading, message);
+
+        if (emailSent) {
+            const link = document.createElement("a");
+            link.className = "sp-agent-access-link";
+            link.href = "/integrations";
+            link.textContent = t("agentManage");
+            card.appendChild(link);
+        }
+
+        vortexStatus.insertAdjacentElement("afterend", card);
     }
 
     projectForm.addEventListener("submit", async (event) => {
@@ -2642,6 +3261,9 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
             if (vortexStatus) {
                 vortexStatus.textContent = payload.package_ready ? message : `${message} ${t("vortexPackageWarning")}`;
             }
+            if (payload.agent_access_enabled === true) {
+                renderExternalAgentAccessNotice(payload.agent_claim_email_sent === true);
+            }
             if (vortexButton) {
                 const label = vortexButton.querySelector("[data-sp-ai-i18n='vortexSubmit']");
                 if (label) label.textContent = t("vortexSubmit");
@@ -2659,16 +3281,139 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
         }
     });
 
+    function initUploadImageLightbox() {
+        if (!uploadList || document.getElementById("spAiImageLightbox")) return;
+
+        const dialog = document.createElement("dialog");
+        dialog.id = "spAiImageLightbox";
+        dialog.className = "sp-ai-image-lightbox";
+        dialog.setAttribute("aria-label", "Image preview");
+
+        const toolbar = document.createElement("div");
+        toolbar.className = "sp-ai-image-lightbox-toolbar";
+
+        const title = document.createElement("span");
+        title.className = "sp-ai-image-lightbox-title";
+        title.textContent = "Image preview";
+
+        const actions = document.createElement("div");
+        actions.className = "sp-ai-image-lightbox-actions";
+
+        const download = document.createElement("a");
+        download.className = "sp-ai-image-lightbox-download";
+        download.textContent = "↓ Download";
+        download.setAttribute("download", "knowme-image");
+        download.setAttribute("aria-label", "Download image");
+
+        const close = document.createElement("button");
+        close.className = "sp-ai-image-lightbox-close";
+        close.type = "button";
+        close.textContent = "×";
+        close.setAttribute("aria-label", "Close image preview");
+
+        actions.append(download, close);
+        toolbar.append(title, actions);
+
+        const stage = document.createElement("div");
+        stage.className = "sp-ai-image-lightbox-stage";
+
+        const preview = document.createElement("img");
+        preview.className = "sp-ai-image-lightbox-image";
+        preview.alt = "";
+        preview.draggable = false;
+        stage.appendChild(preview);
+        dialog.append(toolbar, stage);
+        document.body.appendChild(dialog);
+
+        let activeTrigger = null;
+
+        const openPreview = (thumbnail) => {
+            // Generated concepts keep their original JPEG data URL for the large
+            // preview; the small list thumbnail remains the optimized WebP file.
+            const source = thumbnail.dataset.spAiFullSizeSrc || thumbnail.currentSrc || thumbnail.src;
+            if (!source || !/^(?:data:image\/(?:png|jpe?g|webp|gif|avif);base64,|https?:\/\/)/i.test(source)) return;
+
+            activeTrigger = thumbnail;
+            preview.src = source;
+            preview.alt = thumbnail.alt || "Generated image";
+            title.textContent = thumbnail.dataset.spAiFileName || "Image preview";
+            download.href = source;
+            let fileName = (thumbnail.dataset.spAiFileName || "knowme-image")
+                .replace(/[\\/:*?"<>|]+/g, "-")
+                .slice(0, 120);
+            if (thumbnail.dataset.spAiFullSizeSrc && source.startsWith("data:image/jpeg")) {
+                fileName = fileName.replace(/\.(?:png|jpe?g|webp|gif|avif)$/i, "") + ".jpg";
+            }
+            download.download = fileName || "knowme-image";
+
+            if (typeof dialog.showModal === "function") {
+                if (!dialog.open) dialog.showModal();
+            } else {
+                dialog.setAttribute("open", "");
+            }
+            close.focus({ preventScroll: true });
+        };
+
+        const closePreview = () => {
+            if (dialog.open && typeof dialog.close === "function") dialog.close();
+            else dialog.removeAttribute("open");
+        };
+
+        close.addEventListener("click", closePreview);
+        dialog.addEventListener("click", (event) => {
+            // Clicking the dimmed dialog surface or empty image stage closes it.
+            if (event.target === dialog || event.target === stage) closePreview();
+        });
+        dialog.addEventListener("close", () => {
+            preview.removeAttribute("src");
+            download.removeAttribute("href");
+            activeTrigger?.focus?.({ preventScroll: true });
+            activeTrigger = null;
+        });
+
+        // Event delegation is intentional: updateUploadPreview() rebuilds this list
+        // whenever files are added, removed, or generated by the concept-image action.
+        uploadList.addEventListener("click", (event) => {
+            const target = event.target;
+            const thumbnail = target instanceof Element
+                ? target.closest('.sp-ai-upload-item img[data-sp-ai-image-preview="true"]')
+                : null;
+            if (thumbnail && uploadList.contains(thumbnail)) openPreview(thumbnail);
+        });
+
+        uploadList.addEventListener("keydown", (event) => {
+            if (event.key !== "Enter" && event.key !== " ") return;
+            const target = event.target;
+            const thumbnail = target instanceof Element
+                ? target.closest('.sp-ai-upload-item img[data-sp-ai-image-preview="true"]')
+                : null;
+            if (!thumbnail || !uploadList.contains(thumbnail)) return;
+            event.preventDefault();
+            openPreview(thumbnail);
+        });
+    }
+
+    initUploadImageLightbox();
+
     function updateUploadPreview() {
         if (!uploadInput || !uploadList) return;
         uploadList.replaceChildren();
         const files = Array.from(uploadInput.files || []);
-        uploadedImageDataUrl = "";
         files.forEach((file, index) => {
             const item = document.createElement("div");
             item.className = "sp-ai-upload-item";
             const image = document.createElement("img");
-            image.alt = "";
+            image.alt = file.name;
+            image.loading = "lazy";
+            image.decoding = "async";
+            image.tabIndex = 0;
+            image.setAttribute("role", "button");
+            image.setAttribute("aria-label", `${file.name}: open larger image preview`);
+            image.dataset.spAiImagePreview = "true";
+            image.dataset.spAiFileName = file.name;
+            if (file.name.startsWith("knowme-ai-hero-") && generatedImageDataUrl.startsWith("data:image/")) {
+                image.dataset.spAiFullSizeSrc = generatedImageDataUrl;
+            }
             const label = document.createElement("span");
             label.textContent = `${file.name} · ${(file.size / 1024).toFixed(0)} KB`;
             const remove = document.createElement("button");
@@ -2686,16 +3431,11 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
                     generatedImageDataUrl = "";
                 }
                 updateUploadPreview();
-                renderPreview();
             });
             const reader = new FileReader();
             reader.onload = () => {
                 if (typeof reader.result === "string") {
                     image.src = reader.result;
-                    if (index === 0 && !generatedImageDataUrl) {
-                        uploadedImageDataUrl = reader.result;
-                        renderPreview();
-                    }
                 }
             };
             reader.readAsDataURL(file);
@@ -2754,7 +3494,6 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
         if (!valid) {
             uploadInput.value = "";
             uploadList?.replaceChildren();
-            uploadedImageDataUrl = "";
             if (imageStatus) imageStatus.textContent = t("uploadError");
             return;
         }
@@ -2778,11 +3517,10 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
                 throw new Error(payload.error || t("imageFailed"));
             }
             generatedImageDataUrl = payload.image_data_url;
-            renderPreview();
             let attached = false;
             try {
                 attached = await attachGeneratedImageToProject(generatedImageDataUrl);
-            } catch (attachError) {
+            } catch {
                 attached = false;
             }
             if (imageStatus) imageStatus.textContent = attached ? t("imageReady") : t("imageAttachFailed");
@@ -2793,9 +3531,233 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
         }
     });
 
+    // Button particles render only after a visitor clicks; there is no idle WebGL loop.
+    initBuilderButtonThreeFx();
+
     // Initial concept, respecting any fields restored after a server-side form error.
     if (vortexButton) vortexButton.disabled = true;
     syncDesignFromProjectForm();
     renderBlueprint();
     renderPreview();
+})();
+
+/* Sketchfab discovery and project selection. Import/download happens only after
+   the project owner verifies their email and authorizes their own Sketchfab account. */
+(() => {
+    "use strict";
+    const root = document.getElementById("spSketchfabPicker");
+    if (!root) return;
+    const searchInput = document.getElementById("spSketchfabSearch");
+    const searchButton = document.getElementById("spSketchfabSearchButton");
+    const status = document.getElementById("spSketchfabSearchStatus");
+    const results = document.getElementById("spSketchfabResults");
+    const selectedRoot = document.getElementById("spSketchfabSelected");
+    const hidden = document.getElementById("spSketchfabSelection");
+    if (!searchInput || !searchButton || !status || !results || !selectedRoot || !hidden) return;
+
+    const selected = new Map();
+    const searchUrl = root.dataset.searchUrl || "/api/sketchfab/models";
+    const allowedUid = /^[a-f0-9]{32}$/;
+    const allowedHost = (value) => {
+        try {
+            const url = new URL(value);
+            return url.protocol === "https:" && ["sketchfab.com", "www.sketchfab.com"].includes(url.hostname);
+        } catch { return false; }
+    };
+
+    const copy = {
+        en: {
+            noSelection: "No Sketchfab models selected yet.", selectedHeading: (n, max) => `Selected Sketchfab models (${n}/${max})`, remove: "Remove",
+            by: "by", creatorFallback: "Sketchfab creator", downloadable: "Downloadable", view: "View on Sketchfab ↗",
+            selected: "Selected", choose: "Choose model", max: "You can select a maximum of 12 3D models across KNOWME and Sketchfab.",
+            added: (name) => `${name} added to your project brief. Import it after verifying your project email and connecting Sketchfab.`,
+            query: "Enter a model name or paste a Sketchfab model link.", searching: "Searching Sketchfab…",
+            unavailable: "Sketchfab search is unavailable.", noResults: "No downloadable CC0 / CC Attribution models matched. Try another search or open Sketchfab.",
+            count: (n) => `${n} eligible models found. Choose the models that fit your design.`, failed: "Sketchfab search failed. Try again."
+        },
+        hy: {
+            noSelection: "Sketchfab-ի մոդելներ դեռ ընտրված չեն։", selectedHeading: (n, max) => `Ընտրված Sketchfab մոդելներ (${n}/${max})`, remove: "Հեռացնել",
+            by: "հեղինակ՝", creatorFallback: "Sketchfab-ի հեղինակ", downloadable: "Ներբեռնվող է", view: "Դիտել Sketchfab-ում ↗",
+            selected: "Ընտրված է", choose: "Ընտրել մոդելը", max: "KNOWME-ի և Sketchfab-ի գրադարաններից կարող ես ընտրել առավելագույնը 12 3D մոդել։",
+            added: (name) => `${name} մոդելն ավելացվել է նախագծի նկարագրությանը։ Ներմուծումը հասանելի կլինի նախագծի էլ․ փոստը հաստատելուց և Sketchfab-ը միացնելուց հետո։`,
+            query: "Մուտքագրիր մոդելի անունը կամ տեղադրիր Sketchfab մոդելի հղումը։", searching: "Որոնում Sketchfab-ում…",
+            unavailable: "Sketchfab-ի որոնումն այժմ հասանելի չէ։", noResults: "Համապատասխան ներբեռնվող CC0 / CC Attribution մոդելներ չգտնվեցին։ Փորձիր այլ որոնում կամ բացիր Sketchfab-ը։",
+            count: (n) => `Գտնվել է ${n} համապատասխան մոդել։ Ընտրիր քո դիզայնին համապատասխանները։`, failed: "Sketchfab-ի որոնումը ձախողվեց։ Փորձիր կրկին։"
+        },
+        ru: {
+            noSelection: "Модели Sketchfab ещё не выбраны.", selectedHeading: (n, max) => `Выбранные модели Sketchfab (${n}/${max})`, remove: "Удалить",
+            by: "автор:", creatorFallback: "Автор Sketchfab", downloadable: "Доступно для скачивания", view: "Открыть на Sketchfab ↗",
+            selected: "Выбрано", choose: "Выбрать модель", max: "В библиотеках KNOWME и Sketchfab можно выбрать не более 12 3D-моделей.",
+            added: (name) => `Модель «${name}» добавлена в описание проекта. Импорт станет доступен после подтверждения электронной почты проекта и подключения Sketchfab.`,
+            query: "Введите название модели или вставьте ссылку на модель Sketchfab.", searching: "Поиск на Sketchfab…",
+            unavailable: "Поиск Sketchfab сейчас недоступен.", noResults: "Подходящих скачиваемых моделей CC0 / CC Attribution не найдено. Попробуйте другой запрос или откройте Sketchfab.",
+            count: (n) => `Найдено подходящих моделей: ${n}. Выберите модели для вашего дизайна.`, failed: "Не удалось выполнить поиск Sketchfab. Попробуйте ещё раз."
+        }
+    };
+
+    const language = () => {
+        const value = (document.documentElement.lang || "en").toLowerCase();
+        if (value.startsWith("hy") || value === "am") return "hy";
+        if (value.startsWith("ru")) return "ru";
+        return "en";
+    };
+    const tr = (key, ...args) => {
+        const value = copy[language()][key] ?? copy.en[key];
+        return typeof value === "function" ? value(...args) : (value || key);
+    };
+
+    let lastModels = [];
+    let statusState = null;
+    function setStatus(key, ...args) {
+        statusState = { key, args };
+        status.textContent = copy[language()][key] ? tr(key, ...args) : key;
+    }
+    function setStatusText(value) {
+        statusState = { text: String(value || tr("failed")) };
+        status.textContent = statusState.text;
+    }
+
+    function syncSelected() {
+        hidden.value = JSON.stringify(Array.from(selected.values()).map((item) => ({ uid: item.uid })));
+        selectedRoot.replaceChildren();
+        if (!selected.size) {
+            const note = document.createElement("p");
+            note.className = "kn-sketchfab-empty-selection";
+            note.textContent = tr("noSelection");
+            selectedRoot.appendChild(note);
+            return;
+        }
+        const heading = document.createElement("strong");
+        heading.className = "kn-sketchfab-selected-title";
+        heading.textContent = tr("selectedHeading", selected.size, 12);
+        selectedRoot.appendChild(heading);
+        for (const item of selected.values()) {
+            const chip = document.createElement("div");
+            chip.className = "kn-sketchfab-selected-chip";
+            chip.dataset.sketchfabUid = item.uid;
+            const name = document.createElement("span");
+            name.textContent = item.title;
+            const remove = document.createElement("button");
+            remove.type = "button";
+            remove.textContent = tr("remove");
+            remove.setAttribute("aria-label", `${tr("remove")} ${item.title}`);
+            remove.addEventListener("click", () => { selected.delete(item.uid); syncSelected(); });
+            chip.append(name, remove);
+            selectedRoot.appendChild(chip);
+        }
+    }
+
+    function buildCard(item) {
+        const card = document.createElement("article");
+        card.className = "kn-sketchfab-result-card";
+        if (item.thumbnail_url && allowedHost(item.thumbnail_url)) {
+            const image = document.createElement("img");
+            image.loading = "lazy";
+            image.decoding = "async";
+            image.alt = "";
+            image.src = item.thumbnail_url;
+            card.appendChild(image);
+        }
+        const content = document.createElement("div");
+        content.className = "kn-sketchfab-result-copy";
+        const title = document.createElement("strong");
+        title.textContent = item.title;
+        const creator = document.createElement("span");
+        creator.textContent = `${tr("by")} ${item.author || tr("creatorFallback")}`;
+        const license = document.createElement("small");
+        license.textContent = `${item.license} · ${tr("downloadable")}`;
+        content.append(title, creator, license);
+        const actions = document.createElement("div");
+        actions.className = "kn-sketchfab-result-actions";
+        if (allowedHost(item.source_url)) {
+            const view = document.createElement("a");
+            view.href = item.source_url;
+            view.target = "_blank";
+            view.rel = "noopener noreferrer";
+            view.textContent = tr("view");
+            actions.appendChild(view);
+        }
+        const add = document.createElement("button");
+        add.type = "button";
+        add.textContent = selected.has(item.uid) ? tr("selected") : tr("choose");
+        add.disabled = selected.has(item.uid);
+        add.addEventListener("click", () => {
+            if (selected.size >= 12) {
+                setStatus("max");
+                return;
+            }
+            selected.set(item.uid, { uid: item.uid, title: item.title });
+            add.disabled = true;
+            add.textContent = tr("selected");
+            syncSelected();
+            setStatus("added", item.title);
+        });
+        actions.appendChild(add);
+        content.appendChild(actions);
+        card.appendChild(content);
+        return card;
+    }
+
+    function renderResults() {
+        results.replaceChildren();
+        const fragment = document.createDocumentFragment();
+        lastModels.forEach((item) => fragment.appendChild(buildCard(item)));
+        results.appendChild(fragment);
+    }
+
+    function refreshLanguage() {
+        if (statusState?.key) setStatus(statusState.key, ...(statusState.args || []));
+        else if (statusState?.text) setStatusText(statusState.text);
+        syncSelected();
+        renderResults();
+    }
+
+    async function runSearch() {
+        const query = (searchInput.value || "").trim();
+        if (query.length < 2) {
+            setStatus("query");
+            searchInput.focus();
+            return;
+        }
+        searchButton.disabled = true;
+        searchButton.setAttribute("aria-busy", "true");
+        setStatus("searching");
+        lastModels = [];
+        results.replaceChildren();
+        try {
+            const url = new URL(searchUrl, window.location.origin);
+            url.searchParams.set("q", query);
+            const response = await fetch(url.toString(), {
+                method: "GET", credentials: "same-origin", cache: "no-store",
+                headers: { "Accept": "application/json" }
+            });
+            const payload = await response.json().catch(() => ({}));
+            if (!response.ok) throw new Error(payload.error || tr("unavailable"));
+            const models = Array.isArray(payload.results) ? payload.results : [];
+            lastModels = models.filter((item) => item && allowedUid.test(String(item.uid || "")) && item.downloadable === true);
+            if (!lastModels.length) {
+                setStatus("noResults");
+                return;
+            }
+            renderResults();
+            setStatus("count", results.children.length);
+        } catch (error) {
+            setStatusText(error?.message || tr("failed"));
+        } finally {
+            searchButton.disabled = false;
+            searchButton.removeAttribute("aria-busy");
+        }
+    }
+
+    searchButton.addEventListener("click", runSearch);
+    searchInput.addEventListener("keydown", (event) => {
+        if (event.key === "Enter") { event.preventDefault(); runSearch(); }
+    });
+    if ("MutationObserver" in window) {
+        new MutationObserver(refreshLanguage).observe(document.documentElement, {
+            attributes: true, attributeFilter: ["lang"]
+        });
+    }
+    document.addEventListener("knowme:languagechange", refreshLanguage);
+    syncSelected();
 })();

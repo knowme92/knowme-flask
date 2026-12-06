@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block title %}AI Connections | KNOWME Studio{% endblock %}
+{% block meta_description %}Connect an external AI agent to a verified KNOWME website project with project-scoped permissions.{% endblock %}
+{% block page_head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='start-project-ai-builder.css') }}?v=20261206-agent-chat-2">
+{% endblock %}
+{% block content %}
+<section class="kn-ai-page">
+  <main class="kn-ai-shell">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% for category, message in messages %}<div class="kn-ai-status" role="status">{{ message }}</div>{% endfor %}
+    {% endwith %}
+    <p class="kn-ai-eyebrow">KNOWME STUDIO · EXTERNAL AI</p>
+    <h1 class="kn-ai-heading">{% if identity %}AI Connections{% else %}Connect an AI agent to your project{% endif %}</h1>
+    {% if selected_client_label %}
+      <p class="kn-ai-lead">Selected AI workspace: <strong>{{ selected_client_label }}</strong>. You can change this choice before connecting.</p>
+    {% endif %}
+    {% if identity %}
+      <p class="kn-ai-lead">Verified email: <strong>{{ identity.email }}</strong>. Connect your preferred AI assistant to the website projects you choose and review its work inside KNOWME.</p>
+      {% if not agent_enabled %}
+        <div class="kn-ai-status">External AI connections are temporarily disabled by KNOWME Studio. Your verified project remains saved.</div>
+      {% endif %}
+      <h2 class="kn-ai-section-title">Your verified projects</h2>
+      {% for project in projects %}
+        <article class="kn-ai-project-card">
+          <div class="kn-ai-project-card-head"><strong>Project #{{ project.id }} · {{ project.website_type }}</strong><a class="kn-ai-workspace-link" href="{{ url_for('integrations.agent_project_workspace', project_id=project.id) }}">Open live workspace →</a></div>
+          <p class="kn-ai-muted"><a href="{{ url_for('start_project', project_id=project.id) }}">Open this project's Start Project chat ↗</a> to see the agent connection associated with this verified project.</p>
+          <p class="kn-ai-muted">Design: {{ project.design_style }}</p>
+          <p class="kn-ai-muted">Approved permissions: {{ project.scopes|join(', ') }}</p>
+          {% if project.public_url %}<p class="kn-ai-muted">Published website: <a href="{{ project.public_url }}" target="_blank" rel="noopener noreferrer">{{ project.public_url }}</a></p>{% elif project.deployment_status not in ['not_deployed', 'published'] %}<p class="kn-ai-muted">Deployment status: {{ project.deployment_status }}</p>{% endif %}
+          <div class="kn-ai-sketchfab-tools">
+            <h3>Sketchfab 3D library</h3>
+            {% if project.sketchfab_connected %}
+              <p class="kn-ai-muted">Connected Sketchfab account: <strong>{{ project.sketchfab_username }}</strong></p>
+              <form method="post" action="{{ url_for('integrations.sketchfab_disconnect', project_id=project.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="kn-ai-secondary-button" type="submit">Disconnect Sketchfab</button></form>
+              {% for model in project.sketchfab_pending_models %}
+                <div class="kn-ai-sketchfab-model"><strong>{{ model.title }}</strong><p class="kn-ai-muted">Owner-selected Sketchfab model · license will be verified on import.</p><form method="post" action="{{ url_for('integrations.sketchfab_import_model', project_id=project.id, uid=model.uid) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="kn-ai-primary-link" type="submit">Import into this project →</button></form></div>
+              {% endfor %}
+              {% for model in project.sketchfab_imported_models %}
+                <div class="kn-ai-sketchfab-model"><strong>{{ model.title }}</strong><p class="kn-ai-muted">Creator: {{ model.author }} · {{ model.license }}</p><a href="{{ model.source_url }}" target="_blank" rel="noopener noreferrer">View on Sketchfab</a></div>
+              {% endfor %}
+              {% if not project.sketchfab_pending_models and not project.sketchfab_imported_models %}<p class="kn-ai-muted">No Sketchfab models are selected for this project yet. Add them in Start Project.</p>{% endif %}
+            {% elif sketchfab_available %}
+              <p class="kn-ai-muted">Connect your own Sketchfab account to import the models you selected in Start Project. Imported models become available to your connected AI Agent.</p>
+              <a class="kn-ai-primary-link" href="{{ url_for('integrations.sketchfab_connect', project_id=project.id) }}">Connect Sketchfab →</a>
+            {% else %}
+              <p class="kn-ai-muted">Sketchfab OAuth is not configured yet. The public model picker is available, but importing requires KNOWME's registered Sketchfab app.</p>
+            {% endif %}
+          </div>
+          <form method="post" action="{{ url_for('integrations.revoke_project_grant', project_id=project.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="kn-ai-secondary-button" type="submit">Revoke all AI access to this project</button></form>
+        </article>
+      {% else %}
+        <p class="kn-ai-muted">No verified project is connected yet. Submit a website brief with the same email address, then open the verification link.</p>
+        <a class="kn-ai-primary-link" href="{{ url_for('start_project') }}">Start a website project <span aria-hidden="true">→</span></a>
+      {% endfor %}
+      {% if agent_enabled %}
+        <h2 class="kn-ai-section-title">Connect your AI workspace</h2>
+        <p class="kn-ai-muted">Open the external tools or MCP connection settings in the AI app you selected. Add the KNOWME connection address below, complete the sign-in, then choose your project and approve the actions you want to allow. The exact setup steps depend on the AI app.</p>
+        <div class="kn-ai-endpoint-row"><code class="kn-ai-endpoint" aria-label="KNOWME MCP endpoint">{{ mcp_url }}</code></div>
+        <ol class="kn-ai-connect-steps"><li>Add the KNOWME connection address in your AI app's external-tools settings.</li><li>Sign in with the email address you verified for your KNOWME project.</li><li>Choose the project and approve the actions you want to allow, then ask your agent to build the website.</li></ol>
+        <p class="kn-ai-muted">A connected agent can read the project brief, create website drafts, find approved 3D assets and return the result to your private KNOWME workspace. Public publishing runs only after your approval and only for validated static websites on the configured production host.</p>
+        <h2 class="kn-ai-section-title">Connected AI clients</h2>
+        {% for connection in connections %}
+          <article class="kn-ai-project-card"><strong>{{ connection.client_name }}</strong><p class="kn-ai-muted">Project #{{ connection.project_id }}</p><form method="post" action="{{ url_for('integrations.revoke_connection', client_id=connection.client_id, project_id=connection.project_id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="kn-ai-secondary-button" type="submit">Disconnect this AI</button></form></article>
+        {% else %}<p class="kn-ai-muted">No AI client is connected yet.</p>{% endfor %}
+        <p class="kn-ai-settings-links"><a href="{{ url_for('integrations.agent_approvals') }}">Review approvals</a><a href="{{ url_for('integrations.agent_activity') }}">View AI activity</a></p>
+      {% endif %}
+      <form method="post" action="{{ url_for('integrations.agent_logout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="kn-ai-secondary-button" type="submit">Sign out of this browser</button></form>
+    {% else %}
+      <p class="kn-ai-lead">Connect the AI assistant you prefer to a KNOWME website project. Your assistant can help create and improve the website inside KNOWME, while you stay in control of project access and publication.</p>
+      {% if not agent_enabled %}
+        <div class="kn-ai-status">External Agent connections are not enabled on this KNOWME deployment yet. You can still create and preview your website with the KNOWME AI Builder. This connection area will become available when the secure Agent service is configured.</div>
+      {% else %}
+        <div class="kn-ai-steps"><article class="kn-ai-step"><span class="kn-ai-step-number">01</span><h2>Submit your brief</h2><p>Use Start Project and enter the email you own.</p></article><article class="kn-ai-step"><span class="kn-ai-step-number">02</span><h2>Verify ownership</h2><p>Open the one-time link sent after submission.</p></article><article class="kn-ai-step"><span class="kn-ai-step-number">03</span><h2>Connect your AI</h2><p>Authorize the client and select the project and scopes.</p></article></div>
+        <form class="kn-ai-login-form" method="post" action="{{ url_for('integrations.request_agent_login') }}"><label for="knAiLoginEmail">Email used for your verified KNOWME project</label><input id="knAiLoginEmail" name="email" type="email" maxlength="254" autocomplete="email" required placeholder="you@example.com"><button class="kn-ai-primary-link" type="submit">Email me a sign-in link →</button></form>
+      {% endif %}
+      <a class="kn-ai-primary-link" href="{{ url_for('start_project') }}">Start a website project <span aria-hidden="true">→</span></a>
+    {% endif %}
+    <p class="kn-ai-muted kn-ai-security-note">You choose which project to connect and can disconnect an AI workspace whenever you need.</p>
+  </main>
+</section>
+{% endblock %}

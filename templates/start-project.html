@@ -4,8 +4,7 @@
 {% block meta_description %}Configure your website requirements and send a project brief to KNOWME Studio.{% endblock %}
 
 {% block page_head %}
-<link rel="stylesheet" href="{{ url_for('static', filename='start-project-ai-builder.css') }}?v=10">
-<link rel="stylesheet" href="{{ url_for('static', filename='start-project-chat-visual.css') }}?v=5">
+<link rel="stylesheet" href="{{ url_for('static', filename='start-project-ai-builder.css') }}?v=20261206-agent-chat-3">
 {% endblock %}
 
 {% block content %}
@@ -132,6 +131,14 @@
             <div class="sp-ai-builder-grid">
                 <section class="sp-ai-chat-panel" id="spAiChatPanel" aria-labelledby="spAiChatTitle">
                     <canvas class="sp-ai-chat-three-canvas" id="spAiChatThreeCanvas" aria-hidden="true"></canvas>
+                    <button type="button" class="sp-ai-agent-model-choice is-default-selected" id="spAiAgentConnectButton" data-kn-agent-open aria-haspopup="dialog" aria-controls="knAgentOverlay">
+                        <span class="sp-ai-agent-model-choice-mark" aria-hidden="true"><span>↗</span></span>
+                        <span class="sp-ai-agent-model-choice-copy">
+                            <strong data-sp-ai-i18n="connectAgentSite">Connect agent to website</strong>
+                            <small data-sp-ai-i18n="agentModelChoiceNote">Connect ChatGPT, Claude or Cursor to work on this website project</small>
+                        </span>
+                        <span class="sp-ai-agent-model-choice-badge" data-sp-ai-i18n="agentDefaultBadge">START HERE</span>
+                    </button>
                     <div class="sp-ai-model-picker sp-ai-model-picker-chat">
                         <div class="sp-ai-model-picker-copy">
                             <label id="spAiModelLabel" for="spAiModelSelect"><span data-sp-ai-i18n="modelLabel">AI DESIGN ENGINE</span></label>
@@ -156,8 +163,29 @@
                             <span class="sp-ai-panel-icon" aria-hidden="true">K</span>
                             <div><h3 id="spAiChatTitle" data-sp3d-liquid-text="glyphs">KNOWME AI</h3><small data-sp-ai-i18n="chatSubtitle">Your design partner</small></div>
                         </div>
-                        <span class="sp-ai-status"><i></i><span data-sp-ai-i18n="ready">READY</span></span>
+                        <div class="sp-ai-chat-top-actions">
+                            <span class="sp-ai-status"><i></i><span data-sp-ai-i18n="ready">READY</span></span>
+                        </div>
                     </div>
+                    {% if connected_agent_project %}
+                    <section class="sp-ai-connected-agent" aria-live="polite" aria-label="Connected external AI agents">
+                        <div class="sp-ai-connected-agent-copy">
+                            <span class="sp-ai-connected-agent-state {% if connected_agent_clients %}is-connected{% else %}is-verified{% endif %}"><i></i>{% if connected_agent_clients %}<span data-sp-ai-i18n="agentConnected">AGENT CONNECTED TO WEBSITE</span>{% else %}<span data-sp-ai-i18n="agentProjectVerified">PROJECT ACCESS VERIFIED</span>{% endif %}</span>
+                            <small><span data-sp-ai-i18n="agentConnectedProject">Authorized for project</span> #{{ connected_agent_project.id }}</small>
+                        </div>
+                        <div class="sp-ai-connected-agent-list">
+                            {% for agent in connected_agent_clients %}
+                            <span class="sp-ai-connected-agent-chip" title="{{ agent.name }}">
+                                <span class="sp-ai-connected-agent-avatar" aria-hidden="true">{{ agent.avatar }}</span>
+                                <span>{{ agent.name }}</span>
+                            </span>
+                            {% else %}
+                            <span class="sp-ai-connected-agent-pending" data-sp-ai-i18n="agentNoActiveClient">Project verified · no active AI client connection yet</span>
+                            {% endfor %}
+                        </div>
+                        <a class="sp-ai-connected-agent-manage" href="{{ url_for('ai_connections_entry') }}" data-sp-ai-i18n="manageAgents">Manage agents ↗</a>
+                    </section>
+                    {% endif %}
                     <div class="sp-ai-messages" id="spAiMessages" role="log" aria-live="polite" aria-relevant="additions">
                         <article class="sp-ai-message sp-ai-message-assistant">
                             <span class="sp-ai-message-avatar">K</span>
@@ -167,11 +195,20 @@
                             </div>
                         </article>
                     </div>
-                    <div class="sp-ai-suggestions" aria-label="Suggested prompts">
-                        <button type="button" data-sp-ai-prompt="Create a premium modern business website with a clear services section and strong contact path.">＋ <span data-sp-ai-i18n="suggestBusiness">Business website</span></button>
-                        <button type="button" data-sp-ai-prompt="Design a creative portfolio with a cinematic hero, project gallery and elegant typography.">＋ <span data-sp-ai-i18n="suggestPortfolio">Creative portfolio</span></button>
-                        <button type="button" data-sp-ai-prompt="Create a futuristic technology landing page with subtle 3D-inspired motion and a dark blue palette.">＋ <span data-sp-ai-i18n="suggestFuturistic">Futuristic landing page</span></button>
-                    </div>
+                    <aside class="sp-ai-agent-guide" id="spAiAgentGuide" aria-label="How to brief the AI website builder">
+                        <div class="sp-ai-agent-guide-heading">
+                            <span class="sp-ai-agent-guide-mark" aria-hidden="true">✦</span>
+                            <strong data-sp-ai-i18n="agentGuideTitle">How to get the exact website you want</strong>
+                        </div>
+                        <p data-sp-ai-i18n="agentGuideIntro">Describe the result, not just a few buttons. Give the builder your requirements and ask it to complete the whole experience.</p>
+                        <ul>
+                            <li data-sp-ai-i18n="agentGuideStructure">Purpose, audience, pages and the content each page must contain.</li>
+                            <li data-sp-ai-i18n="agentGuideDesign">Visual references, colors, typography, layout and responsive behavior.</li>
+                            <li data-sp-ai-i18n="agentGuideInteractions">Exact interactions, forms, navigation, animations and what must not be changed.</li>
+                            <li data-sp-ai-i18n="agentGuideThreeD">For 3D, describe the scene, camera, placement and motion. You can choose approved 3D models from the KNOWME library or Sketchfab section below.</li>
+                        </ul>
+                        <p class="sp-ai-agent-guide-example" data-sp-ai-i18n="agentGuideExample">Example: “Build a complete responsive site for my brand with Home, Services and Contact pages. Make every call-to-action functional. Add an interactive Three.js product scene and use the 3D model I selected below.”</p>
+                    </aside>
                     <form class="sp-ai-composer" id="spAiChatForm">
                         <label class="sp-ai-sr-only" for="spAiChatInput" data-sp-ai-i18n="inputLabel">Describe your website idea</label>
                         <textarea id="spAiChatInput" rows="2" maxlength="1800" placeholder="Describe the website you want to create…" data-sp-ai-placeholder="inputPlaceholder" required></textarea>
@@ -188,7 +225,9 @@
             <aside class="sp-live-preview sp-ai-live-preview is-desktop" aria-label="Responsive website preview">
                 <div class="sp-preview-heading">
                     <div class="sp-preview-heading-copy"><span class="sp-ai-eyebrow" data-sp-ai-i18n="previewKicker">LIVE WEBSITE</span><h3 data-sp3d-liquid-text="glyphs" data-sp-ai-i18n="previewTitle">Your website takes shape</h3></div>
-                    <span class="sp-preview-live-dot"><i></i><span data-sp-ai-i18n="live">LIVE PREVIEW</span></span>
+                    <div class="sp-preview-heading-actions">
+                        <span class="sp-preview-live-dot"><i></i><span data-sp-ai-i18n="live">LIVE PREVIEW</span></span>
+                    </div>
                     <canvas id="spPreview3dCanvas" class="sp-preview-3d-canvas" width="240" height="112" aria-hidden="true"></canvas>
                 </div>
                 <div class="sp-preview-device-switch" role="group" aria-label="Preview device">
@@ -207,7 +246,8 @@
                 </section>
             </div>
 
-            <section class="sp-ai-blueprint-panel" aria-labelledby="spAiBlueprintTitle">
+            <section class="sp-ai-blueprint-panel" aria-labelledby="spAi3dAssetsTitle">
+                <div class="sp-ai-blueprint-advanced" hidden aria-hidden="true">
                 <div class="sp-ai-blueprint-heading">
                     <div><span class="sp-ai-eyebrow" data-sp-ai-i18n="blueprintKicker">PROJECT BLUEPRINT</span><h3 id="spAiBlueprintTitle" data-sp3d-liquid-text="glyphs" data-sp-ai-i18n="blueprintTitle">Structure, design and assets</h3></div>
                     <span class="sp-ai-blueprint-state" id="spAiBlueprintState" data-sp-ai-i18n="blueprintPending">Waiting for your first design</span>
@@ -253,6 +293,57 @@
                         <p class="sp-ai-image-status" id="spAiImageStatus" role="status" aria-live="polite"></p>
                     </div>
                 </div>
+                </div>
+
+                <section class="sp-ai-3d-assets-panel" aria-labelledby="spAi3dAssetsTitle">
+                    <div class="sp-ai-subhead">
+                        <span id="spAi3dAssetsTitle" data-sp-ai-i18n="free3dAssets">FREE 3D ASSETS</span>
+                        <small data-sp-ai-i18n="free3dAssetsHelp">Select up to 12 license-verified models for your website brief</small>
+                    </div>
+                    <aside class="sp-ai-3d-agent-tip" role="note">
+                        <span class="sp-ai-3d-agent-tip-mark" aria-hidden="true">✦</span>
+                        <div>
+                            <strong data-sp-ai-i18n="threeDPromptTitle">Tell the AI how to use your selected 3D models</strong>
+                            <p data-sp-ai-i18n="threeDPromptHint">After selecting a model, describe in chat where it should appear, its scale, camera angle, lighting and motion. Your selections are included in the project context. External agents can use approved project assets after authorization; Sketchfab models must first be imported by the project owner.</p>
+                        </div>
+                    </aside>
+                    {% if project_3d_models %}
+                    <div class="sp-ai-3d-assets-grid">
+                        {% for model in project_3d_models %}
+                        <div class="sp-ai-3d-asset-item">
+                            <label class="sp-ai-3d-asset-card">
+                                <input type="checkbox" name="selected_3d_models" value="{{ model.id }}" form="startProjectForm">
+                                <span class="sp-ai-3d-asset-mark" aria-hidden="true">◇</span>
+                                <span class="sp-ai-3d-asset-copy">
+                                    <strong>{{ model.title }}</strong>
+                                    <small>{{ model.description }}</small>
+                                    <span class="sp-ai-3d-asset-meta">{{ model.category }} · {{ model.license }}</span>
+                                </span>
+                                <span class="sp-ai-3d-asset-check" aria-hidden="true">✓</span>
+                            </label>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    <p class="sp-ai-3d-asset-note" data-sp-ai-i18n="knowmeSketchfabNote">KNOWME assets are available immediately. Sketchfab assets require the project owner to connect their Sketchfab account and confirm the model license before import.</p>
+                    {% else %}
+                    <p class="sp-ai-3d-asset-note" data-sp-ai-i18n="noKnowmeAssetsNote">No additional KNOWME 3D assets are available yet. You can still search Sketchfab below.</p>
+                    {% endif %}
+                    <div class="kn-sketchfab-picker" id="spSketchfabPicker" data-search-url="{{ url_for('sketchfab_model_search') }}">
+                        <div class="kn-sketchfab-picker-head">
+                            <div><strong data-sp-ai-i18n="sketchfabTitle">Explore Sketchfab 3D models</strong><small data-sp-ai-i18n="sketchfabIntro">Search downloadable CC0 / CC Attribution models or paste a Sketchfab model link.</small></div>
+                            <a href="https://sketchfab.com/3d-models" target="_blank" rel="noopener noreferrer" data-sp-ai-i18n="sketchfabOpen">Open Sketchfab ↗</a>
+                        </div>
+                        <div class="kn-sketchfab-search-row">
+                            <label class="kn-sketchfab-search-field" for="spSketchfabSearch"><span data-sp-ai-i18n="sketchfabSearchLabel">Model name or Sketchfab URL</span><input type="search" id="spSketchfabSearch" maxlength="120" placeholder="e.g. planet, architecture, chair…" data-sp-ai-placeholder="sketchfabSearchPlaceholder"></label>
+                            <button type="button" id="spSketchfabSearchButton" data-sp-ai-i18n="sketchfabSearchButton">Search models</button>
+                        </div>
+                        <p class="kn-sketchfab-search-status" id="spSketchfabSearchStatus" role="status" aria-live="polite" data-sp-ai-i18n="sketchfabPolicy">Only downloadable models under approved commercial-use licenses appear here. Import requires Sketchfab sign-in after your project email is verified.</p>
+                        <div class="kn-sketchfab-results" id="spSketchfabResults" aria-live="polite"></div>
+                        <div class="kn-sketchfab-selected" id="spSketchfabSelected" aria-live="polite"></div>
+                        <input type="hidden" id="spSketchfabSelection" name="selected_sketchfab_models" value="[]" form="startProjectForm">
+                    </div>
+                    <p class="sp-ai-3d-asset-note" data-sp-ai-i18n="sketchfabAttributionNote">Sketchfab models are not copied from the public viewer. Each project owner signs in to Sketchfab, imports eligible downloadable files, and the original creator/license attribution is kept with the published website.</p>
+                </section>
                 <form id="startProjectForm" class="sp-vortex-handoff" method="POST"
                       enctype="multipart/form-data" action="{{ url_for('start_project') }}" novalidate>
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -330,5 +421,6 @@
         <footer class="sp-footer sp-reveal"><span data-sp3d-liquid-text="glyphs"><span class="sp-footer-k">K</span>NOW<span class="sp-footer-m">M</span>E STUDIO</span><span data-sp3d-liquid-text data-i18n="startProject.footer">A thoughtful process. A secure result.</span><a data-sp3d-liquid-text href="{{ url_for('contact') }}" data-i18n="startProject.needHelp">Need help? Contact us</a></footer>
     </div>
 </section>
-<script type="module" src="{{ url_for('static', filename='js/start_project_3d.js') }}?v=19"></script>
+
+<script type="module" src="{{ url_for('static', filename='js/start_project_3d.js') }}?v=20261206-agent-chat-2"></script>
 {% endblock %}

@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Project Workspace | KNOWME Studio{% endblock %}
+{% block meta_description %}Private live preview workspace for your KNOWME website project.{% endblock %}
+{% block page_head %}<link rel="stylesheet" href="{{ url_for('static', filename='start-project-ai-builder.css') }}?v=20261206-agent-gateway-1">{% endblock %}
+{% block content %}
+<section class="kn-workspace-page" data-kn-workspace-poller data-latest-url="{{ url_for('integrations.agent_project_workspace_latest', project_id=project.id) }}" data-current-revision="{{ draft.revision if draft else 0 }}">
+  <main class="kn-workspace-container">
+    <header class="kn-workspace-heading">
+      <div><p class="kn-ai-eyebrow">KNOWME STUDIO · PRIVATE WORKSPACE</p><h1 class="kn-ai-heading">Project #{{ project.id }} workspace</h1><p class="kn-ai-lead">{{ project.website_type }} · {{ project.design_style }}{% if draft %} · Revision {{ draft.revision }}{% endif %}</p></div>
+      <a class="kn-ai-back-link" href="{{ url_for('integrations.integrations_home') }}">← AI Connections</a>
+    </header>
+    <div class="kn-workspace-toolbar">
+      <div><span class="kn-workspace-live-indicator"></span><strong id="knWorkspaceLiveLabel">{% if draft %}LIVE DRAFT PREVIEW · REVISION {{ draft.revision }}{% else %}WAITING FOR AI DRAFT{% endif %}</strong><small id="knWorkspaceUpdatedAt">{% if draft %}Last saved {{ draft.created_at }}{% else %}This page checks for new AI drafts automatically{% endif %}</small></div>
+      <nav class="kn-workspace-devices" aria-label="Preview size">
+        <a href="{{ url_for('integrations.agent_project_workspace', project_id=project.id, device='desktop') }}" class="{% if device == 'desktop' %}is-active{% endif %}">Desktop</a>
+        <a href="{{ url_for('integrations.agent_project_workspace', project_id=project.id, device='tablet') }}" class="{% if device == 'tablet' %}is-active{% endif %}">Tablet</a>
+        <a href="{{ url_for('integrations.agent_project_workspace', project_id=project.id, device='mobile') }}" class="{% if device == 'mobile' %}is-active{% endif %}">Mobile</a>
+      </nav>
+    </div>
+    <div class="kn-workspace-stage is-{{ device }}">
+      <iframe id="knWorkspacePreviewFrame" class="kn-workspace-frame" title="Private live preview of project {{ project.id }}" {% if draft %}src="{{ url_for('integrations.agent_draft_preview_content', project_id=project.id, draft_id=draft.draft_id) }}" data-revision="{{ draft.revision }}"{% else %}hidden{% endif %} sandbox="allow-scripts" referrerpolicy="no-referrer"></iframe>
+      <div id="knWorkspaceEmpty" class="kn-workspace-empty" {% if draft %}hidden{% endif %}><span class="kn-workspace-empty-mark">K</span><h2>Your AI-built website will appear here</h2><p>Connect ChatGPT or another MCP-compatible AI client, authorize this project, and ask the agent to create your website. KNOWME checks for new saved revisions and opens them here automatically.</p><a class="kn-ai-primary-link" href="{{ url_for('integrations.integrations_home') }}">Open AI connection settings →</a></div>
+    </div>
+    <p class="kn-workspace-footnote">Private draft preview only · Not yet published to your public domain. Review and approve publication separately.</p>
+  </main>
+</section>
+
+{% endblock %}

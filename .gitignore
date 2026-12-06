@@ -7,3 +7,5 @@ __pycache__/
 *.pyc
 .idea/
 *.lnk
+# Customer-imported Sketchfab assets are private runtime data, never source files.
+instance/agent-assets/

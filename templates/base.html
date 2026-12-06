@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}KNOWME Studio | Website Design & Development{% endblock %}</title>
 
-    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=20261206-agent-dialog-3d-2">
     <link rel="icon" type="image/png" href="{{ url_for('static', filename='images/favicon.png') }}">
 
     <meta property="og:type" content="website">
@@ -50,7 +50,7 @@
         <a href="{{ url_for('contact') }}" class="nav-btn" data-i18n="nav.contact">Contact</a>
         <a href="{{ url_for('start_project') }}" class="nav-btn nav-btn-project" data-i18n="nav.startProject" aria-label="Start a project">Start Project</a>
     </nav>
-    <div class="header-utility" aria-label="Language and brand controls">
+    <div class="header-utility" aria-label="Language and brand controls" data-ai-connections-url="{{ url_for('ai_connections_entry') }}" data-start-project-url="{{ url_for('start_project') }}">
         <div class="language-switcher" aria-label="Language selection">
             <button type="button" class="lang-btn" data-lang="en">EN</button>
             <button type="button" class="lang-btn" data-lang="ru">RU</button>
@@ -122,7 +122,7 @@
 </div>
 {% endif %}
 
-<script src="{{ url_for('static', filename='script.js') }}?v=20261202-start-project-pro"></script>
+<script src="{{ url_for('static', filename='script.js') }}?v=20261206-agent-dialog-3d-2"></script>
 {% if turnstile_site_key %}
 <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?onload=knowmeTurnstileOnload&render=explicit" async defer></script>
 {% endif %}
