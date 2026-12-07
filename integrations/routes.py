@@ -39,7 +39,7 @@ from .models import (
     AgentApproval, AgentDeployment, AgentIdentity, AgentProjectAsset, AgentProjectGrant, AgentSketchfabAsset, AgentSketchfabConnection, AgentToolAudit, AgentWebsiteDraft,
     OAuthAccessToken, OAuthAuthorizationCode, OAuthClient, OAuthRefreshToken,
 )
-from .oauth import bp
+from .oauth import bp, _localized_oauth_message
 from .security import as_utc, get_bearer_token, normalize_email, require_internal_secret, token_digest, utcnow
 from .services.project_service import (
     AgentOperationError, add_3d_asset, audit_tool, get_approval,
@@ -64,6 +64,10 @@ SKETCHFAB_MAX_ARCHIVE_BYTES = 70 * 1024 * 1024
 SKETCHFAB_MAX_EXTRACTED_BYTES = 75 * 1024 * 1024
 SKETCHFAB_PROJECT_STORAGE_BYTES = 80 * 1024 * 1024
 SKETCHFAB_MAX_FILES = 180
+
+
+def _flash_ai_connections(key: str, fallback: str, category: str = "success") -> None:
+    flash({"key": f"aiConnections.{key}", "fallback": fallback}, category)
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -914,7 +918,7 @@ def _deploy_approved_draft(project_id: int, approval_id: str, identity_id: str) 
     return {"status": "published", "public_url": public_url, "deployment_id": deployment_id, "checksum": checksum}
 
 
-VERIFY_TEMPLATE = """<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><meta name='referrer' content='no-referrer'><title>Verify KNOWME Project Email</title><style>body{font-family:Arial;background:#0b1220;color:#eaf1fb;padding:40px;line-height:1.6}.card{max-width:620px;margin:auto;background:#151f30;padding:28px;border-radius:16px;border:1px solid #30415a}button{padding:12px 18px;background:#367fd0;color:#fff;border:0;border-radius:8px;font-weight:700;cursor:pointer}</style></head><body><main class='card'><h1>Confirm your email</h1><p>Click below to verify the email address for KNOWME project request #{{ project_id }}. This confirmation step prevents email security scanners from consuming the one-time link automatically.</p><form method='post'><input type='hidden' name='csrf_token' value='{{ csrf_token() }}'><button type='submit'>Verify email and connect project</button></form></main></body></html>"""
+VERIFY_TEMPLATE = """<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><meta name='referrer' content='no-referrer'><title data-i18n='aiConnections.verifyProjectTitle'>Verify KNOWME project email</title><style>body{font-family:Arial;background:#0b1220;color:#eaf1fb;padding:40px;line-height:1.6}.card{max-width:620px;margin:auto;background:#151f30;padding:28px;border-radius:16px;border:1px solid #30415a}button{padding:12px 18px;background:#367fd0;color:#fff;border:0;border-radius:8px;font-weight:700;cursor:pointer}.language-switcher{position:fixed;top:16px;right:16px;display:flex;gap:6px}.lang-btn{width:auto;margin:0;padding:8px 10px;background:#24364f;color:white;border:0;border-radius:8px}</style></head><body><nav class='language-switcher' aria-label='Language selection' data-i18n-aria-label='aiConnections.languageSelection'><button type='button' class='lang-btn' data-lang='en'>EN</button><button type='button' class='lang-btn' data-lang='ru'>RU</button><button type='button' class='lang-btn' data-lang='hy'>HY</button></nav><main class='card'><h1 data-i18n='aiConnections.verifyProjectTitle'>Confirm your email</h1><p data-i18n='aiConnections.verifyProjectLead' data-i18n-params='{"id": {{ project_id }}}'>Click below to verify the email address for KNOWME project #{{ project_id }}. This confirmation prevents email security scanners from consuming the one-time link automatically.</p><form method='post'><input type='hidden' name='csrf_token' value='{{ csrf_token() }}'><button type='submit' data-i18n='aiConnections.verifyProjectButton'>Verify email and connect project</button></form></main><script src='{{ url_for("static", filename="script.js") }}?v=20261207-ai-connections-i18n-1'></script></body></html>"""
 
 LOGIN_VERIFY_TEMPLATE = """<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><meta name='referrer' content='no-referrer'><title>Confirm KNOWME Sign-in</title><style>body{font-family:Arial;background:#0b1220;color:#eaf1fb;padding:40px;line-height:1.6}.card{max-width:620px;margin:auto;background:#151f30;padding:28px;border-radius:16px;border:1px solid #30415a}button{padding:12px 18px;background:#367fd0;color:#fff;border:0;border-radius:8px;font-weight:700;cursor:pointer}</style></head><body><main class='card'><h1>Confirm sign-in</h1><p>Click below to finish signing in to KNOWME Studio. This step prevents link scanners from consuming your one-time sign-in link.</p><form method='post'><input type='hidden' name='csrf_token' value='{{ csrf_token() }}'><button type='submit'>Continue to KNOWME</button></form></main></body></html>"""
 
@@ -960,7 +964,11 @@ def verify_project_email(token: str):
             from .models import ProjectEmailClaim
             claim = db.scalar(select(ProjectEmailClaim).where(ProjectEmailClaim.token_hash == token_digest(token)))
             if claim is None or claim.consumed_at is not None or as_utc(claim.expires_at) <= utcnow():
-                return "This verification link is invalid, expired or already used.", 400
+                return _localized_oauth_message(
+                    title_key="aiConnections.verifyProjectTitle", title="Confirm your email",
+                    message_key="aiConnections.invalidVerifyLink",
+                    message="This verification link is invalid, expired or already used.", status=400,
+                )
             project_id = claim.project_request_id
         response = current_app.make_response(render_template_string(VERIFY_TEMPLATE, project_id=project_id))
         response.headers["Cache-Control"] = "no-store"
@@ -968,8 +976,12 @@ def verify_project_email(token: str):
         return response
     try:
         identity = consume_project_claim(token)
-    except ClaimError as exc:
-        return str(exc), 400
+    except ClaimError:
+        return _localized_oauth_message(
+            title_key="aiConnections.verifyProjectTitle", title="Confirm your email",
+            message_key="aiConnections.invalidVerifyLink",
+            message="This verification link is invalid, expired or already used.", status=400,
+        )
     session["agent_identity_id"] = identity.id
     session.permanent = True
     response = redirect(url_for("integrations.integrations_home"))
@@ -987,18 +999,34 @@ def request_project_claim():
         project_id = int(raw_id)
         email = normalize_email(email_input)
     except (ValueError, TypeError):
-        return "Invalid project request or email.", 400
+        return _localized_oauth_message(
+            title_key="aiConnections.verifyProjectTitle", title="Confirm your email",
+            message_key="aiConnections.invalidProjectClaim",
+            message="Enter a valid project request and email address.", status=400,
+        )
     with SessionLocal() as db:
         project = db.get(ProjectRequest, project_id)
         if project is None or normalize_email(project.email) != email:
             # Use the same response to avoid confirming whether an id/email pair exists.
-            return "If the project and email match, a verification message will be sent.", 200
+            return _localized_oauth_message(
+                title_key="aiConnections.emailSentTitle", title="Check your email",
+                message_key="aiConnections.claimRequestGeneric",
+                message="If the project and email match, a verification message will be sent.",
+            )
     try:
-        send_project_claim_invitation(project_id)
+        send_project_claim_invitation(project_id, language=request.form.get("language", "en"))
     except EmailDeliveryUnavailable:
         current_app.logger.warning("Project claim email could not be delivered")
-        return "Email delivery is temporarily unavailable. Please contact KNOWME Studio.", 503
-    return "If the project and email match, a verification message will be sent.", 200
+        return _localized_oauth_message(
+            title_key="aiConnections.emailSentTitle", title="Check your email",
+            message_key="aiConnections.claimEmailUnavailable",
+            message="Email delivery is temporarily unavailable. Please contact KNOWME Studio.", status=503,
+        )
+    return _localized_oauth_message(
+        title_key="aiConnections.emailSentTitle", title="Check your email",
+        message_key="aiConnections.claimRequestGeneric",
+        message="If the project and email match, a verification message will be sent.",
+    )
 
 
 @bp.post("/integrations/request-project-claims")
@@ -1024,7 +1052,7 @@ def request_project_claims_by_email():
             ).all()
         for project_id in project_ids:
             try:
-                send_project_claim_invitation(int(project_id))
+                send_project_claim_invitation(int(project_id), language=request.form.get("language", "en"))
             except EmailDeliveryUnavailable:
                 current_app.logger.warning("A project ownership email could not be delivered")
                 break
@@ -1035,12 +1063,20 @@ def request_project_claims_by_email():
                 )
                 break
 
-    return (
-        "If this email belongs to one or more KNOWME project requests, "
-        "a project verification message will be sent. Check your inbox and spam folder.",
-        200,
-        {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
-    )
+    flash({
+        "key": "aiConnections.flashClaimSent",
+        "fallback": (
+            "If this email belongs to one or more KNOWME project requests, "
+            "a project verification message will be sent. Check your inbox and spam folder."
+        ),
+    }, "success")
+    selected_client = request.form.get("client", "").strip().lower()
+    if selected_client not in {"chatgpt", "claude", "cursor", "other"}:
+        selected_client = ""
+    response = redirect(url_for("integrations.integrations_home", **({"client": selected_client} if selected_client else {})))
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    return response
 
 
 @bp.get("/integrations")
@@ -1152,14 +1188,17 @@ def request_agent_login():
     """Send a generic one-time sign-in message to an existing verified owner."""
     email = request.form.get("email", "")
     try:
-        issue_login_link(email)
+        issue_login_link(email, language=request.form.get("language", "en"))
     except EmailDeliveryUnavailable:
         current_app.logger.warning("Could not deliver KNOWME project-owner sign-in link")
-    flash(
-        "If this address belongs to a verified KNOWME project, a one-time sign-in link has been sent.",
-        "success",
-    )
-    return redirect(url_for("integrations.integrations_home"))
+    flash({
+        "key": "aiConnections.flashLoginSent",
+        "fallback": "If this address belongs to a verified KNOWME project, a one-time sign-in link has been sent.",
+    }, "success")
+    selected_client = request.form.get("client", "").strip().lower()
+    if selected_client not in {"chatgpt", "claude", "cursor", "other"}:
+        selected_client = ""
+    return redirect(url_for("integrations.integrations_home", **({"client": selected_client} if selected_client else {})))
 
 
 @bp.get("/integrations/projects/<int:project_id>/workspace")
@@ -1342,12 +1381,12 @@ def sketchfab_connect(project_id: int):
     client_id = os.getenv("SKETCHFAB_CLIENT_ID", "").strip()
     client_secret = os.getenv("SKETCHFAB_CLIENT_SECRET", "").strip()
     if not client_id or not client_secret:
-        flash("Sketchfab login is not configured by KNOWME Studio yet.", "warning")
+        _flash_ai_connections("flashSketchfabNotConfigured", "Sketchfab login is not configured by KNOWME Studio yet.", "warning")
         return redirect(url_for("integrations.integrations_home"))
     try:
         _sketchfab_fernet()
     except RuntimeError:
-        flash("Sketchfab token encryption is not configured. Please contact KNOWME Studio.", "warning")
+        _flash_ai_connections("flashSketchfabEncryptionMissing", "Sketchfab token encryption is not configured. Please contact KNOWME Studio.", "warning")
         return redirect(url_for("integrations.integrations_home"))
     state = secrets.token_urlsafe(32)
     session["knowme_sketchfab_oauth"] = {
@@ -1385,7 +1424,7 @@ def sketchfab_callback():
     if not _project_identity_grant(identity["id"], project_id):
         abort(403)
     if request.args.get("error"):
-        flash("Sketchfab authorization was cancelled.", "info")
+        _flash_ai_connections("flashSketchfabCancelled", "Sketchfab authorization was cancelled.", "info")
         return redirect(url_for("integrations.integrations_home"))
     code = request.args.get("code", "")
     if not code or len(code) > 2048:
@@ -1429,10 +1468,10 @@ def sketchfab_callback():
                 row.refresh_token_ciphertext = fernet.encrypt(refresh_token.encode("utf-8")).decode("ascii") if refresh_token else ""
                 row.expires_at = datetime.now(timezone.utc) + timedelta(seconds=expires_in)
             db.commit()
-        flash(f"Sketchfab account @{username} connected to project #{project_id}.", "success")
+        _flash_ai_connections("flashSketchfabConnected", "Your Sketchfab account is connected to this project.")
     except Exception as exc:
         current_app.logger.warning("Sketchfab OAuth connection failed: %s", type(exc).__name__)
-        flash("Could not connect Sketchfab. Check the app registration and try again.", "error")
+        _flash_ai_connections("flashSketchfabConnectFailed", "Could not connect Sketchfab. Check the app registration and try again.", "error")
     return redirect(url_for("integrations.integrations_home"))
 
 
@@ -1470,10 +1509,10 @@ def sketchfab_import_model(project_id: int, uid: str):
             project.selected_3d_models = selected
             db.commit()
         add_3d_asset(project_id, identity["id"], result["asset_id"])
-        flash(f"Imported {result['title']} from Sketchfab. It is now available to your AI Agent and website preview.", "success")
+        _flash_ai_connections("flashSketchfabImported", "The Sketchfab model was imported and is now available to your AI agent and website preview.")
     except Exception as exc:
         current_app.logger.warning("Sketchfab model import failed: %s", type(exc).__name__)
-        flash(str(exc)[:300] if isinstance(exc, (ValueError, RuntimeError)) else "Sketchfab model import failed. Try again.", "error")
+        _flash_ai_connections("flashSketchfabImportFailed", "Sketchfab model import failed. Check that the model is available and its license permits import, then try again.", "error")
     return redirect(url_for("integrations.integrations_home"))
 
 
@@ -1498,7 +1537,7 @@ def sketchfab_disconnect(project_id: int):
             abort(403)
         db.delete(row)
         db.commit()
-    flash("Sketchfab has been disconnected from this KNOWME project. Previously imported assets remain in the project with their license attribution.", "success")
+    _flash_ai_connections("flashSketchfabDisconnected", "Sketchfab has been disconnected from this KNOWME project. Previously imported assets remain with their license attribution.")
     return redirect(url_for("integrations.integrations_home"))
 
 
@@ -1552,6 +1591,7 @@ def agent_sketchfab_preview_asset(token: str, project_id: int, asset_id: str, fi
 def agent_logout():
     session.pop("agent_identity_id", None)
     session.pop("agent_pending_oauth", None)
+    flash({"key": "aiConnections.flashSignedOut", "fallback": "You have signed out of this browser."}, "success")
     return redirect(url_for("integrations.integrations_home"))
 
 
@@ -1588,6 +1628,7 @@ def revoke_connection(client_id: str, project_id: int):
             OAuthAuthorizationCode.consumed_at.is_(None),
         ).values(consumed_at=now))
         db.commit()
+    flash({"key": "aiConnections.flashClientDisconnected", "fallback": "The AI connection has been disconnected."}, "success")
     return redirect(url_for("integrations.integrations_home"))
 
 
@@ -1622,6 +1663,7 @@ def revoke_project_grant(project_id: int):
             OAuthAuthorizationCode.consumed_at.is_(None),
         ).values(consumed_at=now))
         db.commit()
+    flash({"key": "aiConnections.flashProjectRevoked", "fallback": "All AI access to this project has been revoked."}, "success")
     return redirect(url_for("integrations.integrations_home"))
 
 

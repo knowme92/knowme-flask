@@ -13,3 +13,6 @@ instance/agent-assets/
 # Local Python environments
 .venv*/
 venv/
+
+# Private customer uploads and generated website packages
+instance/project_uploads/

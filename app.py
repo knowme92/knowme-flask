@@ -1743,7 +1743,7 @@ def start_project():
             from integrations.claims import send_project_claim_invitation
 
             agent_claim_email_sent = bool(
-                send_project_claim_invitation(project_id)
+                send_project_claim_invitation(project_id, language=request.form.get("language", "en"))
             )
         except Exception as error:
             app.logger.warning(

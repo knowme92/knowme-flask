@@ -39,12 +39,14 @@ bp = Blueprint("integrations", __name__)
 _CIMD_CACHE: dict[str, tuple[float, dict]] = {}
 _CIMD_CACHE_LOCK = threading.Lock()
 
-LOGIN_TEMPLATE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Connect an AI Agent — KNOWME</title><style>body{font-family:Arial,sans-serif;background:#0b1220;color:#eaf1fb;display:grid;min-height:100vh;place-items:center;margin:0}.card{width:min(92vw,520px);background:#151f30;border:1px solid #30415a;border-radius:18px;padding:28px;box-sizing:border-box}input,button{width:100%;box-sizing:border-box;padding:13px;border-radius:9px;margin-top:12px}input{background:#0d1727;border:1px solid #40536d;color:white}button{border:0;background:#367fd0;color:white;font-weight:700;cursor:pointer}.muted{color:#adbdcf;font-size:13px;line-height:1.6}.error{color:#ffb5b5}</style></head><body><main class="card"><h1>Connect your AI to KNOWME</h1><p class="muted">Enter the verified email address used for your KNOWME project. We will send a one-time sign-in link. No password is required.</p>{% if message %}<p class="error">{{ message }}</p>{% endif %}<form method="post" action="{{ url_for('integrations.oauth_login_link') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><label for="email">Project email</label><input id="email" name="email" type="email" maxlength="254" autocomplete="email" required><button type="submit">Send sign-in link</button></form><p class="muted">You must first verify the email sent after submitting your Start Project request.</p></main></body></html>"""
+LOGIN_TEMPLATE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><title data-i18n="aiConnections.oauthLoginTitle">Connect your AI to KNOWME</title><style>body{font-family:Arial,sans-serif;background:#0b1220;color:#eaf1fb;display:grid;min-height:100vh;place-items:center;margin:0}.card{width:min(92vw,520px);background:#151f30;border:1px solid #30415a;border-radius:18px;padding:28px;box-sizing:border-box}input,button{width:100%;box-sizing:border-box;padding:13px;border-radius:9px;margin-top:12px}input{background:#0d1727;border:1px solid #40536d;color:white}button{border:0;background:#367fd0;color:white;font-weight:700;cursor:pointer}.muted{color:#adbdcf;font-size:13px;line-height:1.6}.error{color:#ffb5b5}.language-switcher{position:fixed;top:16px;right:16px;display:flex;gap:6px}.lang-btn{width:auto;margin:0;padding:8px 10px;background:#24364f}</style></head><body><nav class="language-switcher" aria-label="Language selection" data-i18n-aria-label="aiConnections.languageSelection"><button type="button" class="lang-btn" data-lang="en">EN</button><button type="button" class="lang-btn" data-lang="ru">RU</button><button type="button" class="lang-btn" data-lang="hy">HY</button></nav><main class="card"><h1 data-i18n="aiConnections.oauthLoginTitle">Connect your AI to KNOWME</h1><p class="muted" data-i18n="aiConnections.oauthLoginLead">Enter the verified email address used for your KNOWME project. We will send a one-time sign-in link. No password is required.</p>{% if message %}<p class="error" data-i18n="{{ message_key }}">{{ message }}</p>{% endif %}<form method="post" action="{{ url_for('integrations.oauth_login_link') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="language" value="en" data-language-field><label for="email" data-i18n="aiConnections.projectEmail">Project email</label><input id="email" name="email" type="email" maxlength="254" autocomplete="email" required placeholder="you@example.com" data-i18n-placeholder="aiConnections.emailPlaceholder" data-ai-validation="email"><button type="submit" data-i18n="aiConnections.oauthSendLogin">Send sign-in link</button></form><p class="muted" data-i18n="aiConnections.verifyEmailFirst">You must first verify the email sent after submitting your Start Project request.</p></main><script src="{{ url_for('static', filename='script.js') }}?v=20261207-ai-connections-i18n-1"></script></body></html>"""
 
-LOGIN_VERIFY_TEMPLATE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><title>Confirm KNOWME Sign-in</title><style>body{font-family:Arial;background:#0b1220;color:#eaf1fb;padding:40px;line-height:1.6}.card{max-width:620px;margin:auto;background:#151f30;padding:28px;border-radius:16px;border:1px solid #30415a}button{padding:12px 18px;background:#367fd0;color:#fff;border:0;border-radius:8px;font-weight:700;cursor:pointer}</style></head><body><main class="card"><h1>Confirm sign-in</h1><p>Click below to finish signing in to KNOWME Studio. This step prevents link scanners from consuming your one-time sign-in link.</p><form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit">Continue to KNOWME</button></form></main></body></html>"""
+LOGIN_VERIFY_TEMPLATE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><title data-i18n="aiConnections.oauthVerifyTitle">Confirm KNOWME sign-in</title><style>body{font-family:Arial;background:#0b1220;color:#eaf1fb;padding:40px;line-height:1.6}.card{max-width:620px;margin:auto;background:#151f30;padding:28px;border-radius:16px;border:1px solid #30415a}button{padding:12px 18px;background:#367fd0;color:#fff;border:0;border-radius:8px;font-weight:700;cursor:pointer}.language-switcher{position:fixed;top:16px;right:16px;display:flex;gap:6px}.lang-btn{width:auto;margin:0;padding:8px 10px;background:#24364f}</style></head><body><nav class="language-switcher" aria-label="Language selection" data-i18n-aria-label="aiConnections.languageSelection"><button type="button" class="lang-btn" data-lang="en">EN</button><button type="button" class="lang-btn" data-lang="ru">RU</button><button type="button" class="lang-btn" data-lang="hy">HY</button></nav><main class="card"><h1 data-i18n="aiConnections.oauthVerifyTitle">Confirm sign-in</h1><p data-i18n="aiConnections.oauthVerifyLead">Click below to finish signing in to KNOWME Studio. This step prevents link scanners from consuming your one-time sign-in link.</p><form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" data-i18n="aiConnections.continueKnowme">Continue to KNOWME</button></form></main><script src="{{ url_for('static', filename='script.js') }}?v=20261207-ai-connections-i18n-1"></script></body></html>"""
+
+CONSENT_TEMPLATE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><title data-i18n="aiConnections.oauthConsentTitle">Authorize AI Agent — KNOWME</title><style>body{font-family:Arial,sans-serif;background:#0b1220;color:#eaf1fb;display:grid;min-height:100vh;place-items:center;margin:0}.card{width:min(94vw,640px);background:#151f30;border:1px solid #30415a;border-radius:18px;padding:28px;box-sizing:border-box}select,button{width:100%;box-sizing:border-box;padding:12px;border-radius:9px;margin:8px 0 16px}select{background:#0d1727;color:white;border:1px solid #40536d}button{border:0;background:#367fd0;color:white;font-weight:700;cursor:pointer}.scope{display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-bottom:1px solid #29394f}.muted{color:#adbdcf;font-size:13px;line-height:1.6}.warning{color:#fbd38d}.language-switcher{position:fixed;top:16px;right:16px;display:flex;gap:6px}.lang-btn{width:auto;margin:0;padding:8px 10px;background:#24364f}</style></head><body><nav class="language-switcher" aria-label="Language selection" data-i18n-aria-label="aiConnections.languageSelection"><button type="button" class="lang-btn" data-lang="en">EN</button><button type="button" class="lang-btn" data-lang="ru">RU</button><button type="button" class="lang-btn" data-lang="hy">HY</button></nav><main class="card"><h1 data-i18n="aiConnections.authorizeClient" data-i18n-params='{ "client": "{{ client.client_name }}" }'>Authorize {{ client.client_name }}</h1><p class="muted" data-i18n="aiConnections.authorizeLead">This external AI client is requesting access to one KNOWME project. Choose the project and approve only the permissions you want to grant.</p><form method="post" action="{{ url_for('integrations.oauth_authorize_decision') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><label for="project_id" data-i18n="aiConnections.chooseProject">Project</label><select name="project_id" id="project_id" required>{% for item in projects %}<option value="{{ item.project_request_id }}" data-i18n="aiConnections.projectOption" data-i18n-params='{ "id": {{ item.project_request_id }}, "type": "{{ item.website_type }}", "style": "{{ item.design_style }}" }'>Project request #{{ item.project_request_id }} — {{ item.website_type }} / {{ item.design_style }}</option>{% endfor %}</select><h3 data-i18n="aiConnections.requestedPermissions">Requested permissions</h3>{% for scope in requested_scopes %}<label class="scope"><input type="checkbox" name="scope" value="{{ scope }}" checked> <span><strong>{{ scope }}</strong> <span data-i18n="aiConnections.scopes.{{ scope }}"></span></span></label>{% endfor %}<p class="muted warning" data-i18n="aiConnections.permissionWarning">Do not approve permissions you do not understand. You can revoke the connection later from KNOWME Integrations.</p><button type="submit" data-i18n="aiConnections.approvePermissions">Approve selected permissions</button></form></main><script src="{{ url_for('static', filename='script.js') }}?v=20261207-ai-connections-i18n-1"></script></body></html>"""
 
 
-CONSENT_TEMPLATE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Authorize AI Agent — KNOWME</title><style>body{font-family:Arial,sans-serif;background:#0b1220;color:#eaf1fb;display:grid;min-height:100vh;place-items:center;margin:0}.card{width:min(94vw,640px);background:#151f30;border:1px solid #30415a;border-radius:18px;padding:28px;box-sizing:border-box}select,button{width:100%;box-sizing:border-box;padding:12px;border-radius:9px;margin:8px 0 16px}select{background:#0d1727;color:white;border:1px solid #40536d}button{border:0;background:#367fd0;color:white;font-weight:700;cursor:pointer}.scope{display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-bottom:1px solid #29394f}.muted{color:#adbdcf;font-size:13px;line-height:1.6}.warning{color:#fbd38d}</style></head><body><main class="card"><h1>Authorize {{ client.client_name }}</h1><p class="muted">This external AI client is requesting access to one KNOWME project. Choose the project and approve only the permissions you want to grant.</p><form method="post" action="{{ url_for('integrations.oauth_authorize_decision') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><label for="project_id">Project</label><select name="project_id" id="project_id" required>{% for item in projects %}<option value="{{ item.project_request_id }}">Project request #{{ item.project_request_id }} — {{ item.website_type }} / {{ item.design_style }}</option>{% endfor %}</select><h3>Requested permissions</h3>{% for scope in requested_scopes %}<label class="scope"><input type="checkbox" name="scope" value="{{ scope }}" checked> <span>{{ scope }}</span></label>{% endfor %}<p class="muted warning">Do not approve permissions you do not understand. You can revoke the connection later from KNOWME Integrations.</p><button type="submit">Approve selected permissions</button></form></main></body></html>"""
+OAUTH_MESSAGE_TEMPLATE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><title data-i18n="{{ title_key }}">{{ title }}</title><style>body{font-family:Arial,sans-serif;background:#0b1220;color:#eaf1fb;display:grid;min-height:100vh;place-items:center;margin:0}.card{width:min(92vw,620px);background:#151f30;border:1px solid #30415a;border-radius:18px;padding:28px;box-sizing:border-box}.muted{color:#adbdcf;font-size:15px;line-height:1.6}.language-switcher{position:fixed;top:16px;right:16px;display:flex;gap:6px}.lang-btn{width:auto;margin:0;padding:8px 10px;background:#24364f;color:white;border:0;border-radius:8px}</style></head><body><nav class="language-switcher" aria-label="Language selection" data-i18n-aria-label="aiConnections.languageSelection"><button type="button" class="lang-btn" data-lang="en">EN</button><button type="button" class="lang-btn" data-lang="ru">RU</button><button type="button" class="lang-btn" data-lang="hy">HY</button></nav><main class="card"><h1 data-i18n="{{ title_key }}">{{ title }}</h1><p class="muted" data-i18n="{{ message_key }}">{{ message }}</p>{% if detail_key %}<p class="muted" data-i18n="{{ detail_key }}">{{ detail }}</p>{% endif %}{% if link_url %}<a href="{{ link_url }}" data-i18n="{{ link_key }}">{{ link_label }}</a>{% endif %}</main><script src="{{ url_for('static', filename='script.js') }}?v=20261207-ai-connections-i18n-1"></script></body></html>"""
 
 
 def _oauth_error(error: str, description: str = "", status: int = 400):
@@ -55,6 +57,27 @@ def _oauth_error(error: str, description: str = "", status: int = 400):
     response.status_code = status
     response.headers["Cache-Control"] = "no-store"
     response.headers["Pragma"] = "no-cache"
+    return response
+
+
+def _localized_oauth_message(*, title_key: str, title: str, message_key: str, message: str,
+                             status: int = 200, detail_key: str = "", detail: str = "",
+                             link_url: str = "", link_key: str = "", link_label: str = ""):
+    response = current_app.make_response(render_template_string(
+        OAUTH_MESSAGE_TEMPLATE,
+        title_key=title_key,
+        title=title,
+        message_key=message_key,
+        message=message,
+        detail_key=detail_key,
+        detail=detail,
+        link_url=link_url,
+        link_key=link_key,
+        link_label=link_label,
+    ))
+    response.status_code = status
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Referrer-Policy"] = "no-referrer"
     return response
 
 
@@ -405,7 +428,7 @@ def oauth_authorize():
     session["agent_pending_oauth"] = pending
     identity = _get_identity()
     if identity is None:
-        return render_template_string(LOGIN_TEMPLATE, message=None)
+        return render_template_string(LOGIN_TEMPLATE, message=None, message_key="")
 
     with SessionLocal() as db:
         grants = db.scalars(
@@ -425,10 +448,16 @@ def oauth_authorize():
                     "allowed_scopes": grant.allowed_scopes or [],
                 })
     if not project_rows:
-        return render_template_string(
-            "<!doctype html><html><body><h2>No verified project is connected to this email.</h2><p>Submit a Start Project request and verify its email first.</p><a href='{{ url }}'>Start Project</a></body></html>",
-            url=f"{settings.site_url}/start-project",
-        ), 403
+        return _localized_oauth_message(
+            title_key="aiConnections.noVerifiedProject",
+            title="No verified project is connected to this email.",
+            message_key="aiConnections.verifyThenStart",
+            message="Submit a Start Project request and verify its email first.",
+            status=403,
+            link_url=f"{settings.site_url}/start-project",
+            link_key="aiConnections.startProject",
+            link_label="Start a website project",
+        )
     return render_template_string(
         CONSENT_TEMPLATE,
         client=client,
@@ -449,14 +478,24 @@ def oauth_login_link():
     if pending is None:
         return _oauth_error("invalid_request", "There is no pending authorization request")
     email = request.form.get("email", "")
+    language = request.form.get("language", "en").strip().lower()
+    if language not in {"en", "hy", "ru"}:
+        language = "en"
     try:
-        issue_login_link(email)
+        issue_login_link(email, language=language)
     except EmailDeliveryUnavailable:
         current_app.logger.warning("Could not deliver external-agent sign-in link")
-        return render_template_string(LOGIN_TEMPLATE, message="Email delivery is temporarily unavailable. Please try again later."), 503
+        return render_template_string(
+            LOGIN_TEMPLATE,
+            message="Email delivery is temporarily unavailable. Please try again later.",
+            message_key="aiConnections.oauthLoginDeliveryError",
+        ), 503
     # Generic response prevents account/email enumeration.
-    return render_template_string(
-        "<!doctype html><html><body style='font-family:Arial;background:#0b1220;color:#eaf1fb;padding:40px'><h2>Check your email</h2><p>If this email belongs to a verified KNOWME project, a one-time sign-in link has been sent.</p></body></html>"
+    return _localized_oauth_message(
+        title_key="aiConnections.emailSentTitle",
+        title="Check your email",
+        message_key="aiConnections.emailSentBody",
+        message="If this email belongs to a verified KNOWME project, a one-time sign-in link has been sent.",
     )
 
 
@@ -468,7 +507,11 @@ def oauth_magic_login(token: str):
         with SessionLocal() as db:
             row = db.scalar(select(AgentLoginToken).where(AgentLoginToken.token_hash == token_digest(token)))
             if row is None or row.consumed_at is not None or as_utc(row.expires_at) <= utcnow():
-                return "This sign-in link is invalid, expired or already used.", 400
+                return _localized_oauth_message(
+                    title_key="aiConnections.oauthVerifyTitle", title="Confirm sign-in",
+                    message_key="aiConnections.invalidLoginLink",
+                    message="This sign-in link is invalid, expired or already used.", status=400,
+                )
         response = current_app.make_response(render_template_string(LOGIN_VERIFY_TEMPLATE))
         response.headers["Cache-Control"] = "no-store"
         response.headers["Referrer-Policy"] = "no-referrer"
@@ -477,7 +520,11 @@ def oauth_magic_login(token: str):
     try:
         identity = consume_login_link(token)
     except ClaimError:
-        return "This sign-in link is invalid, expired or already used.", 400
+        return _localized_oauth_message(
+            title_key="aiConnections.oauthVerifyTitle", title="Confirm sign-in",
+            message_key="aiConnections.invalidLoginLink",
+            message="This sign-in link is invalid, expired or already used.", status=400,
+        )
     session["agent_identity_id"] = identity.id
     session.permanent = True
     pending = _pending_oauth_args()

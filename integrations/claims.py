@@ -27,7 +27,7 @@ class ClaimError(ValueError):
     pass
 
 
-def send_project_claim_invitation(project_request_id: int) -> bool:
+def send_project_claim_invitation(project_request_id: int, language: str = "en") -> bool:
     """Create and email a one-time claim link for a newly submitted project.
 
     Call this after the ProjectRequest transaction commits. A delivery failure
@@ -52,7 +52,7 @@ def send_project_claim_invitation(project_request_id: int) -> bool:
         db.commit()
 
     try:
-        send_project_claim_email(email, raw_token, int(project_request_id))
+        send_project_claim_email(email, raw_token, int(project_request_id), language=language)
     except Exception:
         with SessionLocal() as db:
             row = db.scalar(select(ProjectEmailClaim).where(ProjectEmailClaim.token_hash == token_digest(raw_token)))
@@ -119,7 +119,7 @@ def consume_project_claim(raw_token: str) -> AgentIdentity:
         return identity
 
 
-def issue_login_link(email_input: str) -> bool:
+def issue_login_link(email_input: str, language: str = "en") -> bool:
     """Send a magic login link only for a previously email-verified identity."""
     try:
         email = normalize_email(email_input)
@@ -144,7 +144,7 @@ def issue_login_link(email_input: str) -> bool:
             expires_at=now + timedelta(minutes=settings.login_token_minutes),
         ))
         db.commit()
-    send_login_link(identity_email, raw_token)
+    send_login_link(identity_email, raw_token, language=language)
     return True
 
 
