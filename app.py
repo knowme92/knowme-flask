@@ -67,12 +67,15 @@ load_dotenv()
 # OPENROUTER CONFIGURATION
 # =========================================================
 
-# Shared KNOWME AI chat keeps using the existing key.
+# Shared KNOWME AI chat uses the existing OpenRouter key.
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")
 
-# Start Project Website Builder uses a separate OpenRouter key so its usage
-# and limits can be managed independently from the shared site chat.
-START_PROJECT_OPENROUTER_API_KEY = os.getenv("START_PROJECT_OPENROUTER_API_KEY")
+# Start Project uses a dedicated key when available.
+# Otherwise, it reuses the existing shared OpenRouter key.
+START_PROJECT_OPENROUTER_API_KEY = (
+    os.getenv("START_PROJECT_OPENROUTER_API_KEY", "").strip()
+    or OPENROUTER_API_KEY
+)
 
 OPENROUTER_API_URL = (
     "https://openrouter.ai/api/v1/chat/completions"
