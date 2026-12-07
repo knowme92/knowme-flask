@@ -377,8 +377,11 @@
                     <input type="hidden" name="budget" value="discuss">
                     <input type="hidden" name="deadline" value="flexible">
                     <input type="hidden" name="description" value="">
+                    <input type="hidden" name="language" value="en" data-language-field>
                     <input type="hidden" name="ai_blueprint" value="" id="spAiBlueprintPayload">
                     <input type="hidden" name="website_html" value="" id="spAiWebsiteHtmlPayload">
+                    <input type="hidden" name="website_css" value="" id="spAiWebsiteCssPayload">
+                    <input type="hidden" name="website_js" value="" id="spAiWebsiteJsPayload">
                     <div id="spAiHiddenProjectFields" hidden></div>
 
                     {% if turnstile_site_key %}
@@ -422,5 +425,5 @@
     </div>
 </section>
 
-<script type="module" src="{{ url_for('static', filename='js/start_project_3d.js') }}?v=20261206-agent-chat-2"></script>
+<script type="module" src="{{ url_for('static', filename='js/start_project_3d.js') }}?v=20261207-generation-readiness-1"></script>
 {% endblock %}

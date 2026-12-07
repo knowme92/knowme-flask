@@ -55,6 +55,7 @@ def init_app(app, *, csrf=None, limiter=None) -> None:
     if limiter is not None:
         for endpoint, limit in (
             ("integrations.request_project_claim", "3 per hour"),
+            ("integrations.request_project_claims_by_email", "3 per hour"),
             ("integrations.request_agent_login", "5 per hour"),
             ("integrations.integrations_home", "60 per minute"),
             ("integrations.agent_project_workspace", "30 per minute"),

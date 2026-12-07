@@ -1,0 +1,11 @@
+# Official Model Context Protocol Python SDK v2; supports Streamable HTTP.
+mcp==2.3.0
+
+# Used by the authenticated MCP-to-Flask internal API client.
+httpx>=0.28,<1
+
+# Environment loading for local service development.
+python-dotenv==1.2.3
+
+# ASGI production server for Render.
+uvicorn[standard]>=0.35,<1

@@ -2322,6 +2322,7 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
     let generatedImageDataUrl = "";
     let isSending = false;
     let isSubmitting = false;
+    let submissionComplete = false;
     let hasAiDesign = false;
     let currentPreviewHtml = "";
     let currentSite = { html: "", css: "", js: "" };
@@ -2815,6 +2816,28 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
         };
     }
 
+    function canSubmitStartProject({ hasAiDesign, currentSite, conversation, isSubmitting, submissionComplete }) {
+        return Boolean(
+            !isSubmitting
+            && !submissionComplete
+            && hasAiDesign
+            && normalizeWebsiteFiles(currentSite)
+            && Array.isArray(conversation)
+            && conversation.some((item) => item && item.role === "user")
+        );
+    }
+
+    function syncVortexSubmitState() {
+        if (!vortexButton) return;
+        vortexButton.disabled = !canSubmitStartProject({
+            hasAiDesign,
+            currentSite,
+            conversation,
+            isSubmitting,
+            submissionComplete
+        });
+    }
+
     function renderGeneratedSitePreview() {
         if (!previewFrame || !currentSite.html) return;
 
@@ -2979,6 +3002,11 @@ p{margin:0;color:#a8bad3}
         }
 
         const requestMode = classifyBuilderIntent(text);
+        if (requestMode === "build") {
+            // A new build must finish successfully before the handoff can be sent.
+            hasAiDesign = false;
+            syncVortexSubmitState();
+        }
         dismissInitialGuide();
         isSending = true;
         if (sendButton) sendButton.disabled = true;
@@ -3058,7 +3086,7 @@ p{margin:0;color:#a8bad3}
             design = normalized || design;
             currentSite = generatedSite;
             hasAiDesign = true;
-            if (vortexButton) vortexButton.disabled = false;
+            syncVortexSubmitState();
             renderBlueprint();
             renderPreview();
             progress?.complete();
@@ -3225,8 +3253,8 @@ p{margin:0;color:#a8bad3}
 
     projectForm.addEventListener("submit", async (event) => {
         event.preventDefault();
-        if (isSubmitting) return;
-        if (!hasAiDesign || !conversation.some((item) => item.role === "user")) {
+        if (isSubmitting || submissionComplete) return;
+        if (!canSubmitStartProject({ hasAiDesign, currentSite, conversation, isSubmitting, submissionComplete })) {
             if (vortexStatus) vortexStatus.textContent = t("vortexNeedDesign");
             return;
         }
@@ -3235,8 +3263,8 @@ p{margin:0;color:#a8bad3}
         if (!currentPreviewHtml) renderPreview();
         prepareVortexPayload();
         isSubmitting = true;
+        syncVortexSubmitState();
         if (vortexButton) {
-            vortexButton.disabled = true;
             const label = vortexButton.querySelector("[data-sp-ai-i18n='vortexSubmit']");
             if (label) label.textContent = t("vortexSending");
         }
@@ -3264,20 +3292,21 @@ p{margin:0;color:#a8bad3}
             if (payload.agent_access_enabled === true) {
                 renderExternalAgentAccessNotice(payload.agent_claim_email_sent === true);
             }
+            submissionComplete = true;
+            syncVortexSubmitState();
             if (vortexButton) {
                 const label = vortexButton.querySelector("[data-sp-ai-i18n='vortexSubmit']");
                 if (label) label.textContent = t("vortexSubmit");
-                vortexButton.disabled = true;
             }
         } catch (error) {
             if (vortexStatus) vortexStatus.textContent = error.message || t("vortexFailure");
             if (vortexButton) {
                 const label = vortexButton.querySelector("[data-sp-ai-i18n='vortexSubmit']");
                 if (label) label.textContent = t("vortexSubmit");
-                vortexButton.disabled = false;
             }
         } finally {
             isSubmitting = false;
+            syncVortexSubmitState();
         }
     });
 
@@ -3535,7 +3564,7 @@ p{margin:0;color:#a8bad3}
     initBuilderButtonThreeFx();
 
     // Initial concept, respecting any fields restored after a server-side form error.
-    if (vortexButton) vortexButton.disabled = true;
+    syncVortexSubmitState();
     syncDesignFromProjectForm();
     renderBlueprint();
     renderPreview();

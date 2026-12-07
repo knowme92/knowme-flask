@@ -1,6 +1,12 @@
 import base64
 import hashlib
+import json
+import os
 import unittest
+from datetime import datetime, timezone
+from types import SimpleNamespace
+from urllib.parse import parse_qs, urlsplit
+from unittest.mock import patch
 
 try:
     import flask  # noqa: F401
@@ -8,11 +14,45 @@ except ImportError:  # pragma: no cover - exercised in the full Flask environmen
     flask = None
 
 if flask is not None:
+    from integrations.config import IntegrationSettings
     from integrations.security import pkce_s256_matches, validate_redirect_uri, redirect_uri_matches
+
+try:
+    import httpx as _httpx
+    import httpx2 as _httpx2
+    from mcp.client.session import ClientSession as _MCPClientSession
+    from mcp.client.streamable_http import streamable_http_client as _streamable_http_client
+except ImportError:  # pragma: no cover - exercised only in the MCP service environment
+    _MCP_AVAILABLE = False
+else:
+    _MCP_AVAILABLE = True
 
 
 @unittest.skipIf(flask is None, "Requires Flask app dependencies; unavailable in this minimal test environment")
 class OAuthSecurityTests(unittest.TestCase):
+    def test_configured_scopes_do_not_implicitly_enable_offline_access(self):
+        with patch.dict(os.environ, {
+            "KNOWME_AGENT_SCOPES": "projects:read",
+        }, clear=True):
+            configured = IntegrationSettings.from_env()
+
+        self.assertEqual(configured.allowed_scopes, ("projects:read",))
+
+    def test_internal_api_rejects_public_plain_http(self):
+        with patch.dict(os.environ, {
+            "KNOWME_INTERNAL_API_BASE_URL": "http://api.example.com",
+        }, clear=True):
+            with self.assertRaisesRegex(RuntimeError, "must use HTTPS"):
+                IntegrationSettings.from_env()
+
+    def test_internal_api_allows_private_service_http(self):
+        with patch.dict(os.environ, {
+            "KNOWME_INTERNAL_API_BASE_URL": "http://knowme-flask:5000",
+        }, clear=True):
+            configured = IntegrationSettings.from_env()
+
+        self.assertEqual(configured.internal_api_base_url, "http://knowme-flask:5000")
+
     def test_https_redirect_is_allowed(self):
         self.assertTrue(validate_redirect_uri("https://agent.example/callback"))
 
@@ -47,6 +87,536 @@ class OAuthSecurityTests(unittest.TestCase):
         challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
         self.assertTrue(pkce_s256_matches(verifier, challenge))
         self.assertFalse(pkce_s256_matches(verifier, "b" * 43))
+
+
+@unittest.skipIf(flask is None, "Requires Flask app dependencies; unavailable in this minimal test environment")
+class OAuthEndToEndTests(unittest.TestCase):
+    """Exercise OAuth and internal Flask routes against an isolated SQLite DB."""
+
+    @classmethod
+    def setUpClass(cls):
+        from flask import Flask
+        from sqlalchemy import create_engine
+        from sqlalchemy.orm import sessionmaker
+        from sqlalchemy.pool import StaticPool
+
+        from database import Base
+        from integrations import oauth, routes
+        from integrations.config import settings
+        from integrations.services import project_service, token_service
+        import models as knowme_models
+
+        cls.Flask = Flask
+        cls.Base = Base
+        cls.oauth = oauth
+        cls.routes = routes
+        cls.settings = settings
+        cls.project_service = project_service
+        cls.token_service = token_service
+        cls.ProjectRequest = knowme_models.ProjectRequest
+        cls.engine = create_engine(
+            "sqlite://",
+            connect_args={"check_same_thread": False},
+            poolclass=StaticPool,
+        )
+        cls.session_factory = sessionmaker(bind=cls.engine, expire_on_commit=False)
+        cls.previous_settings = settings._value
+        scopes = (
+            "projects:read", "sites:read", "sites:write", "assets:read",
+            "assets:write", "publish:request", "offline_access",
+        )
+        settings._value = SimpleNamespace(
+            site_url="https://knowme.example.test",
+            mcp_resource_url="http://127.0.0.1:8000/mcp",
+            internal_api_secret="test-internal-shared-secret-with-over-32-chars",
+            token_pepper="test-token-pepper-independent-and-over-32-chars",
+            access_token_seconds=3600,
+            refresh_token_days=30,
+            oauth_code_seconds=180,
+            allowed_scopes=scopes,
+            asset_catalog=({
+                "id": "test-model", "title": "Test model", "category": "space",
+                "description": "Test asset", "license": "CC0", "file": "models/test.glb",
+                "format": "glb", "source_url": "https://example.test/model",
+            },),
+        )
+        cls.patches = [
+            patch.object(oauth, "SessionLocal", cls.session_factory),
+            patch.object(routes, "SessionLocal", cls.session_factory),
+            patch.object(project_service, "SessionLocal", cls.session_factory),
+            patch.object(token_service, "SessionLocal", cls.session_factory),
+        ]
+        for item in cls.patches:
+            item.start()
+
+    @classmethod
+    def tearDownClass(cls):
+        for item in cls.patches:
+            item.stop()
+        cls.settings._value = cls.previous_settings
+        cls.engine.dispose()
+
+    def setUp(self):
+        self.Base.metadata.drop_all(self.engine)
+        self.Base.metadata.create_all(self.engine)
+        self.app = self.Flask("knowme_oauth_e2e_test")
+        self.app.config.update(TESTING=True, SECRET_KEY="test-session-secret-not-for-production")
+        self.app.jinja_env.globals["csrf_token"] = lambda: "test-csrf-token"
+        self.app.register_blueprint(self.oauth.bp)
+        self.client = self.app.test_client()
+        self.scopes = list(self.settings.allowed_scopes)
+        self.identity_id, self.project_id = self._create_owner("owner@example.test", "Owner project")
+
+    def _create_owner(self, email, description):
+        from integrations.models import AgentIdentity, AgentProjectGrant
+
+        with self.session_factory() as db:
+            project = self.ProjectRequest(
+                full_name="Test Owner", email=email, website_type="portfolio",
+                website_goal="promote", design_style="modern", pages_scope="single",
+                budget="test", deadline="test", description=description,
+            )
+            identity = AgentIdentity(
+                email=email, email_normalized=email, email_verified_at=datetime.now(timezone.utc),
+            )
+            db.add_all([project, identity])
+            db.flush()
+            db.add(AgentProjectGrant(
+                identity_id=identity.id, project_request_id=project.id,
+                allowed_scopes=self.scopes if hasattr(self, "scopes") else list(self.settings.allowed_scopes),
+            ))
+            db.commit()
+            return identity.id, project.id
+
+    def _register_client(self):
+        invalid = self.client.post("/oauth/register", json={
+            "client_name": "Invalid client metadata",
+            "redirect_uris": ["http://127.0.0.1:48765/callback"],
+            "grant_types": ["authorization_code"],
+            "response_types": ["code", "token"],
+            "token_endpoint_auth_method": "none",
+        })
+        self.assertEqual(invalid.status_code, 400)
+        response = self.client.post("/oauth/register", json={
+            "client_name": "Test MCP client",
+            "redirect_uris": ["http://127.0.0.1:48765/callback"],
+            "grant_types": ["authorization_code", "refresh_token"],
+            "response_types": ["code"],
+            "token_endpoint_auth_method": "none",
+        })
+        self.assertEqual(response.status_code, 201, response.get_data(as_text=True))
+        return response.get_json()["client_id"]
+
+    def _authorization_code(self, client_id, identity_id, project_id, scopes=None):
+        verifier = "test-verifier-0123456789-abcdefghijklmnopqrstuvwxyz-ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+        challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode("ascii")).digest()).rstrip(b"=").decode("ascii")
+        scope_list = list(scopes or self.scopes)
+        with self.client.session_transaction() as session:
+            session["agent_identity_id"] = identity_id
+        params = {
+            "response_type": "code", "client_id": client_id,
+            "redirect_uri": "http://127.0.0.1:48765/callback",
+            "state": "state-from-client-123", "code_challenge": challenge,
+            "code_challenge_method": "S256", "resource": self.settings.mcp_resource_url,
+            "scope": " ".join(scope_list),
+        }
+        consent = self.client.get("/oauth/authorize", query_string=params)
+        self.assertEqual(consent.status_code, 200, consent.get_data(as_text=True))
+        self.assertIn(b"Authorize Test MCP client", consent.data)
+        decision = self.client.post("/oauth/authorize/decision", data={
+            "project_id": str(project_id), "scope": scope_list,
+        })
+        self.assertEqual(decision.status_code, 302, decision.get_data(as_text=True))
+        callback = urlsplit(decision.headers["Location"])
+        values = parse_qs(callback.query)
+        self.assertEqual(callback.scheme, "http")
+        self.assertEqual(callback.hostname, "127.0.0.1")
+        self.assertEqual(values.get("state"), [params["state"]])
+        self.assertIn("code", values)
+        return values["code"][0], verifier
+
+    def _exchange(self, client_id, code, verifier, redirect_uri="http://127.0.0.1:48765/callback"):
+        return self.client.post("/oauth/token", data={
+            "grant_type": "authorization_code", "client_id": client_id,
+            "code": code, "redirect_uri": redirect_uri,
+            "code_verifier": verifier, "resource": self.settings.mcp_resource_url,
+        })
+
+    def test_authorization_code_pkce_refresh_rotation_and_revocation(self):
+        from integrations.models import OAuthAccessToken, OAuthRefreshToken
+        from integrations.services.token_service import validate_access_token
+
+        client_id = self._register_client()
+        challenge = base64.urlsafe_b64encode(hashlib.sha256(b"x" * 64).digest()).rstrip(b"=").decode()
+        invalid_state = self.client.get("/oauth/authorize", query_string={
+            "response_type": "code", "client_id": client_id,
+            "redirect_uri": "http://127.0.0.1:48765/callback",
+            "state": "", "code_challenge": challenge,
+            "code_challenge_method": "S256", "resource": self.settings.mcp_resource_url,
+            "scope": "projects:read",
+        })
+        self.assertEqual(invalid_state.status_code, 400)
+        bad_redirect = self.client.get("/oauth/authorize", query_string={
+            "response_type": "code", "client_id": client_id,
+            "redirect_uri": "http://127.0.0.1:48765/attacker",
+            "state": "test-state", "code_challenge": challenge,
+            "code_challenge_method": "S256", "resource": self.settings.mcp_resource_url,
+            "scope": "projects:read",
+        })
+        self.assertEqual(bad_redirect.status_code, 400)
+        bad_scope = self.client.get("/oauth/authorize", query_string={
+            "response_type": "code", "client_id": client_id,
+            "redirect_uri": "http://127.0.0.1:48765/callback",
+            "state": "test-state", "code_challenge": challenge,
+            "code_challenge_method": "S256", "resource": self.settings.mcp_resource_url,
+            "scope": "projects:read admin:all",
+        })
+        self.assertEqual(bad_scope.status_code, 400)
+
+        code, verifier = self._authorization_code(client_id, self.identity_id, self.project_id)
+        failed = self._exchange(client_id, code, "z" * 64)
+        self.assertEqual(failed.status_code, 400)
+        self.assertEqual(failed.get_json()["error"], "invalid_grant")
+        issued = self._exchange(client_id, code, verifier)
+        self.assertEqual(issued.status_code, 200, issued.get_data(as_text=True))
+        token_pair = issued.get_json()
+        access_token = token_pair["access_token"]
+        refresh_token = token_pair["refresh_token"]
+        principal = validate_access_token(access_token, expected_resource=self.settings.mcp_resource_url)
+        self.assertIsNotNone(principal)
+        self.assertEqual(principal.project_request_id, self.project_id)
+        self.assertIn("publish:request", principal.scopes)
+        replay = self._exchange(client_id, code, verifier)
+        self.assertEqual(replay.get_json()["error"], "invalid_grant")
+
+        rotated = self.client.post("/oauth/token", data={
+            "grant_type": "refresh_token", "client_id": client_id,
+            "refresh_token": refresh_token, "resource": self.settings.mcp_resource_url,
+        })
+        self.assertEqual(rotated.status_code, 200, rotated.get_data(as_text=True))
+        rotated_pair = rotated.get_json()
+        self.assertNotEqual(rotated_pair["refresh_token"], refresh_token)
+        replay_refresh = self.client.post("/oauth/token", data={
+            "grant_type": "refresh_token", "client_id": client_id,
+            "refresh_token": refresh_token, "resource": self.settings.mcp_resource_url,
+        })
+        self.assertEqual(replay_refresh.get_json()["error"], "invalid_grant")
+        self.assertIsNone(validate_access_token(rotated_pair["access_token"]))
+
+        code2, verifier2 = self._authorization_code(client_id, self.identity_id, self.project_id)
+        issued2 = self._exchange(client_id, code2, verifier2).get_json()
+        secret = self.settings.internal_api_secret
+        headers = {"Authorization": f"Bearer {issued2['access_token']}", "X-KNOWME-INTERNAL-KEY": secret}
+        accepted = self.client.post("/integrations/internal/agent/validate", headers=headers)
+        self.assertEqual(accepted.status_code, 200)
+        self.assertIs(accepted.get_json()["active"], True)
+        self.assertEqual(accepted.get_json()["project_request_id"], self.project_id)
+        for invalid_secret in ("wrong-internal-secret-with-over-32-characters", ""):
+            invalid_headers = {"Authorization": f"Bearer {issued2['access_token']}"}
+            if invalid_secret:
+                invalid_headers["X-KNOWME-INTERNAL-KEY"] = invalid_secret
+            denied = self.client.post("/integrations/internal/agent/validate", headers=invalid_headers)
+            self.assertEqual(denied.status_code, 403)
+        invalid_token = self.client.post("/integrations/internal/agent/validate", headers={
+            "Authorization": "Bearer not-a-valid-token",
+            "X-KNOWME-INTERNAL-KEY": secret,
+        })
+        self.assertEqual(invalid_token.status_code, 401)
+
+        revoked = self.client.post("/oauth/revoke", data={
+            "token": issued2["access_token"], "token_type_hint": "access_token",
+        })
+        self.assertEqual(revoked.status_code, 200)
+        self.assertIsNone(validate_access_token(issued2["access_token"]))
+        with self.session_factory() as db:
+            self.assertIsNotNone(db.get(OAuthAccessToken, self.oauth.token_digest(issued2["access_token"])))
+            self.assertIsNotNone(db.get(OAuthRefreshToken, self.oauth.token_digest(issued2["refresh_token"])))
+
+        code3, verifier3 = self._authorization_code(client_id, self.identity_id, self.project_id)
+        issued3 = self._exchange(client_id, code3, verifier3).get_json()
+        revoke_family = self.client.post("/oauth/revoke", data={"token": issued3["refresh_token"]})
+        self.assertEqual(revoke_family.status_code, 200)
+        self.assertIsNone(validate_access_token(issued3["access_token"]))
+
+    def test_project_binding_scopes_and_publish_approval_are_enforced(self):
+        from integrations.models import AgentApproval, AgentProjectAsset, AgentSketchfabAsset, AgentToolAudit
+
+        client_id = self._register_client()
+        code, verifier = self._authorization_code(client_id, self.identity_id, self.project_id)
+        token_one = self._exchange(client_id, code, verifier).get_json()["access_token"]
+        secret_headers = {
+            "Authorization": f"Bearer {token_one}",
+            "X-KNOWME-INTERNAL-KEY": self.settings.internal_api_secret,
+        }
+        project_response = self.client.get("/integrations/internal/agent/project", headers=secret_headers)
+        self.assertEqual(project_response.status_code, 200)
+        self.assertEqual(project_response.get_json()["project_request_id"], self.project_id)
+        self.assertNotIn("email", project_response.get_json())
+
+        draft_response = self.client.post("/integrations/internal/agent/draft", headers=secret_headers, json={
+            "html": '<main><h1>Owner draft</h1></main>',
+            "css": "main { color: #123456; }", "js": "",
+        })
+        self.assertEqual(draft_response.status_code, 201, draft_response.get_data(as_text=True))
+        draft = self.client.get("/integrations/internal/agent/draft", headers=secret_headers)
+        self.assertEqual(draft.status_code, 200)
+        self.assertEqual(draft.get_json()["html"], '<main><h1>Owner draft</h1></main>')
+        assets = self.client.get("/integrations/internal/agent/assets?q=test", headers=secret_headers)
+        self.assertEqual(assets.status_code, 200)
+        self.assertEqual(assets.get_json()["count"], 1)
+        attached = self.client.post("/integrations/internal/agent/assets/test-model", headers=secret_headers)
+        self.assertEqual(attached.status_code, 200)
+        self.assertEqual(attached.get_json()["status"], "attached")
+        publication = self.client.post("/integrations/internal/agent/publish-request", headers=secret_headers, json={})
+        self.assertEqual(publication.status_code, 202)
+        approval_id = publication.get_json()["approval_id"]
+        self.assertEqual(publication.get_json()["status"], "pending_user_approval")
+        self.assertIs(publication.get_json()["deployment_performed"], False)
+        approval = self.client.get(f"/integrations/internal/agent/approvals/{approval_id}", headers=secret_headers)
+        self.assertEqual(approval.status_code, 200)
+        self.assertEqual(approval.get_json()["status"], "pending")
+        self.assertIs(approval.get_json()["deployment_performed"], False)
+
+        identity_two, project_two = self._create_owner("other@example.test", "Other private project")
+        code_two, verifier_two = self._authorization_code(client_id, identity_two, project_two)
+        token_two = self._exchange(client_id, code_two, verifier_two).get_json()["access_token"]
+        headers_two = {
+            "Authorization": f"Bearer {token_two}",
+            "X-KNOWME-INTERNAL-KEY": self.settings.internal_api_secret,
+        }
+        other_project = self.client.get("/integrations/internal/agent/project", headers=headers_two)
+        self.assertEqual(other_project.status_code, 200)
+        self.assertEqual(other_project.get_json()["project_request_id"], project_two)
+        self.assertNotEqual(other_project.get_json()["project_request_id"], self.project_id)
+        foreign_approval = self.client.get(f"/integrations/internal/agent/approvals/{approval_id}", headers=headers_two)
+        self.assertEqual(foreign_approval.status_code, 400)
+        private_asset_id = "sketchfab-private-test"
+        with self.session_factory() as db:
+            db.add(AgentSketchfabAsset(
+                id=private_asset_id, project_request_id=self.project_id,
+                model_uid="a" * 32, title="Owner-only model", author_name="Owner",
+                license_name="CC BY 4.0", source_url="https://sketchfab.com/3d-models/test",
+                storage_relpath="project-assets/private-test", entry_file="scene/model.glb",
+                imported_by_identity_id=self.identity_id,
+            ))
+            db.commit()
+        foreign_asset = self.client.post(
+            f"/integrations/internal/agent/assets/{private_asset_id}", headers=headers_two,
+        )
+        self.assertEqual(foreign_asset.status_code, 400)
+        with self.session_factory() as db:
+            self.assertEqual(db.query(AgentProjectAsset).filter_by(project_request_id=project_two).count(), 0)
+
+        code_readonly, verifier_readonly = self._authorization_code(
+            client_id, identity_two, project_two, scopes=["projects:read"],
+        )
+        readonly_pair = self._exchange(client_id, code_readonly, verifier_readonly).get_json()
+        self.assertNotIn("refresh_token", readonly_pair)
+        readonly_token = readonly_pair["access_token"]
+        readonly_headers = {
+            "Authorization": f"Bearer {readonly_token}",
+            "X-KNOWME-INTERNAL-KEY": self.settings.internal_api_secret,
+        }
+        forbidden = self.client.get("/integrations/internal/agent/draft", headers=readonly_headers)
+        self.assertEqual(forbidden.status_code, 403)
+        with self.session_factory() as db:
+            self.assertGreaterEqual(db.query(AgentApproval).count(), 1)
+            self.assertTrue(db.query(AgentToolAudit).filter_by(tool_name="knowme_request_publish", status="pending_approval").count())
+
+
+@unittest.skipUnless(_MCP_AVAILABLE, "Requires the separate KNOWME MCP service environment")
+class MCPGatewayEndToEndTests(unittest.TestCase):
+    """Exercise the real /mcp route and tools with a controlled Flask HTTP peer."""
+
+    @classmethod
+    def setUpClass(cls):
+        from knowme_mcp import server
+        from knowme_mcp.security import bearer_middleware
+        from knowme_mcp.services import knowme_api
+
+        cls.server = server
+        cls.bearer_middleware = bearer_middleware
+        cls.knowme_api = knowme_api
+
+    def setUp(self):
+        self.secret = "gateway-test-secret-not-used-outside-this-test-0123456789"
+        self.access_token = "test-access-token-never-used-outside-this-test"
+        self.principal = {
+            "active": True,
+            "identity_id": "identity-test-1",
+            "project_request_id": 714,
+            "client_id": "client-test-1",
+            "scopes": [
+                "projects:read", "sites:read", "sites:write", "assets:read",
+                "assets:write", "publish:request",
+            ],
+            "resource": self.server.KNOWME_MCP_RESOURCE_URL,
+        }
+        self.validation_mode = "active"
+        self.tool_status = 200
+        self.internal_requests = []
+        self._original_async_client = _httpx.AsyncClient
+
+        self._patches = [
+            patch.object(self.bearer_middleware, "KNOWME_INTERNAL_API_BASE_URL", "http://flask-test"),
+            patch.object(self.bearer_middleware, "KNOWME_INTERNAL_API_SECRET", self.secret),
+            patch.object(self.knowme_api, "KNOWME_INTERNAL_API_BASE_URL", "http://flask-test"),
+            patch.object(self.knowme_api, "KNOWME_INTERNAL_API_SECRET", self.secret),
+            patch.object(_httpx, "AsyncClient", self._async_client_factory),
+        ]
+        for item in self._patches:
+            item.start()
+
+    def tearDown(self):
+        for item in reversed(self._patches):
+            item.stop()
+
+    def _mock_flask(self, request):
+        path = request.url.path
+        self.internal_requests.append(request)
+        if request.headers.get("x-knowme-internal-key") != self.secret:
+            return _httpx.Response(403, json={"error": "denied"})
+        if request.headers.get("authorization") != f"Bearer {self.access_token}":
+            return _httpx.Response(401, json={"error": "invalid token"})
+        if path.endswith("/validate"):
+            if self.validation_mode == "inactive":
+                return _httpx.Response(200, json={**self.principal, "active": False})
+            if self.validation_mode == "invalid_json":
+                return _httpx.Response(200, content=b"not-json", headers={"content-type": "application/json"})
+            if self.validation_mode == "invalid_payload":
+                return _httpx.Response(200, json={"active": True, "scopes": "projects:read"})
+            return _httpx.Response(200, json=self.principal)
+        if self.tool_status != 200:
+            return _httpx.Response(self.tool_status, json={"error": "authorization denied"})
+        if path.endswith("/project"):
+            data = {"project_request_id": 714, "website_type": "portfolio", "description": "Private test brief"}
+        elif path.endswith("/draft") and request.method == "POST":
+            data = {"draft_id": "draft-test-1", "project_request_id": 714, "revision": 1, "status": "draft_saved"}
+        elif path.endswith("/draft"):
+            data = {"draft_id": "draft-test-1", "project_request_id": 714, "revision": 1, "html": "<main>Test</main>", "css": "", "js": ""}
+        elif "/assets/" in path and request.method == "POST":
+            data = {"asset_id": "test-model", "status": "attached", "selected_count": 1}
+        elif path.endswith("/assets"):
+            data = {"assets": [{"id": "test-model", "title": "Test model", "category": "space"}], "count": 1}
+        elif path.endswith("/publish-request"):
+            data = {"approval_id": "11111111-1111-4111-8111-111111111111", "status": "pending_user_approval", "deployment_performed": False}
+        elif "/approvals/" in path:
+            data = {"approval_id": path.rsplit("/", 1)[-1], "status": "pending", "deployment_performed": False}
+        else:
+            return _httpx.Response(404, json={"error": "unknown mock route"})
+        return _httpx.Response(202 if path.endswith("/publish-request") else 200, json=data)
+
+    def _async_client_factory(self, *args, **kwargs):
+        kwargs["transport"] = _httpx.MockTransport(self._mock_flask)
+        return self._original_async_client(*args, **kwargs)
+
+    def _run(self, awaitable):
+        import asyncio
+        return asyncio.run(awaitable)
+
+    async def _mcp_client(self):
+        host = "127.0.0.1:8000"
+        transport = _httpx2.ASGITransport(app=self.server.app)
+        http_client = _httpx2.AsyncClient(
+            transport=transport,
+            base_url=f"http://{host}",
+            headers={"Authorization": f"Bearer {self.access_token}"},
+        )
+        return host, http_client
+
+    def test_authenticated_mcp_tools_and_secret_not_logged(self):
+        import io
+        import logging
+
+        log_buffer = io.StringIO()
+        log_handler = logging.StreamHandler(log_buffer)
+        root_logger = logging.getLogger()
+        root_logger.addHandler(log_handler)
+        try:
+            self._run(self._call_all_tools())
+        finally:
+            root_logger.removeHandler(log_handler)
+            log_handler.close()
+
+        self.assertTrue(self.internal_requests)
+        observed_secrets = [request.headers.get("x-knowme-internal-key") for request in self.internal_requests]
+        self.assertIn(self.secret, observed_secrets)
+        self.assertIn("wrong-gateway-secret-for-test-only-0123456789", observed_secrets)
+        self.assertNotIn(self.secret, log_buffer.getvalue())
+
+    async def _call_all_tools(self):
+        from knowme_mcp import config as mcp_config
+
+        with patch.dict(os.environ, {"KNOWME_INTERNAL_API_BASE_URL": "http://api.example.test"}, clear=False):
+            with self.assertRaisesRegex(RuntimeError, "must use HTTPS"):
+                mcp_config._internal_http_url("KNOWME_INTERNAL_API_BASE_URL", "https://knowme.test")
+        with patch.dict(os.environ, {"KNOWME_INTERNAL_API_BASE_URL": "http://knowme-flask:5000"}, clear=False):
+            self.assertEqual(
+                mcp_config._internal_http_url("KNOWME_INTERNAL_API_BASE_URL", "https://knowme.test"),
+                "http://knowme-flask:5000",
+            )
+
+        async with self.server.host_app.router.lifespan_context(self.server.host_app):
+            host, http_client = await self._mcp_client()
+            async with http_client:
+                initialize_payload = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}
+                denied_host = await http_client.post(
+                    "/mcp", headers={"host": "unapproved.example.test"}, json=initialize_payload,
+                )
+                self.assertEqual(denied_host.status_code, 400)
+                self.validation_mode = "inactive"
+                inactive = await http_client.post("/mcp", json=initialize_payload)
+                self.assertEqual(inactive.status_code, 503)
+                self.validation_mode = "invalid_json"
+                invalid_json = await http_client.post("/mcp", json=initialize_payload)
+                self.assertEqual(invalid_json.status_code, 503)
+                self.validation_mode = "invalid_payload"
+                invalid_payload = await http_client.post("/mcp", json=initialize_payload)
+                self.assertEqual(invalid_payload.status_code, 503)
+
+                self.bearer_middleware.KNOWME_INTERNAL_API_SECRET = "wrong-gateway-secret-for-test-only-0123456789"
+                bad_secret = await http_client.post("/mcp", json=initialize_payload)
+                self.assertEqual(bad_secret.status_code, 401)
+                self.bearer_middleware.KNOWME_INTERNAL_API_SECRET = ""
+                missing_secret = await http_client.post("/mcp", json=initialize_payload)
+                self.assertEqual(missing_secret.status_code, 503)
+                self.bearer_middleware.KNOWME_INTERNAL_API_SECRET = self.secret
+                self.validation_mode = "active"
+
+                async with _streamable_http_client(f"http://{host}/mcp", http_client=http_client) as (read, write):
+                    async with _MCPClientSession(read, write) as session:
+                        await session.initialize()
+                        listing = await session.list_tools()
+                        names = {tool.name for tool in listing.tools}
+                        expected = {
+                            "list_projects", "get_project", "create_website_draft",
+                            "get_website_draft", "search_3d_assets", "add_3d_asset",
+                            "request_publish", "get_publish_approval",
+                        }
+                        self.assertTrue(expected.issubset(names))
+                        results = [
+                            await session.call_tool("list_projects"),
+                            await session.call_tool("get_project"),
+                            await session.call_tool("create_website_draft", {
+                                "html": "<main><h1>Test</h1></main>", "css": "", "js": "",
+                            }),
+                            await session.call_tool("get_website_draft"),
+                            await session.call_tool("search_3d_assets", {"query": "space", "category": "space"}),
+                            await session.call_tool("add_3d_asset", {"asset_id": "test-model"}),
+                            await session.call_tool("request_publish"),
+                            await session.call_tool("get_publish_approval", {
+                                "approval_id": "11111111-1111-4111-8111-111111111111",
+                            }),
+                        ]
+                        self.assertTrue(all(result.is_error is False for result in results))
+                        publish_result = results[6].structured_content
+                        if publish_result is None:
+                            publish_result = json.loads(results[6].content[0].text)
+                        self.assertEqual(publish_result["status"], "pending_user_approval")
+                        self.assertIs(publish_result["deployment_performed"], False)
+                        self.tool_status = 403
+                        denied = await session.call_tool("get_project")
+                        self.assertTrue(denied.is_error)
 
 
 if __name__ == "__main__":

@@ -9,3 +9,10 @@ __pycache__/
 *.lnk
 # Customer-imported Sketchfab assets are private runtime data, never source files.
 instance/agent-assets/
+
+# Local Python environments
+.venv*/
+venv/
+
+# Private customer uploads and generated website packages
+instance/project_uploads/

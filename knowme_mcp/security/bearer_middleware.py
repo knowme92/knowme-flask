@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 import httpx
 from starlette.responses import JSONResponse, Response
 from starlette.types import ASGIApp, Receive, Scope, Send
@@ -10,6 +12,7 @@ from ..config import (
     KNOWME_INTERNAL_API_BASE_URL,
     KNOWME_INTERNAL_API_SECRET,
     KNOWME_MCP_PUBLIC_URL,
+    KNOWME_MCP_RESOURCE_URL,
     KNOWME_MCP_ALLOWED_HOSTS,
     KNOWME_MCP_ALLOWED_ORIGINS,
     KNOWME_INTERNAL_TIMEOUT_SECONDS,
@@ -22,7 +25,7 @@ class KnowmeBearerMiddleware:
 
     def __init__(self, app: ASGIApp):
         self.app = app
-        self.resource_metadata_url = f"{KNOWME_MCP_PUBLIC_URL}/.well-known/oauth-protected-resource"
+        self.resource_metadata_url = f"{KNOWME_MCP_PUBLIC_URL}/.well-known/oauth-protected-resource/mcp"
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http" or scope.get("path", "").rstrip("/") != "/mcp":
@@ -56,34 +59,59 @@ class KnowmeBearerMiddleware:
         try:
             timeout = httpx.Timeout(KNOWME_INTERNAL_TIMEOUT_SECONDS, connect=5.0)
             async with httpx.AsyncClient(timeout=timeout, follow_redirects=False, trust_env=False) as client:
-                response = await client.post(
+                async with client.stream(
+                    "POST",
                     f"{KNOWME_INTERNAL_API_BASE_URL}/integrations/internal/agent/validate",
                     headers={
                         "Authorization": f"Bearer {raw_token.strip()}",
                         "X-KNOWME-INTERNAL-KEY": KNOWME_INTERNAL_API_SECRET,
                         "Accept": "application/json",
                     },
-                )
+                ) as response:
+                    if response.status_code in {401, 403}:
+                        await self._unauthorized(scope, receive, send)
+                        return
+                    if response.status_code != 200:
+                        await JSONResponse({"error": "KNOWME authorization service returned an error"}, status_code=503)(scope, receive, send)
+                        return
+                    declared_length = response.headers.get("content-length", "")
+                    if declared_length.isdigit() and int(declared_length) > 65_536:
+                        await JSONResponse({"error": "Invalid authorization response"}, status_code=503)(scope, receive, send)
+                        return
+                    body = bytearray()
+                    async for chunk in response.aiter_bytes():
+                        body.extend(chunk)
+                        if len(body) > 65_536:
+                            await JSONResponse({"error": "Invalid authorization response"}, status_code=503)(scope, receive, send)
+                            return
         except httpx.RequestError:
             await JSONResponse({"error": "KNOWME authorization service is unavailable"}, status_code=503)(scope, receive, send)
             return
 
-        if response.status_code in {401, 403}:
-            await self._unauthorized(scope, receive, send)
-            return
-        if response.status_code != 200:
-            await JSONResponse({"error": "KNOWME authorization service returned an error"}, status_code=503)(scope, receive, send)
-            return
         try:
-            data = response.json()
+            if not response.headers.get("content-type", "").lower().startswith("application/json"):
+                await JSONResponse({"error": "Invalid authorization response"}, status_code=503)(scope, receive, send)
+                return
+            data = json.loads(bytes(body).decode("utf-8"))
+            if not isinstance(data, dict) or data.get("active") is not True:
+                raise ValueError("Token validation did not return an active principal")
+            scopes = data["scopes"]
+            if not isinstance(scopes, list) or not scopes or any(not isinstance(item, str) for item in scopes):
+                raise ValueError("Invalid token scopes")
+            if str(data["resource"]) != KNOWME_MCP_RESOURCE_URL:
+                raise ValueError("The authorization response is for another MCP resource")
+            identity_id = str(data["identity_id"]).strip()
+            client_id = str(data["client_id"]).strip()
+            if not identity_id or not client_id:
+                raise ValueError("Missing token principal")
             principal = AgentRequestContext(
                 access_token=raw_token.strip(),
-                identity_id=str(data["identity_id"]),
+                identity_id=identity_id,
                 project_request_id=int(data["project_request_id"]),
-                client_id=str(data["client_id"]),
-                scopes=tuple(str(item) for item in data["scopes"]),
+                client_id=client_id,
+                scopes=tuple(dict.fromkeys(scopes)),
             )
-        except (KeyError, TypeError, ValueError):
+        except (KeyError, TypeError, ValueError, UnicodeDecodeError, json.JSONDecodeError):
             await JSONResponse({"error": "Invalid authorization response"}, status_code=503)(scope, receive, send)
             return
 

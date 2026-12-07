@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{% block title %}KNOWME Studio | Website Design & Development{% endblock %}</title>
+    <title {% block title_i18n %}{% endblock %}>{% block title %}KNOWME Studio | Website Design & Development{% endblock %}</title>
 
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=20261206-agent-dialog-3d-2">
     <link rel="icon" type="image/png" href="{{ url_for('static', filename='images/favicon.png') }}">
@@ -30,7 +30,7 @@
     <meta name="twitter:title" content="KNOWME Studio">
     <meta name="twitter:description" content="Modern, fast and secure websites for businesses and professionals.">
     <meta name="twitter:image" content="{{ url_for('static', filename='images/knowme-preview.png', _external=True) }}">
-    <meta name="description" content="{% block meta_description %}KNOWME Studio creates modern, responsive websites and web applications, from design and backend development to security and deployment.{% endblock %}">
+    <meta name="description" content="{% block meta_description %}KNOWME Studio creates modern, responsive websites and web applications, from design and backend development to security and deployment.{% endblock %}" {% block meta_description_i18n %}{% endblock %}>
     <meta name="robots" content="index, follow">
     <link rel="canonical" href="{{ 'https://knowme-studio.onrender.com' ~ request.path }}">
     <meta name="google-site-verification" content="Voyjjo8DSZPgJapl1liKaANEWE0qVwuQCyweJdMqpX8">
@@ -51,7 +51,7 @@
         <a href="{{ url_for('start_project') }}" class="nav-btn nav-btn-project" data-i18n="nav.startProject" aria-label="Start a project">Start Project</a>
     </nav>
     <div class="header-utility" aria-label="Language and brand controls" data-ai-connections-url="{{ url_for('ai_connections_entry') }}" data-start-project-url="{{ url_for('start_project') }}">
-        <div class="language-switcher" aria-label="Language selection">
+        <div class="language-switcher" aria-label="Language selection" data-i18n-aria-label="aiConnections.languageSelection">
             <button type="button" class="lang-btn" data-lang="en">EN</button>
             <button type="button" class="lang-btn" data-lang="ru">RU</button>
             <button type="button" class="lang-btn" data-lang="hy">HY</button>
@@ -122,7 +122,7 @@
 </div>
 {% endif %}
 
-<script src="{{ url_for('static', filename='script.js') }}?v=20261206-agent-dialog-3d-2"></script>
+<script src="{{ url_for('static', filename='script.js') }}?v=20261207-ai-connections-i18n-1"></script>
 {% if turnstile_site_key %}
 <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?onload=knowmeTurnstileOnload&render=explicit" async defer></script>
 {% endif %}

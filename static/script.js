@@ -1581,6 +1581,390 @@ Object.assign(translations.hy.startProject, {
 });
 
 
+translations.en.aiConnections = {
+    documentTitle: "AI Connections | KNOWME Studio",
+    metaDescription: "Connect an external AI agent to a verified KNOWME website project with project-scoped permissions.",
+    eyebrow: "KNOWME STUDIO · EXTERNAL AI",
+    languageSelection: "Language selection",
+    titleAuthenticated: "AI Connections",
+    titleGuest: "Connect an AI agent to your project",
+    selectedBefore: "Selected AI workspace:",
+    selectedAfter: "You can change this choice before connecting.",
+    clientLabels: { chatgpt: "ChatGPT", claude: "Claude", cursor: "Cursor", other: "Other AI agent" },
+    verifiedEmail: "Verified email:",
+    identityLead: ". Connect your preferred AI assistant to the website projects you choose and review its work inside KNOWME.",
+    unavailable: "External AI connections are temporarily disabled by KNOWME Studio. Your verified project remains saved.",
+    projectsHeading: "Your verified projects",
+    openWorkspace: "Open live workspace →",
+    openStartChat: "Open this project's Start Project chat ↗",
+    startChatHint: " to see the agent connection associated with this verified project.",
+    design: "Design:",
+    approvedPermissions: "Approved permissions:",
+    publishedWebsite: "Published website:",
+    deploymentStatus: "Deployment status:",
+    sketchfabHeading: "Sketchfab 3D library",
+    connectedSketchfab: "Connected Sketchfab account:",
+    disconnectSketchfab: "Disconnect Sketchfab",
+    modelLicense: "Owner-selected Sketchfab model · license will be verified on import.",
+    importModel: "Import into this project →",
+    creator: "Creator:",
+    viewSketchfab: "View on Sketchfab",
+    noModels: "No Sketchfab models are selected for this project yet. Add them in Start Project.",
+    connectSketchfabLead: "Connect your own Sketchfab account to import the models you selected in Start Project. Imported models become available to your connected AI agent.",
+    connectSketchfab: "Connect Sketchfab →",
+    sketchfabNotConfigured: "Sketchfab OAuth is not configured yet. The public model picker is available, but importing requires KNOWME's registered Sketchfab app.",
+    revokeProject: "Revoke all AI access to this project",
+    noProjects: "No verified project is connected yet. Submit a website brief with the same email address, then open the verification link.",
+    startProject: "Start a website project",
+    connectWorkspaceHeading: "Connect your AI workspace",
+    connectWorkspaceLead: "Open the external tools or MCP connection settings in the AI app you selected. Add the KNOWME connection address below, complete sign-in, then choose your project and approve the actions you want to allow. The exact setup steps depend on the AI app.",
+    endpointLabel: "KNOWME MCP endpoint",
+    stepAdd: "Add the KNOWME connection address in your AI app's external-tools settings.",
+    stepSignIn: "Sign in with the email address you verified for your KNOWME project.",
+    stepAuthorize: "Choose the project and approve the actions you want to allow, then ask your agent to build the website.",
+    agentCapabilities: "A connected agent can read the project brief, create website drafts, find approved 3D assets and return the result to your private KNOWME workspace. Public publishing runs only after your approval and only for validated static websites on the configured production host.",
+    clientsHeading: "Connected AI clients",
+    projectLabel: "Project",
+    projectOption: "Project request #{id} — {type} / {style}",
+    projectTypes: { business: "Business website", portfolio: "Portfolio", ecommerce: "Online store", landing: "Landing page", webapp: "Web application", other: "Other" },
+    designStyles: { modern: "Modern", minimal: "Minimal", corporate: "Corporate", luxury: "Luxury", creative: "Creative", futuristic: "Futuristic", reference: "Reference-based" },
+    deployment: { deploying: "Publishing", waiting_configuration: "Waiting for configuration", deployment_failed: "Publication failed" },
+    disconnectClient: "Disconnect this AI",
+    noClient: "No AI client is connected yet.",
+    reviewApprovals: "Review approvals",
+    viewActivity: "View AI activity",
+    signOut: "Sign out of this browser",
+    guestLead: "Connect the AI assistant you prefer to a KNOWME website project. Your assistant can help create and improve the website inside KNOWME, while you stay in control of project access and publication.",
+    disabledGuest: "External Agent connections are not enabled on this KNOWME deployment yet. You can still create and preview your website with the KNOWME AI Builder. This connection area will become available when the secure Agent service is configured.",
+    step1Title: "Submit your brief",
+    step1Text: "Use Start Project and enter the email address you own.",
+    step2Title: "Verify ownership",
+    step2Text: "Open the one-time link sent after submission.",
+    step3Title: "Connect your AI",
+    step3Text: "Authorize the client and select the project and scopes.",
+    loginEmailLabel: "Email used for your verified KNOWME project",
+    emailPlaceholder: "you@example.com",
+    sendLoginLink: "Email me a sign-in link →",
+    claimHeading: "Already submitted a project?",
+    claimLead: "If you submitted your KNOWME brief before external Agent access was enabled, enter the same email address here. We will send an ownership-verification link for matching project requests, so you do not need to submit the brief again.",
+    claimEmailLabel: "Email used when you submitted your project",
+    sendClaimLink: "Send project verification link →",
+    securityNote: "You choose which project to connect and can disconnect an AI workspace whenever you need.",
+    flashLoginSent: "If this address belongs to a verified KNOWME project, a one-time sign-in link has been sent.",
+    flashClaimSent: "If this email belongs to one or more KNOWME project requests, a project verification message will be sent. Check your inbox and spam folder.",
+    flashSignedOut: "You have signed out of this browser.",
+    flashClientDisconnected: "The AI connection has been disconnected.",
+    flashProjectRevoked: "All AI access to this project has been revoked.",
+    flashSketchfabNotConfigured: "Sketchfab sign-in is not configured by KNOWME Studio yet.",
+    flashSketchfabEncryptionMissing: "Sketchfab token encryption is not configured. Please contact KNOWME Studio.",
+    flashSketchfabCancelled: "Sketchfab authorization was cancelled.",
+    flashSketchfabConnected: "Your Sketchfab account is connected to this project.",
+    flashSketchfabConnectFailed: "Could not connect Sketchfab. Check the app registration and try again.",
+    flashSketchfabImported: "The Sketchfab model was imported and is now available to your AI agent and website preview.",
+    flashSketchfabImportFailed: "Sketchfab model import failed. Check that the model is available and its license permits import, then try again.",
+    flashSketchfabDisconnected: "Sketchfab has been disconnected from this KNOWME project. Previously imported assets remain with their license attribution.",
+    oauthLoginTitle: "Connect your AI to KNOWME",
+    oauthConsentTitle: "Authorize AI Agent — KNOWME",
+    oauthLoginLead: "Enter the verified email address used for your KNOWME project. We will send a one-time sign-in link. No password is required.",
+    projectEmail: "Project email",
+    oauthSendLogin: "Send sign-in link",
+    verifyEmailFirst: "You must first verify the email sent after submitting your Start Project request.",
+    oauthLoginDeliveryError: "Email delivery is temporarily unavailable. Please try again later.",
+    oauthVerifyTitle: "Confirm sign-in",
+    verifyProjectTitle: "Confirm your email",
+    verifyProjectLead: "Click below to verify the email address for KNOWME project #{id}. This confirmation prevents email security scanners from consuming the one-time link automatically.",
+    verifyProjectButton: "Verify email and connect project",
+    oauthVerifyLead: "Click below to finish signing in to KNOWME Studio. This step prevents link scanners from consuming your one-time sign-in link.",
+    continueKnowme: "Continue to KNOWME",
+    emailSentTitle: "Check your email",
+    emailSentBody: "If this email belongs to a verified KNOWME project, a one-time sign-in link has been sent.",
+    invalidLoginLink: "This sign-in link is invalid, expired or already used.",
+    invalidVerifyLink: "This verification link is invalid, expired or already used.",
+    invalidProjectClaim: "Enter a valid project request and email address.",
+    claimRequestGeneric: "If the project and email match, a verification message will be sent.",
+    claimEmailUnavailable: "Email delivery is temporarily unavailable. Please contact KNOWME Studio.",
+    identityUnavailable: "This KNOWME identity is unavailable.",
+    noVerifiedProject: "No verified project is connected to this email.",
+    verifyThenStart: "Submit a Start Project request and verify its email first.",
+    authorizeTitle: "Authorize",
+    authorizeClient: "Authorize {client}",
+    authorizeLead: "This external AI client is requesting access to one KNOWME project. Choose the project and approve only the permissions you want to grant.",
+    chooseProject: "Project",
+    requestedPermissions: "Requested permissions",
+    permissionWarning: "Do not approve permissions you do not understand. You can revoke the connection later from KNOWME Integrations.",
+    approvePermissions: "Approve selected permissions",
+    scopes: {
+        "projects:read": "View project details and the project brief.",
+        "sites:read": "View website drafts and previews.",
+        "sites:write": "Create and update private website drafts.",
+        "assets:read": "View approved 3D assets for this project.",
+        "assets:write": "Add approved 3D assets to this project.",
+        "preview:read": "View the private website preview.",
+        "publish:request": "Request publication approval. This permission does not publish a website by itself.",
+        "offline_access": "Keep the connection active by securely refreshing access tokens."
+    },
+    validation: {
+        emailRequired: "Enter your email address.",
+        emailInvalid: "Enter a valid email address."
+    }
+};
+
+translations.hy.aiConnections = {
+    documentTitle: "AI կապեր | KNOWME Studio",
+    metaDescription: "Միացրեք արտաքին AI գործակալը KNOWME-ի հաստատված կայքի նախագծին՝ նախագծի շրջանակով սահմանափակված թույլտվություններով։",
+    eyebrow: "KNOWME STUDIO · ԱՐՏԱՔԻՆ AI",
+    languageSelection: "Լեզվի ընտրություն",
+    titleAuthenticated: "AI կապեր",
+    titleGuest: "Միացրեք AI գործակալը ձեր նախագծին",
+    selectedBefore: "Ընտրված AI միջավայր՝",
+    selectedAfter: "Միանալուց առաջ կարող եք փոխել այս ընտրությունը։",
+    clientLabels: { chatgpt: "ChatGPT", claude: "Claude", cursor: "Cursor", other: "Այլ AI գործակալ" },
+    verifiedEmail: "Հաստատված էլ․ փոստ՝",
+    identityLead: "։ Միացրեք ձեր նախընտրած AI օգնականը ձեր ընտրած կայքի նախագծերին և ստուգեք դրա աշխատանքը KNOWME-ում։",
+    unavailable: "KNOWME Studio-ն ժամանակավորապես անջատել է արտաքին AI կապերը։ Ձեր հաստատված նախագիծը պահպանված է։",
+    projectsHeading: "Ձեր հաստատված նախագծերը",
+    openWorkspace: "Բացել աշխատանքային միջավայրը →",
+    openStartChat: "Բացել այս նախագծի «Սկսել նախագիծը» զրույցը ↗",
+    startChatHint: "՝ այս հաստատված նախագծին միացված գործակալի տվյալները տեսնելու համար։",
+    design: "Դիզայն՝",
+    approvedPermissions: "Հաստատված թույլտվություններ՝",
+    publishedWebsite: "Հրապարակված կայք՝",
+    deploymentStatus: "Տեղակայման վիճակ՝",
+    sketchfabHeading: "Sketchfab-ի 3D գրադարան",
+    connectedSketchfab: "Միացված Sketchfab հաշիվ՝",
+    disconnectSketchfab: "Անջատել Sketchfab-ը",
+    modelLicense: "Սեփականատիրոջ ընտրած Sketchfab մոդել․ ներմուծելիս ստուգվելու է դրա լիցենզիան։",
+    importModel: "Ներմուծել այս նախագիծ →",
+    creator: "Հեղինակ՝",
+    viewSketchfab: "Դիտել Sketchfab-ում",
+    noModels: "Այս նախագծի համար Sketchfab-ի մոդելներ դեռ ընտրված չեն։ Ավելացրեք դրանք «Սկսել նախագիծը» բաժնում։",
+    connectSketchfabLead: "Միացրեք ձեր Sketchfab հաշիվը՝ «Սկսել նախագիծը» բաժնում ընտրած մոդելները ներմուծելու համար։ Ներմուծված մոդելները հասանելի կլինեն միացված AI գործակալին։",
+    connectSketchfab: "Միացնել Sketchfab-ը →",
+    sketchfabNotConfigured: "Sketchfab OAuth-ը դեռ կարգավորված չէ։ Հանրային մոդելների ընտրիչը հասանելի է, սակայն ներմուծման համար պահանջվում է KNOWME-ում գրանցված Sketchfab հավելված։",
+    revokeProject: "Չեղարկել այս նախագծի AI-ի բոլոր հասանելիությունները",
+    noProjects: "Դեռ հաստատված նախագիծ միացված չէ։ Ուղարկեք կայքի հայտը նույն էլ․ փոստի հասցեով, ապա բացեք հաստատման հղումը։",
+    startProject: "Սկսել կայքի նախագիծ",
+    connectWorkspaceHeading: "Միացրեք ձեր AI միջավայրը",
+    connectWorkspaceLead: "Ձեր ընտրած AI հավելվածում բացեք արտաքին գործիքների կամ MCP կապի կարգավորումները։ Ավելացրեք ստորև նշված KNOWME հասցեն, մուտք գործեք, ապա ընտրեք նախագիծն ու հաստատեք թույլատրելի գործողությունները։ Կարգավորման ճշգրիտ քայլերը կախված են AI հավելվածից։",
+    endpointLabel: "KNOWME MCP հասցե",
+    stepAdd: "AI հավելվածի արտաքին գործիքների կարգավորումներում ավելացրեք KNOWME կապի հասցեն։",
+    stepSignIn: "Մուտք գործեք այն էլ․ փոստով, որը հաստատել եք KNOWME նախագծի համար։",
+    stepAuthorize: "Ընտրեք նախագիծը և թույլատրելի գործողությունները, ապա խնդրեք գործակալին կառուցել կայքը։",
+    agentCapabilities: "Միացված գործակալը կարող է կարդալ նախագծի հայտը, ստեղծել կայքի սևագրեր, գտնել հաստատված 3D նյութեր և արդյունքը վերադարձնել ձեր անձնական KNOWME միջավայր։ Հանրային հրապարակումը կատարվում է միայն ձեր հաստատումից հետո և միայն կարգավորված արտադրական հոսթում՝ ստուգված ստատիկ կայքերի համար։",
+    clientsHeading: "Միացված AI հաճախորդներ",
+    projectLabel: "Նախագիծ",
+    projectOption: "Նախագծի հայտ №{id} — {type} / {style}",
+    projectTypes: { business: "Բիզնես կայք", portfolio: "Պորտֆոլիո", ecommerce: "Առցանց խանութ", landing: "Վայրէջքի էջ", webapp: "Վեբ հավելված", other: "Այլ" },
+    designStyles: { modern: "Ժամանակակից", minimal: "Մինիմալիստական", corporate: "Կորպորատիվ", luxury: "Շքեղ", creative: "Ստեղծագործական", futuristic: "Ֆուտուրիստական", reference: "Օրինակի հիման վրա" },
+    deployment: { deploying: "Հրապարակվում է", waiting_configuration: "Սպասում է կարգավորմանը", deployment_failed: "Հրապարակումը ձախողվեց" },
+    disconnectClient: "Անջատել այս AI-ն",
+    noClient: "Դեռ AI հաճախորդ միացված չէ։",
+    reviewApprovals: "Ստուգել հաստատումները",
+    viewActivity: "Դիտել AI-ի գործողությունները",
+    signOut: "Դուրս գալ այս դիտարկիչից",
+    guestLead: "Միացրեք ձեր նախընտրած AI օգնականը KNOWME կայքի նախագծին։ Օգնականը կարող է օգնել ստեղծել և բարելավել կայքը KNOWME-ում, իսկ նախագծի հասանելիությունն ու հրապարակումը կմնան ձեր վերահսկողության ներքո։",
+    disabledGuest: "Այս KNOWME տեղակայման մեջ արտաքին գործակալների կապերը դեռ միացված չեն։ Դուք կարող եք ստեղծել և նախադիտել կայքը KNOWME AI Builder-ով։ Կապերի բաժինը հասանելի կդառնա, երբ ապահով Agent ծառայությունը կարգավորվի։",
+    step1Title: "Ուղարկեք հայտը",
+    step1Text: "Բացեք «Սկսել նախագիծը» և մուտքագրեք ձեզ պատկանող էլ․ փոստի հասցեն։",
+    step2Title: "Հաստատեք հասցեի պատկանելությունը",
+    step2Text: "Բացեք հայտից հետո ստացված մեկանգամյա հղումը։",
+    step3Title: "Միացրեք AI-ն",
+    step3Text: "Լիազորեք հաճախորդին և ընտրեք նախագիծն ու թույլտվությունների շրջանակը։",
+    loginEmailLabel: "Ձեր հաստատված KNOWME նախագծի էլ․ փոստի հասցեն",
+    emailPlaceholder: "you@example.com",
+    sendLoginLink: "Ուղարկել մուտքի հղումն իմ էլ․ փոստին →",
+    claimHeading: "Արդեն նախագի՞ծ եք ուղարկել։",
+    claimLead: "Եթե KNOWME հայտը ուղարկել եք մինչև արտաքին Agent հասանելիության միացումը, այստեղ մուտքագրեք նույն էլ․ փոստի հասցեն։ Համապատասխան հայտերի համար կուղարկենք սեփականության հաստատման հղում, և հայտը կրկին ուղարկելու կարիք չի լինի։",
+    claimEmailLabel: "Նախագիծն ուղարկելիս օգտագործած էլ․ փոստի հասցեն",
+    sendClaimLink: "Ուղարկել նախագծի հաստատման հղումը →",
+    securityNote: "Դուք եք ընտրում միացվող նախագիծը և ցանկացած պահի կարող եք անջատել AI միջավայրը։",
+    flashLoginSent: "Եթե այս հասցեն պատկանում է հաստատված KNOWME նախագծի, մեկանգամյա մուտքի հղումն ուղարկվել է։",
+    flashClaimSent: "Եթե այս էլ․ փոստի հասցեն կապված է KNOWME նախագծի հայտերից մեկի հետ, կուղարկվի հաստատման հաղորդագրություն։ Ստուգեք մուտքային նամակներն ու սպամը։",
+    flashSignedOut: "Դուք դուրս եք եկել այս դիտարկիչից։",
+    flashClientDisconnected: "AI կապն անջատվել է։",
+    flashProjectRevoked: "Այս նախագծի AI հասանելիության բոլոր թույլտվությունները չեղարկվել են։",
+    flashSketchfabNotConfigured: "KNOWME Studio-ում Sketchfab մուտքը դեռ կարգավորված չէ։",
+    flashSketchfabEncryptionMissing: "Sketchfab-ի token-ների կոդավորումը կարգավորված չէ։ Խնդրում ենք կապվել KNOWME Studio-ի հետ։",
+    flashSketchfabCancelled: "Sketchfab-ի լիազորումը չեղարկվել է։",
+    flashSketchfabConnected: "Ձեր Sketchfab հաշիվը միացված է այս նախագծին։",
+    flashSketchfabConnectFailed: "Չհաջողվեց միացնել Sketchfab-ը։ Ստուգեք հավելվածի գրանցումը և կրկին փորձեք։",
+    flashSketchfabImported: "Sketchfab մոդելը ներմուծվել է և այժմ հասանելի է ձեր AI գործակալին ու կայքի նախադիտմանը։",
+    flashSketchfabImportFailed: "Չհաջողվեց ներմուծել Sketchfab մոդելը։ Ստուգեք դրա հասանելիությունն ու լիցենզիան, ապա կրկին փորձեք։",
+    flashSketchfabDisconnected: "Sketchfab-ն անջատվել է այս KNOWME նախագծից։ Նախկինում ներմուծված նյութերն ու դրանց լիցենզիայի նշումները պահպանվել են։",
+    oauthLoginTitle: "Միացրեք ձեր AI-ն KNOWME-ին",
+    oauthConsentTitle: "Լիազորել AI գործակալին — KNOWME",
+    oauthLoginLead: "Մուտքագրեք ձեր KNOWME նախագծի հաստատված էլ․ փոստի հասցեն։ Մենք կուղարկենք մեկանգամյա մուտքի հղում։ Գաղտնաբառ պետք չէ։",
+    projectEmail: "Նախագծի էլ․ փոստ",
+    oauthSendLogin: "Ուղարկել մուտքի հղումը",
+    verifyEmailFirst: "Նախ պետք է հաստատեք «Սկսել նախագիծը» հայտից հետո ստացված էլ․ փոստը։",
+    oauthLoginDeliveryError: "Էլ․ նամակն առայժմ հնարավոր չէ ուղարկել։ Խնդրում ենք ավելի ուշ փորձել։",
+    oauthVerifyTitle: "Հաստատել մուտքը",
+    verifyProjectTitle: "Հաստատեք ձեր էլ․ փոստը",
+    verifyProjectLead: "Սեղմեք ստորև՝ KNOWME նախագծի №{id} համար էլ․ փոստի հասցեն հաստատելու համար։ Այս քայլը թույլ չի տալիս էլ․ փոստի անվտանգության ավտոմատ համակարգերին օգտագործել մեկանգամյա հղումը։",
+    verifyProjectButton: "Հաստատել էլ․ փոստը և միացնել նախագիծը",
+    oauthVerifyLead: "Սեղմեք ստորև՝ KNOWME Studio մուտքն ավարտելու համար։ Այս քայլը թույլ չի տալիս հղումները ստուգող ավտոմատ համակարգերին օգտագործել մեկանգամյա հղումը։",
+    continueKnowme: "Շարունակել դեպի KNOWME",
+    emailSentTitle: "Ստուգեք ձեր էլ․ փոստը",
+    emailSentBody: "Եթե այս հասցեն պատկանում է հաստատված KNOWME նախագծի, մեկանգամյա մուտքի հղումն ուղարկվել է։",
+    invalidLoginLink: "Մուտքի հղումն անվավեր է, ժամկետանց է կամ արդեն օգտագործվել է։",
+    invalidVerifyLink: "Հաստատման հղումն անվավեր է, ժամկետանց է կամ արդեն օգտագործվել է։",
+    invalidProjectClaim: "Մուտքագրեք նախագծի հայտի վավեր համարը և էլ․ փոստի հասցեն։",
+    claimRequestGeneric: "Եթե նախագծի հայտը և էլ․ փոստի հասցեն համընկնում են, կուղարկվի հաստատման հաղորդագրություն։",
+    claimEmailUnavailable: "Էլ․ նամակն առայժմ հնարավոր չէ ուղարկել։ Խնդրում ենք կապվել KNOWME Studio-ի հետ։",
+    identityUnavailable: "Այս KNOWME հաշիվն անհասանելի է։",
+    noVerifiedProject: "Այս էլ․ փոստի հասցեին հաստատված նախագիծ միացված չէ։",
+    verifyThenStart: "Նախ ուղարկեք «Սկսել նախագիծը» հայտը և հաստատեք դրա էլ․ փոստի հասցեն։",
+    authorizeTitle: "Լիազորել",
+    authorizeClient: "Լիազորել՝ {client}",
+    authorizeLead: "Այս արտաքին AI հաճախորդը մուտք է խնդրում մեկ KNOWME նախագծի համար։ Ընտրեք նախագիծը և հաստատեք միայն այն թույլտվությունները, որոնք ցանկանում եք տրամադրել։",
+    chooseProject: "Նախագիծ",
+    requestedPermissions: "Հայցվող թույլտվություններ",
+    permissionWarning: "Մի հաստատեք ձեզ անհասկանալի թույլտվությունները։ Հետագայում կարող եք չեղարկել կապը KNOWME ինտեգրումների էջից։",
+    approvePermissions: "Հաստատել ընտրված թույլտվությունները",
+    scopes: {
+        "projects:read": "Դիտել նախագծի տվյալներն ու հայտը։",
+        "sites:read": "Դիտել կայքի սևագրերն ու նախադիտումները։",
+        "sites:write": "Ստեղծել և թարմացնել կայքի անձնական սևագրերը։",
+        "assets:read": "Դիտել այս նախագծի հաստատված 3D նյութերը։",
+        "assets:write": "Այս նախագծին ավելացնել հաստատված 3D նյութեր։",
+        "preview:read": "Դիտել կայքի անձնական նախադիտումը։",
+        "publish:request": "Հայցել հրապարակման հաստատում։ Այս թույլտվությունն ինքնին կայք չի հրապարակում։",
+        "offline_access": "Թույլատրել կապը պահպանել՝ մուտքի token-ները անվտանգ թարմացնելով։"
+    },
+    validation: {
+        emailRequired: "Մուտքագրեք ձեր էլ․ փոստի հասցեն։",
+        emailInvalid: "Մուտքագրեք վավեր էլ․ փոստի հասցե։"
+    }
+};
+
+translations.ru.aiConnections = {
+    documentTitle: "Подключения ИИ | KNOWME Studio",
+    metaDescription: "Подключите внешнего ИИ-агента к подтверждённому проекту сайта KNOWME с разрешениями, ограниченными проектом.",
+    eyebrow: "KNOWME STUDIO · ВНЕШНИЙ ИИ",
+    languageSelection: "Выбор языка",
+    titleAuthenticated: "Подключения ИИ",
+    titleGuest: "Подключите ИИ-агента к проекту",
+    selectedBefore: "Выбранная среда ИИ:",
+    selectedAfter: "До подключения выбор можно изменить.",
+    clientLabels: { chatgpt: "ChatGPT", claude: "Claude", cursor: "Cursor", other: "Другой ИИ-агент" },
+    verifiedEmail: "Подтверждённая почта:",
+    identityLead: ". Подключите выбранного ИИ-помощника к нужным проектам сайтов и проверяйте его работу в KNOWME.",
+    unavailable: "KNOWME Studio временно отключила внешние подключения ИИ. Ваш подтверждённый проект сохранён.",
+    projectsHeading: "Ваши подтверждённые проекты",
+    openWorkspace: "Открыть рабочую область →",
+    openStartChat: "Открыть чат «Начать проект» для этого проекта ↗",
+    startChatHint: " — здесь показано подключение агента, связанное с этим подтверждённым проектом.",
+    design: "Дизайн:",
+    approvedPermissions: "Разрешённые права:",
+    publishedWebsite: "Опубликованный сайт:",
+    deploymentStatus: "Статус публикации:",
+    sketchfabHeading: "Библиотека 3D-моделей Sketchfab",
+    connectedSketchfab: "Подключённый аккаунт Sketchfab:",
+    disconnectSketchfab: "Отключить Sketchfab",
+    modelLicense: "Модель Sketchfab выбрана владельцем; лицензия будет проверена при импорте.",
+    importModel: "Импортировать в этот проект →",
+    creator: "Автор:",
+    viewSketchfab: "Открыть на Sketchfab",
+    noModels: "Для этого проекта пока не выбраны модели Sketchfab. Добавьте их в разделе «Начать проект».",
+    connectSketchfabLead: "Подключите свой аккаунт Sketchfab, чтобы импортировать модели, выбранные в разделе «Начать проект». Импортированные модели станут доступны подключённому ИИ-агенту.",
+    connectSketchfab: "Подключить Sketchfab →",
+    sketchfabNotConfigured: "OAuth для Sketchfab ещё не настроен. Публичный выбор моделей доступен, но для импорта требуется зарегистрированное приложение KNOWME в Sketchfab.",
+    revokeProject: "Отозвать весь доступ ИИ к проекту",
+    noProjects: "Подтверждённый проект ещё не подключён. Отправьте описание сайта с тем же адресом почты и откройте ссылку подтверждения.",
+    startProject: "Начать проект сайта",
+    connectWorkspaceHeading: "Подключите среду ИИ",
+    connectWorkspaceLead: "Откройте настройки внешних инструментов или MCP-подключения в выбранном приложении ИИ. Добавьте адрес KNOWME ниже, войдите в систему, затем выберите проект и разрешите нужные действия. Точные шаги зависят от приложения ИИ.",
+    endpointLabel: "Адрес MCP-сервера KNOWME",
+    stepAdd: "Добавьте адрес подключения KNOWME в настройках внешних инструментов приложения ИИ.",
+    stepSignIn: "Войдите с адресом почты, подтверждённым для вашего проекта KNOWME.",
+    stepAuthorize: "Выберите проект и разрешённые действия, затем попросите агента создать сайт.",
+    agentCapabilities: "Подключённый агент может читать описание проекта, создавать черновики сайта, находить одобренные 3D-материалы и возвращать результат в вашу закрытую среду KNOWME. Публичная публикация выполняется только после вашего подтверждения и только для проверенных статических сайтов на настроенном производственном хосте.",
+    clientsHeading: "Подключённые клиенты ИИ",
+    projectLabel: "Проект",
+    projectOption: "Заявка на проект №{id} — {type} / {style}",
+    projectTypes: { business: "Бизнес-сайт", portfolio: "Портфолио", ecommerce: "Интернет-магазин", landing: "Целевая страница", webapp: "Веб-приложение", other: "Другое" },
+    designStyles: { modern: "Современный", minimal: "Минималистичный", corporate: "Корпоративный", luxury: "Премиальный", creative: "Креативный", futuristic: "Футуристичный", reference: "По образцу" },
+    deployment: { deploying: "Публикуется", waiting_configuration: "Ожидает настройки", deployment_failed: "Ошибка публикации" },
+    disconnectClient: "Отключить этот ИИ",
+    noClient: "Клиенты ИИ ещё не подключены.",
+    reviewApprovals: "Проверить запросы на подтверждение",
+    viewActivity: "Просмотреть действия ИИ",
+    signOut: "Выйти из этого браузера",
+    guestLead: "Подключите предпочитаемого ИИ-помощника к проекту сайта KNOWME. Помощник может создавать и улучшать сайт в KNOWME, а доступ к проекту и публикация остаются под вашим контролем.",
+    disabledGuest: "В этом развёртывании KNOWME подключения внешних агентов пока не включены. Вы можете создать сайт и посмотреть его в AI Builder KNOWME. Этот раздел станет доступен после настройки защищённой службы Agent.",
+    step1Title: "Отправьте описание проекта",
+    step1Text: "Откройте «Начать проект» и укажите принадлежащий вам адрес почты.",
+    step2Title: "Подтвердите владение почтой",
+    step2Text: "Откройте одноразовую ссылку, отправленную после заявки.",
+    step3Title: "Подключите ИИ",
+    step3Text: "Авторизуйте клиент, выберите проект и разрешения.",
+    loginEmailLabel: "Почта, подтверждённая для вашего проекта KNOWME",
+    emailPlaceholder: "you@example.com",
+    sendLoginLink: "Отправить мне ссылку для входа →",
+    claimHeading: "Уже отправили заявку на проект?",
+    claimLead: "Если вы отправили описание проекта KNOWME до включения доступа внешних агентов, укажите здесь тот же адрес почты. Для найденных заявок мы отправим ссылку подтверждения владения, поэтому повторно отправлять описание не нужно.",
+    claimEmailLabel: "Почта, указанная при отправке проекта",
+    sendClaimLink: "Отправить ссылку подтверждения проекта →",
+    securityNote: "Вы выбираете подключаемый проект и можете отключить среду ИИ в любое время.",
+    flashLoginSent: "Если этот адрес относится к подтверждённому проекту KNOWME, одноразовая ссылка для входа отправлена.",
+    flashClaimSent: "Если этот адрес связан с одной или несколькими заявками KNOWME, будет отправлено письмо для подтверждения проекта. Проверьте входящие и папку со спамом.",
+    flashSignedOut: "Вы вышли из этого браузера.",
+    flashClientDisconnected: "Подключение ИИ отключено.",
+    flashProjectRevoked: "Все разрешения ИИ для этого проекта отозваны.",
+    flashSketchfabNotConfigured: "Вход в Sketchfab пока не настроен в KNOWME Studio.",
+    flashSketchfabEncryptionMissing: "Шифрование токенов Sketchfab не настроено. Обратитесь в KNOWME Studio.",
+    flashSketchfabCancelled: "Авторизация Sketchfab отменена.",
+    flashSketchfabConnected: "Ваш аккаунт Sketchfab подключён к проекту.",
+    flashSketchfabConnectFailed: "Не удалось подключить Sketchfab. Проверьте регистрацию приложения и повторите попытку.",
+    flashSketchfabImported: "Модель Sketchfab импортирована и теперь доступна ИИ-агенту и предпросмотру сайта.",
+    flashSketchfabImportFailed: "Не удалось импортировать модель Sketchfab. Проверьте её доступность и лицензию, затем повторите попытку.",
+    flashSketchfabDisconnected: "Sketchfab отключён от проекта KNOWME. Ранее импортированные материалы и сведения об их лицензиях сохранены.",
+    oauthLoginTitle: "Подключите ИИ к KNOWME",
+    oauthConsentTitle: "Авторизация ИИ-агента — KNOWME",
+    oauthLoginLead: "Укажите подтверждённый адрес почты проекта KNOWME. Мы отправим одноразовую ссылку для входа. Пароль не требуется.",
+    projectEmail: "Почта проекта",
+    oauthSendLogin: "Отправить ссылку для входа",
+    verifyEmailFirst: "Сначала подтвердите письмо, отправленное после заявки «Начать проект».",
+    oauthLoginDeliveryError: "Письмо временно не удаётся отправить. Повторите попытку позже.",
+    oauthVerifyTitle: "Подтвердите вход",
+    verifyProjectTitle: "Подтвердите адрес почты",
+    verifyProjectLead: "Нажмите ниже, чтобы подтвердить адрес почты для проекта KNOWME №{id}. Это не позволяет почтовым сканерам автоматически использовать одноразовую ссылку.",
+    verifyProjectButton: "Подтвердить почту и подключить проект",
+    oauthVerifyLead: "Нажмите ниже, чтобы завершить вход в KNOWME Studio. Этот шаг не позволяет сканерам ссылок использовать одноразовую ссылку для входа.",
+    continueKnowme: "Продолжить в KNOWME",
+    emailSentTitle: "Проверьте почту",
+    emailSentBody: "Если этот адрес относится к подтверждённому проекту KNOWME, одноразовая ссылка для входа отправлена.",
+    invalidLoginLink: "Ссылка для входа недействительна, срок её действия истёк или она уже использована.",
+    invalidVerifyLink: "Ссылка подтверждения недействительна, срок её действия истёк или она уже использована.",
+    invalidProjectClaim: "Укажите корректный номер заявки на проект и адрес почты.",
+    claimRequestGeneric: "Если заявка и адрес почты совпадают, будет отправлено письмо для подтверждения.",
+    claimEmailUnavailable: "Письмо временно не удаётся отправить. Обратитесь в KNOWME Studio.",
+    identityUnavailable: "Этот профиль KNOWME недоступен.",
+    noVerifiedProject: "К этому адресу почты не привязан подтверждённый проект.",
+    verifyThenStart: "Сначала отправьте заявку «Начать проект» и подтвердите её адрес почты.",
+    authorizeTitle: "Авторизация",
+    authorizeClient: "Авторизовать: {client}",
+    authorizeLead: "Внешний клиент ИИ запрашивает доступ к одному проекту KNOWME. Выберите проект и разрешите только нужные права.",
+    chooseProject: "Проект",
+    requestedPermissions: "Запрошенные разрешения",
+    permissionWarning: "Не разрешайте непонятные действия. Позже подключение можно отозвать в разделе интеграций KNOWME.",
+    approvePermissions: "Разрешить выбранные действия",
+    scopes: {
+        "projects:read": "Просмотр сведений и описания проекта.",
+        "sites:read": "Просмотр черновиков сайта и предпросмотра.",
+        "sites:write": "Создание и изменение закрытых черновиков сайта.",
+        "assets:read": "Просмотр одобренных 3D-материалов проекта.",
+        "assets:write": "Добавление одобренных 3D-материалов в проект.",
+        "preview:read": "Просмотр закрытого предпросмотра сайта.",
+        "publish:request": "Запрос подтверждения публикации. Само это разрешение не публикует сайт.",
+        "offline_access": "Сохранение подключения с безопасным обновлением токенов доступа."
+    },
+    validation: {
+        emailRequired: "Укажите адрес почты.",
+        emailInvalid: "Укажите корректный адрес почты."
+    }
+};
+
 /* =========================================================
    ACTIVE SITE LANGUAGE
 ========================================================= */
@@ -1641,13 +2025,31 @@ function changeLanguage(language) {
                 );
 
 
-            if (translation !== null) {
-
-                element.textContent =
-                    translation;
+            if (typeof translation === "string") {
+                const params = (() => {
+                    try { return JSON.parse(element.dataset.i18nParams || "{}"); }
+                    catch { return {}; }
+                })();
+                element.textContent = translation.replace(/\{([a-zA-Z0-9_]+)\}/g, (placeholder, name) => {
+                    return Object.prototype.hasOwnProperty.call(params, name) ? String(params[name]) : placeholder;
+                });
             }
 
         });
+
+    document
+        .querySelectorAll("[data-i18n-content]")
+        .forEach(element => {
+            const translation = getTranslation(language, element.dataset.i18nContent);
+            if (typeof translation === "string") {
+                element.setAttribute("content", translation);
+            }
+        });
+
+    document.querySelectorAll("[data-i18n-aria-label]").forEach(element => {
+        const translation = getTranslation(language, element.dataset.i18nAriaLabel);
+        if (typeof translation === "string") element.setAttribute("aria-label", translation);
+    });
 
 
     /* HTML LANGUAGE */
@@ -1665,6 +2067,36 @@ function changeLanguage(language) {
                 element.setAttribute("placeholder", translation);
             }
         });
+
+    const validationMessage = (input) => {
+        const key = input.dataset.aiValidation;
+        if (!key) return;
+        input.setCustomValidity("");
+        const messageKey = input.validity.valueMissing
+            ? `aiConnections.validation.${key}Required`
+            : input.validity.typeMismatch
+                ? `aiConnections.validation.${key}Invalid`
+                : "";
+        const message = messageKey ? getTranslation(language, messageKey) : "";
+        if (typeof message === "string") input.setCustomValidity(message);
+    };
+
+    document.querySelectorAll("[data-ai-validation]").forEach(input => {
+        if (input._aiValidationHandler) {
+            input.removeEventListener("invalid", input._aiValidationHandler);
+            input.removeEventListener("input", input._aiValidationHandler);
+            input.removeEventListener("change", input._aiValidationHandler);
+        }
+        input._aiValidationHandler = () => validationMessage(input);
+        input.addEventListener("invalid", input._aiValidationHandler);
+        input.addEventListener("input", input._aiValidationHandler);
+        input.addEventListener("change", input._aiValidationHandler);
+        validationMessage(input);
+    });
+
+    document.querySelectorAll("[data-language-field]").forEach(input => {
+        input.value = language;
+    });
 
 
     /* CHAT SEND BUTTON TRANSLATION */

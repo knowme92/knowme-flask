@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import ipaddress
 from urllib.parse import urlsplit
 
 from dotenv import load_dotenv
@@ -32,13 +33,27 @@ KNOWME_MCP_RESOURCE_URL = os.getenv(
 _resource = urlsplit(KNOWME_MCP_RESOURCE_URL)
 if (_resource.scheme != "https" and _resource.hostname not in {"localhost", "127.0.0.1", "::1"}) or not _resource.netloc or _resource.username or _resource.password or _resource.query or _resource.fragment:
     raise RuntimeError("KNOWME_MCP_RESOURCE_URL must be an absolute HTTPS URL (or local HTTP URL) without credentials, query or fragment")
+_public = urlsplit(KNOWME_MCP_PUBLIC_URL)
+if (_resource.scheme, _resource.netloc, _resource.path) != (_public.scheme, _public.netloc, "/mcp"):
+    raise RuntimeError("KNOWME_MCP_RESOURCE_URL must exactly match KNOWME_MCP_PUBLIC_URL plus /mcp")
 def _internal_http_url(name: str, default: str) -> str:
     value = os.getenv(name, default).strip().rstrip("/")
     parsed = urlsplit(value)
     if (parsed.scheme not in {"http", "https"} or not parsed.netloc or parsed.username
             or parsed.password or parsed.query or parsed.fragment):
         raise RuntimeError(f"{name} must be an absolute HTTP(S) URL without credentials, query or fragment")
+    if parsed.scheme == "http" and not _is_private_network_host(parsed.hostname or ""):
+        raise RuntimeError(f"{name} must use HTTPS unless it targets a local or private-network host")
     return value
+
+
+def _is_private_network_host(host: str) -> bool:
+    host = host.lower().rstrip(".")
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return host in {"localhost", "localhost.localdomain"} or host.endswith((".internal", ".local")) or "." not in host
+    return address.is_private or address.is_loopback or address.is_link_local
 
 
 KNOWME_INTERNAL_API_BASE_URL = _internal_http_url(
