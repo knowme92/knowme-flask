@@ -487,9 +487,13 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
 
         const width = Math.max(120, canvas.clientWidth || 180);
         const height = Math.max(54, canvas.clientHeight || 78);
-        accentRenderer.setPixelRatio(
-            Math.min(window.devicePixelRatio || 1, veryLowPower ? 0.72 : (lowPower ? 0.92 : 1.3))
-        );
+        const graphicsQuality = window.KnowmeGraphicsQuality?.create(accentRenderer, {
+            onChange: (tier) => {
+                if (orbitC) orbitC.visible = tier !== "low";
+                if (coreMaterial) coreMaterial.roughness = tier === "low" ? 0.42 : 0.24;
+            }
+        });
+        if (!graphicsQuality) accentRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, lowPower ? 0.92 : 1.3));
         accentRenderer.setSize(width, height, false);
         accentRenderer.setClearColor(0x000000, 0);
         accentRenderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -499,6 +503,7 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
         const accentScene = new THREE.Scene();
         const accentCamera = new THREE.PerspectiveCamera(34, width / height, 0.1, 20);
         accentCamera.position.set(0, 0, 4.2);
+        const accentTier = graphicsQuality?.tier || (lowPower ? "medium" : "high");
 
         accentScene.add(new THREE.AmbientLight(0xc8e7ff, 1.1));
         const keyLight = new THREE.PointLight(0x67bbff, 2.2, 9);
@@ -523,12 +528,12 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
             emissive: 0x183f69,
             emissiveIntensity: 0.34
         });
-        const core = new THREE.Mesh(new THREE.IcosahedronGeometry(0.52, 2), coreMaterial);
+        const core = new THREE.Mesh(new THREE.IcosahedronGeometry(0.52, accentTier === "high" ? 2 : accentTier === "medium" ? 1 : 0), coreMaterial);
         core.name = "KNOWME_LivePreview_Core";
         system.add(core);
 
         const wire = new THREE.Mesh(
-            new THREE.IcosahedronGeometry(0.535, 1),
+            new THREE.IcosahedronGeometry(0.535, accentTier === "high" ? 1 : 0),
             new THREE.MeshBasicMaterial({
                 color: 0xc5eaff,
                 wireframe: true,
@@ -540,28 +545,30 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
         system.add(wire);
 
         const orbitA = new THREE.Mesh(
-            new THREE.TorusGeometry(0.9, 0.008, 5, lowPower ? 64 : 112),
+            new THREE.TorusGeometry(0.9, 0.008, 5, accentTier === "high" ? 112 : accentTier === "medium" ? 64 : 44),
             new THREE.MeshBasicMaterial({ color: 0x69c8ff, transparent: true, opacity: 0.6, depthWrite: false })
         );
         orbitA.rotation.set(1.12, 0.18, -0.42);
         system.add(orbitA);
 
         const orbitB = new THREE.Mesh(
-            new THREE.TorusGeometry(0.76, 0.006, 5, lowPower ? 56 : 96),
+            new THREE.TorusGeometry(0.76, 0.006, 5, accentTier === "high" ? 96 : accentTier === "medium" ? 56 : 40),
             new THREE.MeshBasicMaterial({ color: 0xff7484, transparent: true, opacity: 0.43, depthWrite: false })
         );
         orbitB.rotation.set(0.48, 1.05, 0.58);
         system.add(orbitB);
 
         const orbitC = new THREE.Mesh(
-            new THREE.TorusGeometry(1.02, 0.0035, 4, lowPower ? 64 : 112),
+            new THREE.TorusGeometry(1.02, 0.0035, 4, accentTier === "high" ? 112 : accentTier === "medium" ? 64 : 44),
             new THREE.MeshBasicMaterial({ color: 0xf4f8ff, transparent: true, opacity: 0.23, depthWrite: false })
         );
+        orbitC.visible = accentTier !== "low";
         orbitC.rotation.set(0.82, 0.42, 0.94);
         system.add(orbitC);
 
         const satellite = new THREE.Mesh(
-            new THREE.SphereGeometry(0.075, lowPower ? 10 : 16, lowPower ? 8 : 12),
+            new THREE.SphereGeometry(0.075, accentTier === "high" ? 16 : accentTier === "medium" ? 10 : 7,
+                accentTier === "high" ? 12 : accentTier === "medium" ? 8 : 5),
             new THREE.MeshStandardMaterial({ color: 0xf0f8ff, emissive: 0x65baff, emissiveIntensity: 0.7, roughness: 0.26 })
         );
         const satellitePivot = new THREE.Group();
@@ -571,16 +578,21 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
         system.add(satellitePivot);
 
         let frameId = 0;
-        let lastFrameTime = 0;
-        let visible = !document.hidden;
+        let lastRenderTime = 0;
+        let inViewport = false;
         let disposed = false;
 
         const draw = (time) => {
             frameId = 0;
-            if (disposed || !visible || document.hidden) return;
-            // Use native RAF/vsync instead of an artificial 28 FPS cap.
-            const delta = lastFrameTime ? Math.min((time - lastFrameTime) / 1000, 0.04) : 1 / 60;
-            lastFrameTime = time;
+            if (disposed || !inViewport || document.hidden) return;
+            const frameInterval = graphicsQuality?.frameIntervalMs || 0;
+            if (frameInterval && lastRenderTime && time - lastRenderTime < frameInterval) {
+                frameId = window.requestAnimationFrame(draw);
+                return;
+            }
+            const frameTime = lastRenderTime ? time - lastRenderTime : 1000 / 60;
+            const delta = Math.min(frameTime / 1000, 0.04);
+            lastRenderTime = time;
             const seconds = time * 0.001;
             system.rotation.y += delta * 0.16;
             system.rotation.x = Math.sin(seconds * 0.34) * 0.075;
@@ -592,44 +604,56 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
             satellitePivot.rotation.y += delta * 0.42;
             satellitePivot.rotation.z = Math.sin(seconds * 0.62) * 0.12;
             system.position.y = Math.sin(seconds * 0.72) * 0.035;
-            accentRenderer.render(accentScene, accentCamera);
+            if (graphicsQuality) graphicsQuality.render(accentScene, accentCamera, frameTime, time);
+            else accentRenderer.render(accentScene, accentCamera);
             frameId = window.requestAnimationFrame(draw);
         };
 
         const start = () => {
-            if (!frameId && visible && !disposed) frameId = window.requestAnimationFrame(draw);
+            if (!frameId && inViewport && !document.hidden && !disposed) frameId = window.requestAnimationFrame(draw);
         };
         const stop = () => {
             if (frameId) window.cancelAnimationFrame(frameId);
             frameId = 0;
-            lastFrameTime = 0;
+            lastRenderTime = 0;
         };
 
-        const resizeObserver = "ResizeObserver" in window
-            ? new ResizeObserver(() => {
-                const nextWidth = Math.max(120, canvas.clientWidth || 180);
-                const nextHeight = Math.max(54, canvas.clientHeight || 78);
-                accentCamera.aspect = nextWidth / nextHeight;
-                accentCamera.updateProjectionMatrix();
-                accentRenderer.setSize(nextWidth, nextHeight, false);
-            })
-            : null;
+        const resizeAccent = () => {
+            const nextWidth = Math.max(120, canvas.clientWidth || 180);
+            const nextHeight = Math.max(54, canvas.clientHeight || 78);
+            accentCamera.aspect = nextWidth / nextHeight;
+            accentCamera.updateProjectionMatrix();
+            if (graphicsQuality) graphicsQuality.refreshResolution();
+            else accentRenderer.setSize(nextWidth, nextHeight, false);
+        };
+        const resizeObserver = "ResizeObserver" in window ? new ResizeObserver(resizeAccent) : null;
         resizeObserver?.observe(canvas);
+        if (!resizeObserver) window.addEventListener("resize", resizeAccent, { passive: true });
+        const visibilityObserver = "IntersectionObserver" in window
+            ? new IntersectionObserver((entries) => {
+                inViewport = Boolean(entries[0]?.isIntersecting);
+                if (inViewport) start();
+                else stop();
+            }, { rootMargin: "120px", threshold: 0.01 })
+            : null;
+        visibilityObserver?.observe(preview);
+        if (!visibilityObserver) inViewport = true;
 
         document.addEventListener("visibilitychange", () => {
-            visible = !document.hidden;
-            if (visible) start();
+            if (!document.hidden && inViewport) start();
             else stop();
         });
         window.addEventListener("pagehide", () => {
             disposed = true;
             stop();
             resizeObserver?.disconnect();
+            if (!resizeObserver) window.removeEventListener("resize", resizeAccent);
+            visibilityObserver?.disconnect();
             [core.geometry, wire.geometry, orbitA.geometry, orbitB.geometry, orbitC.geometry, satellite.geometry].forEach((geometry) => geometry.dispose());
             [coreMaterial, wire.material, orbitA.material, orbitB.material, orbitC.material, satellite.material].forEach((material) => material.dispose());
             accentRenderer.dispose();
         }, { once: true });
-        start();
+        if (inViewport) start();
     }
 
     initLivePreviewThreeAccent();
@@ -666,8 +690,20 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
             return;
         }
 
-        const pixelRatio = Math.min(window.devicePixelRatio || 1, lowPower ? 0.62 : 0.9);
-        chatRenderer.setPixelRatio(pixelRatio);
+        let chatQuality = lowPower ? "medium" : "high";
+        const graphicsQuality = window.KnowmeGraphicsQuality?.create(chatRenderer, {
+            onChange: (tier) => {
+                chatQuality = tier;
+                const nextGeometry = new THREE.SphereGeometry(0.045,
+                    tier === "high" ? 9 : tier === "medium" ? 7 : 5,
+                    tier === "high" ? 8 : tier === "medium" ? 6 : 5);
+                particleGeometry?.dispose();
+                particleGeometry = nextGeometry;
+                rebuildField(true);
+            }
+        });
+        chatQuality = graphicsQuality?.tier || chatQuality;
+        if (!graphicsQuality) chatRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, lowPower ? 0.85 : 1.0));
         chatRenderer.setClearColor(0x000000, 0);
         chatRenderer.outputColorSpace = THREE.SRGBColorSpace;
         chatRenderer.toneMapping = THREE.NoToneMapping;
@@ -682,7 +718,10 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
         const lineGeometry = [];
         const lineMaterials = [];
         const particles = [];
-        const particleGeometry = new THREE.SphereGeometry(0.045, lowPower ? 7 : 9, lowPower ? 6 : 8);
+        let fieldAspect = 0;
+        let particleGeometry = new THREE.SphereGeometry(0.045,
+            chatQuality === "high" ? 9 : chatQuality === "medium" ? 7 : 5,
+            chatQuality === "high" ? 8 : chatQuality === "medium" ? 6 : 5);
 
         function addTube(curve, color, radius, opacity, segments) {
             const geometry = new THREE.TubeGeometry(curve, segments, radius, 4, false);
@@ -712,7 +751,7 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
             const width = chatCamera.right - chatCamera.left;
             const span = width * 0.47;
             const points = [];
-            const samples = lowPower ? 34 : 52;
+            const samples = chatQuality === "high" ? 52 : chatQuality === "medium" ? 34 : 24;
             for (let index = 0; index <= samples; index += 1) {
                 const t = index / samples;
                 const x = (t - 0.5) * 2 * span;
@@ -723,7 +762,7 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
                 points.push(new THREE.Vector3(x, y, z));
             }
             const curve = new THREE.CatmullRomCurve3(points);
-            const segments = lowPower ? 42 : 64;
+            const segments = chatQuality === "high" ? 64 : chatQuality === "medium" ? 42 : 28;
             addTube(curve, color, 0.025, 0.075 * opacityScale, segments);
             addTube(curve, color, 0.0045, 0.58 * opacityScale, segments);
 
@@ -738,11 +777,11 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
             lineMaterials.push(nodeMaterial);
             const node = new THREE.Mesh(particleGeometry, nodeMaterial);
             neonField.add(node);
-            particles.push({ curve, node, speed, phase: phase / (Math.PI * 2) });
+            particles.push({ curve, node, position: new THREE.Vector3(), speed, phase: phase / (Math.PI * 2) });
             return curve;
         }
 
-        function rebuildField() {
+        function rebuildField(forceRebuild = false) {
             const width = Math.max(1, panel.clientWidth);
             const height = Math.max(1, panel.clientHeight);
             const aspect = width / height;
@@ -752,14 +791,26 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
             chatCamera.top = halfHeight;
             chatCamera.bottom = -halfHeight;
             chatCamera.updateProjectionMatrix();
-            chatRenderer.setSize(width, height, false);
+            if (graphicsQuality) graphicsQuality.refreshResolution();
+            else chatRenderer.setSize(width, height, false);
 
-            clearField();
-            createWave(3.48, 0.35, 0xff4058, 0xffe8ed, 0.035, 0.92);
-            createWave(-3.48, 2.15, 0x329cff, 0xf2f8ff, 0.027, 0.94);
-            createWave(0.15, 4.0, 0xdceeff, 0xff5870, 0.018, 0.23);
+            if (forceRebuild) {
+                clearField();
+                fieldAspect = 0;
+                neonField.scale.x = 1;
+            }
+            if (!fieldAspect) {
+                fieldAspect = aspect;
+                createWave(3.48, 0.35, 0xff4058, 0xffe8ed, 0.035, 0.92);
+                createWave(-3.48, 2.15, 0x329cff, 0xf2f8ff, 0.027, 0.94);
+                createWave(0.15, 4.0, 0xdceeff, 0xff5870, 0.018, 0.23);
+            } else {
+                neonField.scale.x = THREE.MathUtils.clamp(aspect / fieldAspect, 0.5, 2.2);
+            }
             renderChatFrame(0, true);
         }
+
+        const scheduleFieldResize = () => rebuildField();
 
         let frameId = 0;
         let lastFrame = 0;
@@ -767,7 +818,7 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
         let panelVisible = true;
         let disposed = false;
 
-        function renderChatFrame(time = 0, staticFrame = false) {
+        function renderChatFrame(time = 0, staticFrame = false, frameTimeMs = 1000 / 60) {
             if (disposed) return;
             const seconds = time * 0.001;
             if (!staticFrame && !reducedMotion) {
@@ -775,17 +826,20 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
                 neonField.rotation.y = Math.sin(seconds * 0.23) * 0.025;
                 neonField.position.y = Math.sin(seconds * 0.32) * 0.035;
             }
-            particles.forEach((particle) => {
+            for (let index = 0; index < particles.length; index += 1) {
+                const particle = particles[index];
                 const u = staticFrame || reducedMotion
                     ? ((particle.phase + 1) % 1)
                     : ((seconds * particle.speed + particle.phase + 1) % 1);
-                particle.node.position.copy(particle.curve.getPointAt(u));
+                particle.curve.getPointAt(u, particle.position);
+                particle.node.position.copy(particle.position);
                 const pulse = (!staticFrame && !reducedMotion)
                     ? 0.72 + Math.sin(seconds * 2.0 + particle.phase * 6) * 0.22
                     : 0.86;
                 particle.node.scale.setScalar(pulse);
-            });
-            chatRenderer.render(chatScene, chatCamera);
+            }
+            if (!staticFrame && graphicsQuality) graphicsQuality.render(chatScene, chatCamera, frameTimeMs, time);
+            else chatRenderer.render(chatScene, chatCamera);
         }
 
         function stop() {
@@ -797,10 +851,10 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
         function draw(time) {
             frameId = 0;
             if (disposed || !pageVisible || !panelVisible || document.hidden) return;
-            // Low-power tier keeps the scene subtle while retaining true Three.js.
-            const minFrameGap = lowPower ? 40 : 0;
+            const minFrameGap = graphicsQuality?.frameIntervalMs || 0;
             if (!lastFrame || time - lastFrame >= minFrameGap) {
-                renderChatFrame(time, false);
+                const frameTime = lastFrame ? time - lastFrame : 1000 / 60;
+                renderChatFrame(time, false, frameTime);
                 lastFrame = time;
             }
             if (!reducedMotion) frameId = window.requestAnimationFrame(draw);
@@ -815,10 +869,10 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
         }
 
         const resizeObserver = "ResizeObserver" in window
-            ? new ResizeObserver(rebuildField)
+            ? new ResizeObserver(scheduleFieldResize)
             : null;
         resizeObserver?.observe(panel);
-        if (!resizeObserver) window.addEventListener("resize", rebuildField, { passive: true });
+        if (!resizeObserver) window.addEventListener("resize", scheduleFieldResize, { passive: true });
 
         const visibilityObserver = "IntersectionObserver" in window
             ? new IntersectionObserver((entries) => {
@@ -840,7 +894,7 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
             stop();
             resizeObserver?.disconnect();
             visibilityObserver?.disconnect();
-            if (!resizeObserver) window.removeEventListener("resize", rebuildField);
+            if (!resizeObserver) window.removeEventListener("resize", scheduleFieldResize);
             clearField();
             particleGeometry.dispose();
             chatRenderer.dispose();
@@ -867,6 +921,7 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
     });
 
     let renderer;
+    let graphicsQuality;
     let scene;
     let camera;
     let spaceRoot;
@@ -893,7 +948,11 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
     let targetPointerParallaxX = 0;
     let targetPointerParallaxY = 0;
     let resizeObserver;
+    let sceneVisibilityObserver;
+    let heroDisposed = false;
     let lastFrameTime = 0;
+    let lastRenderTime = 0;
+    let sceneLightScale = 1;
 
     const CAMERA_MIN_DISTANCE = 3.1;
     const CAMERA_MAX_DISTANCE = 42;
@@ -985,8 +1044,13 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
         status.classList.toggle("is-ready", !failed);
     }
 
-    function addStarField() {
-        const count = lowPower ? 260 : 620;
+    function addStarField(tier = graphicsQuality?.tier || (lowPower ? "medium" : "high")) {
+        if (starField) {
+            scene.remove(starField);
+            starField.geometry.dispose();
+            starField.material.dispose();
+        }
+        const count = tier === "high" ? 620 : tier === "medium" ? 260 : 100;
         const positions = new Float32Array(count * 3);
         const colors = new Float32Array(count * 3);
 
@@ -1009,7 +1073,7 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
         geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
 
         const material = new THREE.PointsMaterial({
-            size: lowPower ? 0.055 : 0.065,
+            size: tier === "low" ? 0.045 : lowPower ? 0.055 : 0.065,
             vertexColors: true,
             transparent: true,
             opacity: 0.64,
@@ -1019,6 +1083,7 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
 
         starField = new THREE.Points(geometry, material);
         starField.name = "KNOWME_Background_Stars";
+        starField.userData.qualityTier = tier;
         scene.add(starField);
     }
 
@@ -1058,6 +1123,9 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
                 // glTF specifies one-pixel points; do not replace them with a
                 // custom oversized additive shader or invent additional geometry.
                 const materials = Array.isArray(object.material) ? object.material : [object.material];
+                const pointAttribute = object.geometry?.attributes?.position;
+                const pointCount = object.geometry?.index?.count || pointAttribute?.count || 0;
+                if (pointCount > 0) object.userData.knowmeOriginalPointCount = pointCount;
                 materials.filter(Boolean).forEach((material) => {
                     if (material.isPointsMaterial) {
                         material.size = 1.0;
@@ -1103,7 +1171,55 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
         return { scale: fitScale, size, center };
     }
 
+    function disposeThreeObject(rootObject) {
+        if (!rootObject?.traverse) return;
+        const geometries = new Set();
+        const materials = new Set();
+        const textures = new Set();
+        rootObject.traverse((object) => {
+            if (object.geometry) geometries.add(object.geometry);
+            const list = Array.isArray(object.material) ? object.material : [object.material];
+            list.filter(Boolean).forEach((material) => {
+                materials.add(material);
+                Object.values(material).forEach((value) => {
+                    if (value?.isTexture) textures.add(value);
+                });
+            });
+        });
+        geometries.forEach((geometry) => geometry.dispose());
+        materials.forEach((material) => material.dispose?.());
+        textures.forEach((texture) => texture.dispose());
+    }
+
     const orbitTracks = [];
+
+    function applyBuilderQuality(tier) {
+        sceneLightScale = tier === "low" ? 0.72 : tier === "medium" ? 0.88 : 1;
+        if (starField && starField.userData.qualityTier !== tier) addStarField(tier);
+        if (starField?.material) starField.material.opacity = tier === "low" ? 0.22 : tier === "medium" ? 0.44 : 0.64;
+        galaxyPivot?.traverse((object) => {
+            const totalPoints = Number(object.userData?.knowmeOriginalPointCount) || 0;
+            if (!object.isPoints || !totalPoints) return;
+            const ratio = tier === "low" ? 0.62 : tier === "medium" ? 0.84 : 1;
+            object.geometry.setDrawRange(0, Math.max(1, Math.floor(totalPoints * ratio)));
+        });
+        orbitTracks.forEach((track, index) => {
+            track.orbit.visible = tier !== "low" || index === 0;
+            if (track.geometryTier !== tier) {
+                const radialSegments = tier === "high" ? 220 : tier === "medium" ? 88 : 48;
+                const tubularSegments = tier === "high" ? 6 : tier === "medium" ? 4 : 3;
+                const oldRing = track.ring.geometry;
+                track.ring.geometry = new THREE.TorusGeometry(track.radius, 0.009, tubularSegments, radialSegments);
+                oldRing.dispose();
+                const oldPlanet = track.planet.geometry;
+                track.planet.geometry = new THREE.SphereGeometry(track.planetSize,
+                    tier === "high" ? 22 : tier === "medium" ? 12 : 8,
+                    tier === "high" ? 16 : tier === "medium" ? 10 : 6);
+                oldPlanet.dispose();
+                track.geometryTier = tier;
+            }
+        });
+    }
 
     function addOrbitalGuides() {
         // Fine, restrained navigation rings add motion around the supplied GLBs
@@ -1117,13 +1233,16 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
             { radius: 6.55, color: 0xb8d8ff, planetColor: 0xd7e8ff, opacity: 0.16, speed: 0.014, phase: 2.9, tiltX: 0.31, tiltY: 0.22, tiltZ: 0.08, planetSize: 0.095 }
         ];
 
+        const qualityTier = graphicsQuality?.tier || (lowPower ? "medium" : "high");
         tracks.forEach((config, index) => {
             const orbit = new THREE.Group();
             orbit.name = `KNOWME_Orbital_Track_${index + 1}`;
             orbit.rotation.set(config.tiltX, config.tiltY, config.tiltZ);
 
             const ringGeometry = new THREE.TorusGeometry(
-                config.radius, 0.009, lowPower ? 4 : 6, lowPower ? 88 : 220
+                config.radius, 0.009,
+                qualityTier === "high" ? 6 : qualityTier === "medium" ? 4 : 3,
+                qualityTier === "high" ? 220 : qualityTier === "medium" ? 88 : 48
             );
             const ringMaterial = new THREE.MeshBasicMaterial({
                 color: config.color,
@@ -1154,7 +1273,9 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
                 transparent: false
             });
             const planet = new THREE.Mesh(
-                new THREE.SphereGeometry(config.planetSize, lowPower ? 12 : 22, lowPower ? 10 : 16),
+                new THREE.SphereGeometry(config.planetSize,
+                    qualityTier === "high" ? 22 : qualityTier === "medium" ? 12 : 8,
+                    qualityTier === "high" ? 16 : qualityTier === "medium" ? 10 : 6),
                 planetMaterial
             );
             planet.name = `KNOWME_Planet_Body_${index + 1}`;
@@ -1218,10 +1339,14 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
             guideRoot.add(orbit);
             orbitTracks.push({
                 orbit,
+                ring,
+                radius: config.radius,
                 ringMaterial,
                 planetMaterial,
                 auraMaterial,
                 planet,
+                planetSize: config.planetSize,
+                geometryTier: qualityTier,
                 satellitePivot,
                 speed: config.speed,
                 phase: config.phase,
@@ -1266,6 +1391,12 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
             loader.loadAsync(MODEL_URLS.galaxy),
             loader.loadAsync(MODEL_URLS.blackHole)
         ]);
+        if (heroDisposed) {
+            results.forEach((result) => {
+                if (result.status === "fulfilled") disposeThreeObject(result.value.scene);
+            });
+            return;
+        }
 
         const galaxyResult = results[0];
         const blackHoleResult = results[1];
@@ -1280,6 +1411,7 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
             galaxyPivot.name = "KNOWME_Milky_Way_Pivot";
             galaxyPivot.add(galaxy);
             spaceRoot.add(galaxyPivot);
+            applyBuilderQuality(graphicsQuality?.tier || (lowPower ? "medium" : "high"));
             loadedCount += 1;
         } else {
             console.error("[KNOWME Builder] Milky Way model failed to load:", galaxyResult.reason);
@@ -1336,6 +1468,9 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
                 stencil: false,
                 depth: true
             });
+            graphicsQuality = window.KnowmeGraphicsQuality?.create(renderer, {
+                onChange: applyBuilderQuality
+            });
         } catch (error) {
             console.warn("[KNOWME Builder] WebGL renderer unavailable:", error?.name || "Error");
             setStatus("heroFallback", "3D PREVIEW NOT AVAILABLE · STATIC FALLBACK", true);
@@ -1344,9 +1479,10 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
             return;
         }
 
-        renderer.setPixelRatio(
-            Math.min(window.devicePixelRatio || 1, veryLowPower ? 0.78 : (lowPower ? 0.92 : 1.3))
-        );
+        if (!graphicsQuality) {
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, veryLowPower ? 0.78 : (lowPower ? 0.92 : 1.3)));
+        }
+        sceneLightScale = graphicsQuality?.tier === "low" ? 0.72 : graphicsQuality?.tier === "medium" ? 0.88 : 1;
         renderer.outputColorSpace = THREE.SRGBColorSpace;
         renderer.toneMapping = THREE.ACESFilmicToneMapping;
         renderer.toneMappingExposure = 0.92;
@@ -1359,8 +1495,8 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
         orbitTheta = targetOrbitTheta = 0.16;
         orbitPhi = targetOrbitPhi = 1.39;
 
-        const updateCameraPosition = (smooth = true) => {
-            const damping = smooth ? 0.16 : 1;
+        const updateCameraPosition = (smooth = true, deltaSeconds = 1 / 60) => {
+            const damping = smooth ? 1 - Math.exp(-deltaSeconds * 10) : 1;
             orbitTheta += (targetOrbitTheta - orbitTheta) * damping;
             orbitPhi += (targetOrbitPhi - orbitPhi) * damping;
             cameraDistance += (targetCameraDistance - cameraDistance) * damping;
@@ -1408,7 +1544,7 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
         blueLight.position.set(5.1, 2.2, 4.2);
         scene.add(blueLight);
 
-        if (!lowPower) {
+        if (!lowPower && graphicsQuality?.tier === "high") {
             try {
                 const pmrem = new THREE.PMREMGenerator(renderer);
                 const room = new RoomEnvironment();
@@ -1428,15 +1564,17 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
             const bounds = hero.getBoundingClientRect();
             const width = Math.max(1, Math.floor(bounds.width));
             const height = Math.max(1, Math.floor(bounds.height));
-            renderer.setSize(width, height, false);
+            if (graphicsQuality) graphicsQuality.refreshResolution();
+            else renderer.setSize(width, height, false);
             camera.aspect = width / height;
             camera.updateProjectionMatrix();
             updateCameraPosition(false);
-            renderer.render(scene, camera);
+            if (visible && !document.hidden) renderer.render(scene, camera);
         };
 
         resizeObserver = new ResizeObserver(resize);
         resizeObserver.observe(hero);
+        window.addEventListener("resize", resize, { passive: true });
         resize();
 
         const interactiveTarget = (target) => Boolean(
@@ -1570,16 +1708,38 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
         window.addEventListener("scroll", onScroll, { passive: true });
         onScroll();
 
-        const visibilityObserver = new IntersectionObserver((entries) => {
+        sceneVisibilityObserver = new IntersectionObserver((entries) => {
             visible = entries.some((entry) => entry.isIntersecting);
-            if (visible && !reducedMotion && !document.hidden && !frame) animate();
+            if (visible) {
+                if (!reducedMotion && !document.hidden && !frame) animate();
+            } else {
+                if (frame) cancelAnimationFrame(frame);
+                frame = 0;
+                lastFrameTime = 0;
+                lastRenderTime = 0;
+            }
         }, { threshold: 0.01 });
-        visibilityObserver.observe(hero);
+        sceneVisibilityObserver.observe(hero);
+
+        window.addEventListener("pagehide", () => {
+            if (heroDisposed) return;
+            heroDisposed = true;
+            if (frame) cancelAnimationFrame(frame);
+            frame = 0;
+            resizeObserver?.disconnect();
+            sceneVisibilityObserver?.disconnect();
+            window.removeEventListener("resize", resize);
+            if (scene?.environment?.isTexture) scene.environment.dispose();
+            disposeThreeObject(scene);
+            renderer?.dispose();
+        }, { once: true });
 
         document.addEventListener("visibilitychange", () => {
             if (document.hidden) {
                 if (frame) cancelAnimationFrame(frame);
                 frame = 0;
+                lastFrameTime = 0;
+                lastRenderTime = 0;
             } else if (visible && !reducedMotion && !frame) {
                 animate();
             }
@@ -1593,6 +1753,7 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
             setModelLoaderState("error");
         });
 
+        applyBuilderQuality(graphicsQuality?.tier || (lowPower ? "medium" : "high"));
         if (!reducedMotion) animate();
         else renderer.render(scene, camera);
 
@@ -1602,23 +1763,32 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
                 frame = 0;
                 if (!visible || document.hidden) return;
 
-                const delta = lastFrameTime ? Math.min((now - lastFrameTime) / 1000, 0.05) : 0;
+                const frameInterval = graphicsQuality?.frameIntervalMs || 0;
+                if (frameInterval && lastRenderTime && now - lastRenderTime < frameInterval) {
+                    frame = requestAnimationFrame(tick);
+                    return;
+                }
+                const frameTime = lastRenderTime ? now - lastRenderTime : 1000 / 60;
+                const delta = lastFrameTime ? Math.min((now - lastFrameTime) / 1000, 0.05) : frameTime / 1000;
                 lastFrameTime = now;
+                lastRenderTime = now;
 
                 const time = now * 0.001;
 
                 // Ease the hover offset so the galaxy responds like a camera with mass.
-                pointerParallaxX += (targetPointerParallaxX - pointerParallaxX) * 0.035;
-                pointerParallaxY += (targetPointerParallaxY - pointerParallaxY) * 0.035;
+                const pointerEase = 1 - Math.exp(-delta * 2.1);
+                pointerParallaxX += (targetPointerParallaxX - pointerParallaxX) * pointerEase;
+                pointerParallaxY += (targetPointerParallaxY - pointerParallaxY) * pointerEase;
 
                 if (spaceRoot) spaceRoot.position.y = Math.sin(time * 0.28) * 0.035;
                 if (galaxyPivot) galaxyPivot.rotation.y = time * 0.026;
                 if (blackHolePivot) blackHolePivot.rotation.y = -time * 0.009;
                 if (blackHoleMixer) blackHoleMixer.update(delta);
-                redLight.intensity = 8.1 + Math.sin(time * 0.34) * 0.36;
-                blueLight.intensity = 9.9 + Math.cos(time * 0.29 + 0.8) * 0.48;
+                redLight.intensity = (8.1 + Math.sin(time * 0.34) * 0.36) * sceneLightScale;
+                blueLight.intensity = (9.9 + Math.cos(time * 0.29 + 0.8) * 0.48) * sceneLightScale;
 
-                orbitTracks.forEach((track, index) => {
+                for (let index = 0; index < orbitTracks.length; index += 1) {
+                    const track = orbitTracks[index];
                     // Each ring and planet move together on a slow orbital path.
                     track.orbit.rotation.y = track.tiltY + time * track.speed;
                     track.orbit.rotation.x = track.tiltX + Math.sin(time * 0.10 + track.phase) * 0.012;
@@ -1630,12 +1800,13 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
                     track.planet.rotation.y = time * (0.34 + index * 0.07) + track.phase;
                     track.planet.rotation.x = Math.sin(time * 0.18 + track.phase) * 0.12;
                     track.satellitePivot.rotation.y = time * (0.58 + index * 0.08) + track.phase;
-                });
+                }
                 if (starField) starField.rotation.y = time * 0.004;
 
-                updateCameraPosition(true);
+                updateCameraPosition(true, delta);
 
-                renderer.render(scene, camera);
+                if (graphicsQuality) graphicsQuality.render(scene, camera, frameTime, now);
+                else renderer.render(scene, camera);
                 frame = requestAnimationFrame(tick);
             };
             frame = requestAnimationFrame(tick);
@@ -1835,12 +2006,183 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
     const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || "";
 
     const modelSelect = document.getElementById("spAiModelSelect");
+    const actionModeSelect = document.getElementById("spAiActionMode");
+    const internalAgentSelect = document.getElementById("spAiInternalAgentSelect");
     const messagesNode = document.getElementById("spAiMessages");
     const chatForm = document.getElementById("spAiChatForm");
     const chatInput = document.getElementById("spAiChatInput");
     const sendButton = document.getElementById("spAiSendButton");
     const agentGuide = document.getElementById("spAiAgentGuide");
     const agentConnectButton = document.getElementById("spAiAgentConnectButton");
+    const agentCancelButton = document.getElementById("spAiAgentCancel");
+    const agentTaskStatusTemplate = root.dataset.agentTaskUrl || "";
+    const agentHeaderStatus = root.querySelector(".sp-ai-status span");
+    let activeAgentTaskId = "";
+    let activeAgentTaskAgentId = "";
+    let activeAgentTaskProjectId = "";
+    let activeAgentRequestController = null;
+    let agentTaskPollTimer = null;
+    let activeExecutionArticle = null;
+    let activeExecutionStatus = null;
+    let activeExecutionOperations = null;
+
+    function ensureAgentExecutionArticle() {
+        if (activeExecutionArticle?.isConnected) return;
+        const article = document.createElement("article");
+        article.className = "sp-ai-message sp-ai-message-assistant sp-ai-agent-execution";
+        const avatar = document.createElement("span");
+        avatar.className = "sp-ai-message-avatar";
+        avatar.textContent = "K";
+        const bubble = document.createElement("div");
+        bubble.className = "sp-ai-message-bubble";
+        const title = document.createElement("strong");
+        title.textContent = t("agentExecutionTitle");
+        const status = document.createElement("p");
+        status.className = "sp-ai-agent-execution-state";
+        status.setAttribute("role", "status");
+        const operations = document.createElement("ul");
+        operations.className = "sp-ai-agent-execution-steps";
+        bubble.append(title, status, operations);
+        article.append(avatar, bubble);
+        messagesNode?.appendChild(article);
+        activeExecutionArticle = article;
+        activeExecutionStatus = status;
+        activeExecutionOperations = operations;
+    }
+
+    function renderAgentExecution(stage, operations = []) {
+        ensureAgentExecutionArticle();
+        const stageKeys = {
+            thinking: "agentThinking", selecting_tools: "agentSelectingTools", executing_tool: "agentExecutingTool",
+            waiting_approval: "agentWaitingApproval", validating_result: "agentValidatingResult", cancelling: "agentCancelRequested",
+            completed: "agentTaskCompleted", failed: "agentTaskFailed", cancelled: "agentCancelled", rejected: "agentApprovalRejected"
+        };
+        activeExecutionStatus.textContent = t(stageKeys[stage] || "agentThinking");
+        activeExecutionOperations.replaceChildren();
+        const operationKeys = { completed: "agentOperationCompleted", failed: "agentOperationFailed" };
+        (Array.isArray(operations) ? operations.slice(-12) : []).forEach((operation) => {
+            if (!operation || typeof operation.tool !== "string") return;
+            const item = document.createElement("li");
+            const tool = document.createElement("code");
+            tool.textContent = operation.tool.slice(0, 100);
+            const state = document.createElement("span");
+            state.textContent = t(operationKeys[operation.status] || "agentExecutingTool");
+            item.append(tool, state);
+            activeExecutionOperations.appendChild(item);
+        });
+        if (messagesNode) messagesNode.scrollTop = messagesNode.scrollHeight;
+    }
+
+    function agentTaskUrl(taskId) {
+        return agentTaskStatusTemplate.replace("TASK_ID", encodeURIComponent(taskId));
+    }
+
+    function createAgentTaskId() {
+        if (window.crypto?.randomUUID) return window.crypto.randomUUID();
+        const bytes = new Uint8Array(16);
+        if (window.crypto?.getRandomValues) window.crypto.getRandomValues(bytes);
+        else bytes.forEach((_, index) => { bytes[index] = Math.floor(Math.random() * 256); });
+        bytes[6] = (bytes[6] & 0x0f) | 0x40;
+        bytes[8] = (bytes[8] & 0x3f) | 0x80;
+        const hex = Array.from(bytes, (value) => value.toString(16).padStart(2, "0")).join("");
+        return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+    }
+
+    function updateAgentHeaderStatus(key, fallback) {
+        if (agentHeaderStatus) agentHeaderStatus.textContent = t(key) || fallback;
+    }
+
+    function stopAgentTaskPolling() {
+        if (agentTaskPollTimer) window.clearInterval(agentTaskPollTimer);
+        agentTaskPollTimer = null;
+    }
+
+    function clearActiveAgentTask(finalKey, fallback) {
+        stopAgentTaskPolling();
+        activeAgentTaskId = "";
+        activeAgentTaskAgentId = "";
+        activeAgentTaskProjectId = "";
+        activeAgentRequestController = null;
+        if (agentCancelButton) {
+            agentCancelButton.hidden = true;
+            agentCancelButton.disabled = false;
+        }
+        if (finalKey) updateAgentHeaderStatus(finalKey, fallback);
+    }
+
+    async function pollAgentTaskStatus() {
+        if (!activeAgentTaskId || !agentTaskStatusTemplate || document.visibilityState === "hidden") return;
+        try {
+            const response = await fetch(agentTaskUrl(activeAgentTaskId), { credentials: "same-origin", headers: { "Accept": "application/json" } });
+            const payload = await response.json().catch(() => ({}));
+            if (!response.ok) return;
+            const stageKeys = {
+                thinking: "agentThinking", selecting_tools: "agentSelectingTools", executing_tool: "agentExecutingTool",
+                waiting_approval: "agentWaitingApproval", validating_result: "agentValidatingResult", cancelling: "agentCancelRequested",
+                completed: "agentTaskCompleted", failed: "agentTaskFailed", cancelled: "agentCancelled", rejected: "agentApprovalRejected"
+            };
+            const stage = payload.stage || payload.status || "thinking";
+            updateAgentHeaderStatus(stageKeys[stage] || "agentThinking", stage);
+            renderAgentExecution(stage, payload.operations);
+            if (["completed", "failed", "cancelled", "rejected"].includes(payload.status)) {
+                clearActiveAgentTask(stageKeys[payload.status] || "agentTaskCompleted", payload.status);
+            }
+        } catch (_) {
+            // Status polling is advisory; the chat response remains authoritative.
+        }
+    }
+
+    function activateAgentTask(taskId, agentId, projectId) {
+        if (!taskId || !agentId || !projectId) return;
+        activeAgentTaskId = taskId;
+        activeAgentTaskAgentId = agentId;
+        activeAgentTaskProjectId = String(projectId);
+        if (agentCancelButton && agentTaskStatusTemplate) {
+            agentCancelButton.hidden = false;
+            agentCancelButton.disabled = false;
+        }
+        updateAgentHeaderStatus("agentThinking", "Thinking");
+        renderAgentExecution("thinking", []);
+        if (agentTaskStatusTemplate) {
+            stopAgentTaskPolling();
+            pollAgentTaskStatus();
+            agentTaskPollTimer = window.setInterval(pollAgentTaskStatus, 900);
+        }
+    }
+
+    agentCancelButton?.addEventListener("click", async () => {
+        if (!activeAgentTaskId || !agentTaskStatusTemplate || agentCancelButton.disabled) return;
+        agentCancelButton.disabled = true;
+        updateAgentHeaderStatus("agentCancelRequested", "Cancellation requested");
+        try {
+            const response = await fetch(`${agentTaskUrl(activeAgentTaskId)}/cancel`, {
+                method: "POST", credentials: "same-origin",
+                headers: { "Content-Type": "application/json", "X-CSRFToken": csrfToken, "Accept": "application/json" },
+                body: JSON.stringify({ agent_id: activeAgentTaskAgentId, project_id: activeAgentTaskProjectId })
+            });
+            const payload = await response.json().catch(() => ({}));
+            if (!response.ok) throw new Error(payload.error || t("agentTaskFailed"));
+            updateAgentHeaderStatus(payload.current_tool_may_finish ? "agentCancelRequested" : "agentCancelled", payload.status);
+            document.querySelectorAll(".sp-ai-agent-approval button").forEach((button) => { button.disabled = true; });
+            const approvalStatus = document.querySelectorAll(".sp-ai-agent-approval-status");
+            approvalStatus.forEach((node) => { node.textContent = t("agentCancelled"); });
+            activeAgentRequestController?.abort();
+            pollAgentTaskStatus();
+        } catch (error) {
+            agentCancelButton.disabled = false;
+            updateAgentHeaderStatus("agentTaskFailed", error instanceof Error ? error.message : "Cancel failed");
+        }
+    });
+
+    window.addEventListener("pagehide", stopAgentTaskPolling, { once: true });
+
+    internalAgentSelect?.addEventListener("change", () => {
+        const modelId = internalAgentSelect.selectedOptions?.[0]?.dataset.model;
+        if (modelId && modelSelect && Array.from(modelSelect.options).some((item) => item.value === modelId)) {
+            modelSelect.value = modelId;
+            modelSelect.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+    });
 
     // Open the existing global Agent dialog in-place. The modal's Continue action
     // handles the authenticated connection flow after the visitor chooses a client.
@@ -2035,6 +2377,8 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
                 item.id = `${popover.id}-option-${index}`;
                 item.setAttribute("role", "option");
                 item.setAttribute("aria-selected", String(index === selectedIndex()));
+                item.setAttribute("aria-disabled", String(option.disabled));
+                item.classList.toggle("is-disabled", option.disabled);
                 item.dataset.index = String(index);
                 const dot = document.createElement("i");
                 dot.className = "sp-ai-option-dot";
@@ -2109,10 +2453,11 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
         customSelectControllers.get(select)?.refresh();
     }
 
-    [modelSelect, controls.style, controls.layout, controls.font, controls.motion].forEach(enhanceSelect);
+    [modelSelect, actionModeSelect, controls.style, controls.layout, controls.font, controls.motion].forEach(enhanceSelect);
 
     const copy = {
         en: {
+            actionPermissionLabel: "MODEL ACTION PERMISSIONS", actionPermissionNote: "Choose what the selected model may do in this website project.", actionAuto: "Automatic — chat or website task", actionChat: "Chat only — no website changes", actionCreate: "Create a new website", actionEdit: "Modify the current website", actionCss: "Edit existing CSS only", actionNeedsSite: "Create a website preview first. Editing permissions are available after the first website is generated.",
             vortexKicker: "PROJECT DELIVERY", vortexTitle: "Send your finished website to KNOWME Studio", vortexHelp: "The generated HTML, CSS, optional JavaScript and project brief will be packed into an editable website ZIP for KNOWME Studio.", contactName: "Your name *", contactEmail: "Email address *", contactPhone: "Phone / Telegram (optional)", contactCompany: "Company / brand (optional)", contactDomain: "Preferred domain (optional)", contactConsent: "I agree that KNOWME Studio may review this project and contact me about it.", vortexSubmit: "Send", vortexSending: "Preparing and sending…", vortexNeedDesign: "First describe your website in the AI chat and wait for the design preview to update.", vortexSuccess: "Project #{id} was sent to KNOWME Studio. The editable starter ZIP is ready in the Admin Dashboard.", vortexPackageWarning: "The project was received, but the ZIP could not be created. Check the server log.", vortexFailure: "The project could not be sent. Check the required fields and try again.",
             agentAccessTitle: "External AI Agent access", agentClaimSent: "To connect an external AI assistant, check your email and confirm this project. After confirmation, you can manage connected AI clients in KNOWME Integrations.", agentClaimFailed: "Your project was received, but the external AI verification email could not be sent. Contact KNOWME Studio and quote your project number.", agentManage: "Open KNOWME Integrations",
             builderTitle: "Build your website with AI",
@@ -2131,7 +2476,7 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
             previewNote: "Live preview of the generated website · not published yet", blueprintPending: "Waiting for your first design", blueprintReady: "Blueprint updated",
             structureEmpty: "Your page structure and content plan will appear here after the first AI design response.", applied: "Blueprint applied to the project brief.",
             uploadError: "Use up to 4 PNG, JPG or WEBP images, 2 MB each (8 MB total).", uploading: "Checking image references…", removed: "Remove image",
-            addAgentButton: "＋ Add agent", connectAgentSite: "Connect agent to website", agentModelChoiceNote: "Connect ChatGPT, Claude or Cursor to work on this website project", agentDefaultBadge: "START HERE", threeDPromptTitle: "Tell the AI how to use your selected 3D models", threeDPromptHint: "After selecting a model, describe in chat where it should appear, its scale, camera angle, lighting and motion. Your selections are included in the project context. External agents can use approved project assets after authorization; Sketchfab models must first be imported by the project owner.", agentConnected: "AGENT CONNECTED TO WEBSITE", agentProjectVerified: "PROJECT ACCESS VERIFIED", agentConnectedProject: "Authorized for project", agentNoActiveClient: "Project verified · no active AI client connection yet", manageAgents: "Manage agents ↗",
+            addAgentButton: "+ Add Agent", internalAgentSelect: "INTERNAL KNOWME AGENT", defaultInternalAgent: "KNOWME AI · no agent tools", connectAgentSite: "Connect agent to website", agentModelChoiceNote: "Connect ChatGPT, Claude or Cursor to work on this website project", agentDefaultBadge: "START HERE", agentConnected: "MCP CLIENT CONNECTED", agentAuthorized: "MCP AUTHORIZED · AWAITING FIRST REQUEST", agentConnectedShort: "Connected", agentAuthorizedShort: "Authorized", agentProjectVerified: "PROJECT ACCESS VERIFIED", agentConnectedProject: "Authorized for project", agentNoActiveClient: "Project verified · no active AI client yet", manageAgents: "Manage agents ↗", agentApprovalTitle: "Approval required for project changes", agentApprovalLead: "The agent proposes the following write action(s) for project #{project}. Review the exact tool arguments before continuing.", agentApprovalDetails: "Review exact action data", agentApprove: "Approve and continue", agentReject: "Reject", agentApprovalRunning: "Executing the approved action…", agentApprovalRejecting: "Rejecting action…", agentApprovalNext: "The agent requested another approval.", agentApprovalRejected: "Rejected. No proposed write was performed.", agentApprovalCompleted: "Approved action completed.", agentCompletedActions: "Completed tool actions",
             agentGuideTitle: "How to get the exact website you want", agentGuideIntro: "Give KNOWME AI one complete brief: what to build, for whom, which sections it needs, how every interaction should work and what to avoid. Do not ask only for extra buttons—describe the whole working website.", agentGuideStructure: "Goal and audience: explain the business, target visitors, pages, page sections and the content each page needs.", agentGuideDesign: "Visual direction: provide reference links or images, colors, typography, layout, responsive behavior and accessibility needs.", agentGuideInteractions: "Behavior: specify exactly what each button, link, form, filter and menu must do. Require working navigation, validation and responsive states—not decorative buttons or dead controls. State what must remain unchanged.", agentGuideThreeD: "Three.js and 3D: describe the object, scene, scale, position, camera, lighting and animation. Ask for a real interactive Three.js scene, not just a static image. Select approved models from the KNOWME 3D library or Sketchfab below; the authorized agent can use selected assets in this project.", agentGuideExample: "Example: “Build a complete responsive site for my brand with Home, Services and Contact pages. Make every call-to-action functional. Add an interactive Three.js product scene and use the 3D model I selected below.”",
             free3dAssets: "3D MODEL LIBRARY", free3dAssetsHelp: "Select up to 12 license-verified models for your website brief", knowmeSketchfabNote: "KNOWME assets are available immediately. Sketchfab assets require the project owner to connect their Sketchfab account and confirm the model license before import.", noKnowmeAssetsNote: "No additional KNOWME 3D assets are available yet. You can still search Sketchfab below.", modelSourceAttribution: "Model source and attribution ↗", sketchfabTitle: "Explore Sketchfab 3D models", sketchfabIntro: "Search downloadable CC0 / CC Attribution models or paste a Sketchfab model link.", sketchfabOpen: "Open Sketchfab ↗", sketchfabSearchLabel: "Model name or Sketchfab URL", sketchfabSearchPlaceholder: "e.g. planet, architecture, chair…", sketchfabSearchButton: "Search models", sketchfabPolicy: "Only downloadable models under approved commercial-use licenses appear here. Import requires Sketchfab sign-in after your project email is verified.", sketchfabAttributionNote: "Sketchfab models are not copied from the public viewer. Each project owner signs in to Sketchfab, imports eligible downloadable files, and the original creator/license attribution is kept with the published website.",
                         send: "Send", modelLabel: "AI DESIGN ENGINE", modelNote: "Available models · availability and limits may vary", chatTitle: "KNOWME AI", chatSubtitle: "Your design partner",
@@ -2146,6 +2491,7 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
             generating: "Generating…", appliedLabel: "Applied", uploadCount: "reference image(s) selected", generatingDone: "Download the generated visual from the browser preview if needed."
         },
         hy: {
+            actionPermissionLabel: "ՄՈԴԵԼԻ ԳՈՐԾՈՂՈՒԹՅՈՒՆՆԵՐԻ ԹՈՒՅԼՏՎՈՒԹՅՈՒՆՆԵՐ", actionPermissionNote: "Ընտրիր, թե ընտրված մոդելը ինչ կարող է անել այս կայքի նախագծում։", actionAuto: "Ավտոմատ՝ զրույց կամ կայքի աշխատանք", actionChat: "Միայն զրույց՝ առանց կայքի փոփոխության", actionCreate: "Ստեղծել նոր կայք", actionEdit: "Փոփոխել ընթացիկ կայքը", actionCss: "Խմբագրել միայն առկա CSS-ը", actionNeedsSite: "Նախ ստեղծիր կայքի նախադիտումը։ Խմբագրման թույլտվությունները հասանելի կլինեն առաջին կայքի գեներացումից հետո։",
             vortexKicker: "ՆԱԽԱԳԾԻ ՈՒՂԱՐԿՈՒՄ", vortexTitle: "Ուղարկիր պատրաստած կայքդ KNOWME Studio-ին", vortexHelp: "Գեներացված HTML-ը, CSS-ը, անհրաժեշտության դեպքում JavaScript-ը և նախագծի տվյալները կներառվեն խմբագրվող ZIP փաթեթում՝ KNOWME Studio-ի համար։", contactName: "Անուն, ազգանուն *", contactEmail: "Էլեկտրոնային հասցե *", contactPhone: "Հեռախոս / Telegram (ըստ ցանկության)", contactCompany: "Ընկերություն / բրենդ (ըստ ցանկության)", contactDomain: "Նախընտրելի դոմեն (ըստ ցանկության)", contactConsent: "Համաձայն եմ, որ KNOWME Studio-ն ուսումնասիրի նախագիծը և կապ հաստատի ինձ հետ։", vortexSubmit: "Ուղարկել", vortexSending: "Փաթեթը պատրաստվում և ուղարկվում է…", vortexNeedDesign: "Նախ նկարագրիր կայքիդ գաղափարը AI չաթում և սպասիր, մինչև նախադիտումը թարմացվի։", vortexSuccess: "Նախագիծ #{id}-ը ուղարկվեց KNOWME Studio-ին։ Խմբագրվող ZIP-ը պատրաստ է Admin Dashboard-ում։", vortexPackageWarning: "Նախագիծն ընդունվել է, բայց ZIP-ը չհաջողվեց ստեղծել։ Ստուգիր սերվերի log-ը։", vortexFailure: "Նախագիծը չհաջողվեց ուղարկել։ Ստուգիր պարտադիր դաշտերը և կրկին փորձիր։",
             agentAccessTitle: "Արտաքին AI Agent-ի հասանելիություն", agentClaimSent: "Արտաքին AI օգնականին միացնելու համար ստուգիր էլ․ փոստդ և հաստատիր այս նախագիծը։ Հաստատումից հետո կարող ես կառավարել միացված AI հաճախորդներին KNOWME Integrations բաժնից։", agentClaimFailed: "Նախագիծն ընդունվել է, սակայն արտաքին AI-ին միանալու հաստատման նամակը չհաջողվեց ուղարկել։ Կապ հաստատիր KNOWME Studio-ի հետ և նշիր նախագծի համարը։", agentManage: "Բացել KNOWME Integrations-ը",
             builderTitle: "Ստեղծիր քո կայքը AI-ի օգնությամբ",
@@ -2164,7 +2510,7 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
             previewNote: "Գեներացված կայքի կենդանի նախադիտում · դեռ հրապարակված չէ", blueprintPending: "Սպասում ենք առաջին դիզայնին", blueprintReady: "Blueprint-ը թարմացվել է",
             structureEmpty: "Կայքի կառուցվածքն ու բաժինները կհայտնվեն AI-ի առաջին պատասխանից հետո։", applied: "Blueprint-ը փոխանցվել է նախագծի հայտին։",
             uploadError: "Ընտրիր առավելագույնը 4 PNG, JPG կամ WEBP պատկեր՝ յուրաքանչյուրը մինչև 2 ՄԲ (ընդհանուր՝ 8 ՄԲ)։", uploading: "Ստուգվում են պատկերները…", removed: "Հեռացնել պատկերը",
-            addAgentButton: "＋ Ավելացնել Agent", connectAgentSite: "Միացնել Agent-ը կայքին", agentModelChoiceNote: "Միացրու ChatGPT-ը, Claude-ը կամ Cursor-ը՝ այս կայքի նախագծի վրա աշխատելու համար", agentDefaultBadge: "ՍԿՍԻՐ ԱՅՍՏԵՂ", threeDPromptTitle: "AI-ին հուշիր՝ ինչպես օգտագործել ընտրված 3D մոդելները", threeDPromptHint: "Մոդել ընտրելուց հետո չաթում նկարագրիր՝ որտեղ տեղադրել այն, ինչ չափով, ինչ տեսախցիկի անկյունով, լուսավորմամբ և շարժումով։ Ընտրած մոդելները փոխանցվում են նախագծի համատեքստին։ Արտաքին Agent-ը կարող է օգտագործել հաստատված նախագծային asset-ները թույլտվությունից հետո, իսկ Sketchfab-ի մոդելները նախ պետք է ներմուծի նախագծի սեփականատերը։", agentConnected: "AGENT-Ը ՄԻԱՑՎԱԾ Է ԿԱՅՔԻՆ", agentProjectVerified: "ՆԱԽԱԳԾԻ ՀԱՍԱՆԵԼԻՈՒԹՅՈՒՆԸ ՀԱՍՏԱՏՎԱԾ Է", agentConnectedProject: "Թույլտվություն նախագծի համար", agentNoActiveClient: "Նախագիծը հաստատված է · ակտիվ AI կապ դեռ չկա", manageAgents: "Կառավարել Agent-ները ↗",
+            addAgentButton: "+ Ավելացնել Agent", internalAgentSelect: "KNOWME ՆԵՐՔԻՆ ԳՈՐԾԱԿԱԼ", defaultInternalAgent: "KNOWME AI · առանց գործիքների", connectAgentSite: "Միացնել Agent-ը կայքին", agentModelChoiceNote: "Միացրու ChatGPT-ը, Claude-ը կամ Cursor-ը՝ այս կայքի նախագծի վրա աշխատելու համար", agentDefaultBadge: "ՍԿՍԻՐ ԱՅՍՏԵՂ", threeDPromptTitle: "AI-ին հուշիր՝ ինչպես օգտագործել ընտրված 3D մոդելները", threeDPromptHint: "Մոդել ընտրելուց հետո չաթում նկարագրիր՝ որտեղ տեղադրել այն, ինչ չափով, ինչ տեսախցիկի անկյունով, լուսավորմամբ և շարժումով։ Ընտրած մոդելները փոխանցվում են նախագծի համատեքստին։ Արտաքին Agent-ը կարող է օգտագործել հաստատված նախագծային asset-ները թույլտվությունից հետո, իսկ Sketchfab-ի մոդելները նախ պետք է ներմուծի նախագծի սեփականատերը։", agentConnected: "MCP ԳՈՐԾԱԿԱԼԸ ՄԻԱՑՎԱԾ Է", agentAuthorized: "MCP ԹՈՒՅԼՏՎՈՒԹՅՈՒՆԸ ՏՐՎԱԾ Է · ՍՊԱՍՈՒՄ Է ԱՌԱՋԻՆ ՀԱՐՑՄԱՆ", agentConnectedShort: "Միացված է", agentAuthorizedShort: "Թույլատրված է", agentProjectVerified: "ՆԱԽԱԳԾԻ ՀԱՍԱՆԵԼԻՈՒԹՅՈՒՆԸ ՀԱՍՏԱՏՎԱԾ Է", agentConnectedProject: "Թույլտվություն նախագծի համար", agentNoActiveClient: "Նախագիծը հաստատված է · ակտիվ AI կապ դեռ չկա", manageAgents: "Կառավարել Agent-ները ↗", agentApprovalTitle: "Նախագծի փոփոխությունների հաստատում", agentApprovalLead: "Գործակալը առաջարկում է հետևյալ փոփոխությունը նախագծում #{project}։ Շարունակելուց առաջ ստուգեք գործիքի ճշգրիտ տվյալները։", agentApprovalDetails: "Ստուգել գործողության տվյալները", agentApprove: "Հաստատել և շարունակել", agentReject: "Մերժել", agentApprovalRunning: "Հաստատված գործողությունը կատարվում է…", agentApprovalRejecting: "Գործողությունը մերժվում է…", agentApprovalNext: "Գործակալը խնդրել է ևս մեկ հաստատում։", agentApprovalRejected: "Մերժված է։ Առաջարկված փոփոխությունը չի կատարվել։", agentApprovalCompleted: "Հաստատված գործողությունն ավարտվել է։", agentCompletedActions: "Ավարտված գործիքային գործողություններ",
             agentGuideTitle: "Ինչպես ստանալ հենց այն կայքը, որը ցանկանում ես", agentGuideIntro: "KNOWME AI-ին տուր ամբողջական առաջադրանք՝ ինչ կառուցել, ում համար, ինչ բաժիններով, ինչպես պետք է աշխատի յուրաքանչյուր գործողություն և ինչից պետք է խուսափել։ Մի խնդրիր պարզապես մի քանի կոճակ ավելացնել․ նկարագրիր ամբողջական աշխատող կայքը։", agentGuideStructure: "Նպատակ և լսարան․ ներկայացրու բիզնեսը, թիրախային այցելուներին, էջերը, յուրաքանչյուր էջի բաժիններն ու անհրաժեշտ բովանդակությունը։", agentGuideDesign: "Տեսողական ուղղություն․ տրամադրիր օրինակների հղումներ կամ նկարներ, գույներ, տառատեսակներ, դասավորություն, հարմարվող դիզայնի և հասանելիության պահանջներ։", agentGuideInteractions: "Գործողություններ․ հստակ նշիր՝ ինչ պետք է անի յուրաքանչյուր կոճակ, հղում, ձև, ֆիլտր և ընտրացանկ։ Պահանջիր աշխատող նավիգացիա, տվյալների ստուգում և հարմարվող վիճակներ, ոչ թե պարզապես դեկորատիվ կոճակներ։ Նշիր նաև՝ ինչը չպետք է փոխվի։", agentGuideThreeD: "Three.js և 3D․ նկարագրիր օբյեկտը, տեսարանը, չափերը, դիրքը, տեսախցիկը, լուսավորությունն ու անիմացիան։ Պահանջիր իրական ինտերակտիվ Three.js տեսարան, ոչ թե պարզապես ստատիկ նկար։ Ստորև ընտրիր հաստատված մոդելներ KNOWME-ի 3D գրադարանից կամ Sketchfab-ից․ լիազորված Agent-ը կարող է դրանք օգտագործել այս նախագծում։", agentGuideExample: "Օրինակ․ «Կառուցիր իմ բրենդի ամբողջական հարմարվող կայքը՝ Գլխավոր, Ծառայություններ և Կապ էջերով։ Ակտիվացրու բոլոր CTA կոճակները։ Ավելացրու ինտերակտիվ Three.js ապրանքային տեսարան և օգտագործիր ստորև իմ ընտրած 3D մոդելը»։",
             free3dAssets: "3D ՄՈԴԵԼՆԵՐԻ ԳՐԱԴԱՐԱՆ", free3dAssetsHelp: "Ընտրիր մինչև 12 լիցենզիայի ստուգում անցած մոդել կայքիդ համար", knowmeSketchfabNote: "KNOWME-ի մոդելներն անմիջապես հասանելի են։ Sketchfab-ի մոդելները ներմուծելու համար նախագծի սեփականատերը պետք է միացնի իր Sketchfab հաշիվը և հաստատի մոդելի լիցենզիան։", noKnowmeAssetsNote: "KNOWME-ի լրացուցիչ 3D մոդելներ դեռ հասանելի չեն։ Ստորև կարող ես որոնել Sketchfab-ում։", modelSourceAttribution: "Մոդելի աղբյուրն ու հեղինակային նշումը ↗", sketchfabTitle: "Ուսումնասիրել Sketchfab-ի 3D մոդելները", sketchfabIntro: "Փնտրիր ներբեռնվող CC0 / CC Attribution լիցենզիայով մոդելներ կամ տեղադրիր Sketchfab մոդելի հղումը։", sketchfabOpen: "Բացել Sketchfab ↗", sketchfabSearchLabel: "Մոդելի անունը կամ Sketchfab հղումը", sketchfabSearchPlaceholder: "օր.՝ մոլորակ, ճարտարապետություն, աթոռ…", sketchfabSearchButton: "Որոնել մոդելներ", sketchfabPolicy: "Այստեղ ցուցադրվում են միայն ներբեռնվող մոդելները՝ հաստատված կոմերցիոն օգտագործման լիցենզիայով։ Ներմուծման համար պետք է մուտք գործել Sketchfab՝ նախագծի էլ․ փոստը հաստատելուց հետո։", sketchfabAttributionNote: "Sketchfab-ի մոդելները չեն պատճենվում հանրային դիտիչից։ Նախագծի սեփականատերը մուտք է գործում Sketchfab, ներմուծում համապատասխան ներբեռնվող ֆայլերը, իսկ սկզբնական ստեղծողի և լիցենզիայի նշումը պահպանվում է հրապարակված կայքում։",
                         send: "Ուղարկել", modelLabel: "AI ԴԻԶԱՅՆԻ ՇԱՐԺԻՉ", modelNote: "Հասանելի մոդելներ · հասանելիությունն ու սահմանաչափերը կարող են փոխվել", chatTitle: "KNOWME AI", chatSubtitle: "Քո դիզայնի գործընկերը",
@@ -2179,6 +2525,7 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
             generating: "Գեներացվում է…", appliedLabel: "Կիրառված է", uploadCount: "հղումային նկար ընտրված", generatingDone: "Անհրաժեշտության դեպքում ներբեռնիր գեներացված նկարը բրաուզերի նախադիտումից։"
         },
         ru: {
+            actionPermissionLabel: "РАЗРЕШЕНИЯ ДЕЙСТВИЙ МОДЕЛИ", actionPermissionNote: "Выберите, что выбранная модель может делать в этом проекте сайта.", actionAuto: "Автоматически — чат или работа с сайтом", actionChat: "Только чат — без изменений сайта", actionCreate: "Создать новый сайт", actionEdit: "Изменить текущий сайт", actionCss: "Изменять только существующий CSS", actionNeedsSite: "Сначала создайте предпросмотр сайта. Редактирование станет доступно после первой генерации сайта.",
             vortexKicker: "ОТПРАВКА ПРОЕКТА", vortexTitle: "Отправьте готовый сайт в KNOWME Studio", vortexHelp: "Сгенерированные HTML, CSS, при необходимости JavaScript и данные проекта будут собраны в редактируемый ZIP для KNOWME Studio.", contactName: "Ваше имя *", contactEmail: "Электронная почта *", contactPhone: "Телефон / Telegram (необязательно)", contactCompany: "Компания / бренд (необязательно)", contactDomain: "Предпочитаемый домен (необязательно)", contactConsent: "Я согласен(на), что KNOWME Studio рассмотрит проект и свяжется со мной.", vortexSubmit: "Отправить", vortexSending: "Подготовка и отправка…", vortexNeedDesign: "Сначала опишите сайт в чате AI и дождитесь обновления предпросмотра.", vortexSuccess: "Проект #{id} отправлен в KNOWME Studio. Редактируемый ZIP доступен в Admin Dashboard.", vortexPackageWarning: "Проект получен, но ZIP создать не удалось. Проверьте журнал сервера.", vortexFailure: "Не удалось отправить проект. Проверьте обязательные поля и повторите попытку.",
             agentAccessTitle: "Доступ внешнего AI-агента", agentClaimSent: "Чтобы подключить внешнего AI-помощника, проверьте почту и подтвердите этот проект. После подтверждения вы сможете управлять подключёнными AI-клиентами в KNOWME Integrations.", agentClaimFailed: "Проект принят, но письмо для подтверждения внешнего AI-доступа не удалось отправить. Свяжитесь с KNOWME Studio и укажите номер проекта.", agentManage: "Открыть KNOWME Integrations",
             builderTitle: "Создайте сайт с помощью ИИ",
@@ -2197,7 +2544,7 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
             previewNote: "Живой предпросмотр сайта · ещё не опубликован", blueprintPending: "Ожидаем первый дизайн", blueprintReady: "Blueprint обновлён",
             structureEmpty: "Структура страниц и план контента появятся после первого ответа AI.", applied: "Blueprint применён к заявке проекта.",
             uploadError: "Выберите до 4 изображений PNG, JPG или WEBP, до 2 МБ каждое (8 МБ всего).", uploading: "Проверяем изображения…", removed: "Удалить изображение",
-            addAgentButton: "＋ Добавить агента", connectAgentSite: "Подключить агента к сайту", agentModelChoiceNote: "Подключите ChatGPT, Claude или Cursor для работы над этим проектом сайта", agentDefaultBadge: "НАЧАТЬ ЗДЕСЬ", threeDPromptTitle: "Укажите AI, как использовать выбранные 3D-модели", threeDPromptHint: "После выбора модели опишите в чате, где её разместить, её масштаб, угол камеры, освещение и движение. Выбранные модели передаются в контекст проекта. Внешний Agent сможет использовать разрешённые ресурсы проекта после авторизации; модели Sketchfab сначала должен импортировать владелец проекта.", agentConnected: "АГЕНТ ПОДКЛЮЧЁН К САЙТУ", agentProjectVerified: "ДОСТУП К ПРОЕКТУ ПОДТВЕРЖДЁН", agentConnectedProject: "Доступ к проекту", agentNoActiveClient: "Проект подтверждён · активного AI-подключения пока нет", manageAgents: "Управление агентами ↗",
+            addAgentButton: "+ Добавить агента", internalAgentSelect: "ВНУТРЕННИЙ АГЕНТ KNOWME", defaultInternalAgent: "KNOWME AI · без инструментов", connectAgentSite: "Подключить агента к сайту", agentModelChoiceNote: "Подключите ChatGPT, Claude или Cursor для работы над этим проектом сайта", agentDefaultBadge: "НАЧАТЬ ЗДЕСЬ", threeDPromptTitle: "Укажите AI, как использовать выбранные 3D-модели", threeDPromptHint: "После выбора модели опишите в чате, где её разместить, её масштаб, угол камеры, освещение и движение. Выбранные модели передаются в контекст проекта. Внешний Agent сможет использовать разрешённые ресурсы проекта после авторизации; модели Sketchfab сначала должен импортировать владелец проекта.", agentConnected: "MCP-КЛИЕНТ ПОДКЛЮЧЁН", agentAuthorized: "MCP РАЗРЕШЁН · ОЖИДАЕТСЯ ПЕРВЫЙ ЗАПРОС", agentConnectedShort: "Подключён", agentAuthorizedShort: "Разрешён", agentProjectVerified: "ДОСТУП К ПРОЕКТУ ПОДТВЕРЖДЁН", agentConnectedProject: "Доступ к проекту", agentNoActiveClient: "Проект подтверждён · активного AI-клиента пока нет", manageAgents: "Управление агентами ↗", agentApprovalTitle: "Подтвердите изменения проекта", agentApprovalLead: "Агент предлагает выполнить запись в проект #{project}. Перед продолжением проверьте точные аргументы инструмента.", agentApprovalDetails: "Показать точные данные действия", agentApprove: "Подтвердить и продолжить", agentReject: "Отклонить", agentApprovalRunning: "Выполняется подтверждённое действие…", agentApprovalRejecting: "Действие отклоняется…", agentApprovalNext: "Агент запросил ещё одно подтверждение.", agentApprovalRejected: "Отклонено. Запись не выполнялась.", agentApprovalCompleted: "Подтверждённое действие выполнено.", agentCompletedActions: "Выполненные действия инструментов",
             agentGuideTitle: "Как получить именно тот сайт, который вам нужен", agentGuideIntro: "Дайте KNOWME AI полное техническое задание: что создать, для кого, какие разделы нужны, как должны работать взаимодействия и чего следует избегать. Не просите только добавить пару кнопок — опишите весь работающий сайт.", agentGuideStructure: "Цель и аудитория: расскажите о бизнесе, целевых посетителях, страницах, разделах каждой страницы и необходимом содержании.", agentGuideDesign: "Визуальное направление: приложите ссылки или изображения-примеры, укажите цвета, типографику, компоновку, адаптивность и требования доступности.", agentGuideInteractions: "Поведение: точно укажите, что должна делать каждая кнопка, ссылка, форма, фильтр и меню. Требуйте рабочую навигацию, проверку данных и адаптивные состояния, а не декоративные кнопки без действий. Отдельно укажите, что нельзя менять.", agentGuideThreeD: "Three.js и 3D: опишите объект, сцену, масштаб, положение, камеру, освещение и анимацию. Попросите создать настоящую интерактивную сцену Three.js, а не просто статичное изображение. Выберите разрешённые модели из библиотеки KNOWME 3D или Sketchfab ниже; авторизованный агент сможет использовать их в этом проекте.", agentGuideExample: "Пример: «Создай полноценный адаптивный сайт для моего бренда со страницами Главная, Услуги и Контакты. Сделай все CTA-кнопки рабочими. Добавь интерактивную продуктовую сцену Three.js и используй выбранную ниже 3D-модель».",
             free3dAssets: "БИБЛИОТЕКА 3D-МОДЕЛЕЙ", free3dAssetsHelp: "Выберите до 12 моделей с проверенной лицензией для вашего сайта", knowmeSketchfabNote: "Модели KNOWME доступны сразу. Для импорта моделей Sketchfab владелец проекта должен подключить свой аккаунт Sketchfab и подтвердить лицензию модели.", noKnowmeAssetsNote: "Дополнительные 3D-модели KNOWME пока недоступны. Ниже можно выполнить поиск на Sketchfab.", modelSourceAttribution: "Источник модели и указание авторства ↗", sketchfabTitle: "Каталог 3D-моделей Sketchfab", sketchfabIntro: "Ищите доступные для скачивания модели CC0 / CC Attribution или вставьте ссылку на модель Sketchfab.", sketchfabOpen: "Открыть Sketchfab ↗", sketchfabSearchLabel: "Название модели или ссылка Sketchfab", sketchfabSearchPlaceholder: "например: планета, архитектура, стул…", sketchfabSearchButton: "Найти модели", sketchfabPolicy: "Здесь отображаются только скачиваемые модели с лицензиями, разрешающими подтверждённое коммерческое использование. Для импорта требуется вход в Sketchfab после подтверждения электронной почты проекта.", sketchfabAttributionNote: "Модели Sketchfab не копируются из публичного просмотрщика. Владелец проекта входит в Sketchfab, импортирует подходящие файлы, а сведения об авторе и лицензии сохраняются на опубликованном сайте.",
                         send: "Отправить", modelLabel: "ДВИЖОК AI-ДИЗАЙНА", modelNote: "Доступные модели · доступность и ограничения могут меняться", chatTitle: "KNOWME AI", chatSubtitle: "Ваш партнёр по дизайну",
@@ -2212,6 +2559,31 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
             generating: "Создаём…", appliedLabel: "Применено", uploadCount: "изображений-референсов выбрано", generatingDone: "При необходимости скачайте сгенерированное изображение из предпросмотра браузера."
         }
     };
+
+    Object.assign(copy.en, {
+        agentConnectionError: "MCP connection error · retry from the external client", agentConnectionErrorShort: "Connection error",
+        agentCancelTask: "Cancel run", agentCancelRequested: "Cancellation requested. The current tool action may finish.",
+        agentCancelled: "Task cancelled. No further actions will run.", agentThinking: "Thinking", agentSelectingTools: "Selecting tools",
+        agentExecutingTool: "Executing tool", agentWaitingApproval: "Waiting for approval", agentValidatingResult: "Validating result",
+        agentTaskCompleted: "Completed", agentTaskFailed: "Failed", agentExecutionTitle: "Agent execution",
+        agentOperationCompleted: "Completed", agentOperationFailed: "Failed"
+    });
+    Object.assign(copy.hy, {
+        agentConnectionError: "MCP կապի սխալ · կրկին փորձեք արտաքին հաճախորդից", agentConnectionErrorShort: "Կապի սխալ",
+        agentCancelTask: "Չեղարկել առաջադրանքը", agentCancelRequested: "Չեղարկումը հարցված է։ Ընթացիկ գործիքի գործողությունը կարող է ավարտվել։",
+        agentCancelled: "Առաջադրանքը չեղարկվել է։ Հաջորդ գործողություններ չեն կատարվի։", agentThinking: "Մտածում է", agentSelectingTools: "Ընտրում է գործիքները",
+        agentExecutingTool: "Կատարում է գործիքը", agentWaitingApproval: "Սպասում է հաստատման", agentValidatingResult: "Ստուգում է արդյունքը",
+        agentTaskCompleted: "Ավարտված է", agentTaskFailed: "Չհաջողվեց", agentExecutionTitle: "Գործակալի կատարումը",
+        agentOperationCompleted: "Ավարտված է", agentOperationFailed: "Չհաջողվեց"
+    });
+    Object.assign(copy.ru, {
+        agentConnectionError: "Ошибка соединения MCP · повторите попытку во внешнем клиенте", agentConnectionErrorShort: "Ошибка соединения",
+        agentCancelTask: "Отменить задачу", agentCancelRequested: "Запрошена отмена. Текущее действие инструмента может завершиться.",
+        agentCancelled: "Задача отменена. Новые действия не будут выполняться.", agentThinking: "Думает", agentSelectingTools: "Выбирает инструменты",
+        agentExecutingTool: "Выполняет инструмент", agentWaitingApproval: "Ожидает подтверждения", agentValidatingResult: "Проверяет результат",
+        agentTaskCompleted: "Завершено", agentTaskFailed: "Не удалось выполнить", agentExecutionTitle: "Работа агента",
+        agentOperationCompleted: "Выполнено", agentOperationFailed: "Ошибка"
+    });
 
     function detectLanguage() {
         const candidate = (document.documentElement.lang || "en").slice(0, 2).toLowerCase();
@@ -2267,6 +2639,7 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
             const key = node.dataset.spAiPlaceholder;
             if (t(key)) node.placeholder = t(key);
         });
+        refreshCustomSelect(actionModeSelect);
     }
 
     applyBuilderTranslations();
@@ -2326,6 +2699,21 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
     let hasAiDesign = false;
     let currentPreviewHtml = "";
     let currentSite = { html: "", css: "", js: "" };
+
+    function syncActionModeAvailability() {
+        if (!actionModeSelect) return;
+        const hasCurrentSite = Boolean(currentSite.html);
+        for (const value of ["edit", "css"]) {
+            const option = Array.from(actionModeSelect.options).find((item) => item.value === value);
+            if (option) option.disabled = !hasCurrentSite;
+        }
+        if (!hasCurrentSite && ["edit", "css"].includes(actionModeSelect.value)) {
+            actionModeSelect.value = "auto";
+        }
+        refreshCustomSelect(actionModeSelect);
+    }
+
+    syncActionModeAvailability();
 
     function initBuilderButtonThreeFx() {
         const buttons = root.querySelectorAll(
@@ -2993,6 +3381,118 @@ p{margin:0;color:#a8bad3}
         return "chat";
     }
 
+    function createAgentApprovalMessage(approval, requestBody, requestMode) {
+        const article = document.createElement("article");
+        article.className = "sp-ai-message sp-ai-message-assistant sp-ai-agent-approval";
+        const avatar = document.createElement("span");
+        avatar.className = "sp-ai-message-avatar";
+        avatar.textContent = "K";
+        const bubble = document.createElement("div");
+        bubble.className = "sp-ai-message-bubble";
+        const title = document.createElement("strong");
+        title.textContent = t("agentApprovalTitle");
+        const lead = document.createElement("p");
+        lead.textContent = t("agentApprovalLead").replace("{project}", String(approval.project_id));
+        bubble.append(title, lead);
+        const details = document.createElement("details");
+        const summary = document.createElement("summary");
+        summary.textContent = t("agentApprovalDetails");
+        const pre = document.createElement("pre");
+        pre.textContent = JSON.stringify(approval.actions || [], null, 2);
+        details.append(summary, pre);
+        bubble.append(details);
+        const controls = document.createElement("div");
+        controls.className = "sp-ai-agent-approval-actions";
+        const approve = document.createElement("button");
+        approve.type = "button";
+        approve.className = "sp-ai-agent-approve";
+        approve.textContent = t("agentApprove");
+        const reject = document.createElement("button");
+        reject.type = "button";
+        reject.className = "sp-ai-agent-reject";
+        reject.textContent = t("agentReject");
+        const status = document.createElement("span");
+        status.className = "sp-ai-agent-approval-status";
+        status.setAttribute("role", "status");
+        controls.append(approve, reject, status);
+        bubble.append(controls);
+        article.append(avatar, bubble);
+        messagesNode?.appendChild(article);
+        if (messagesNode) messagesNode.scrollTop = messagesNode.scrollHeight;
+
+        const decide = async (decision) => {
+            if (approve.disabled || reject.disabled) return;
+            let keepTaskActive = false;
+            approve.disabled = true;
+            reject.disabled = true;
+            status.textContent = decision === "approve" ? t("agentApprovalRunning") : t("agentApprovalRejecting");
+            isSending = true;
+            if (sendButton) sendButton.disabled = true;
+            const followupBody = {
+                ...requestBody,
+                approved_job_id: approval.job_id,
+                approval_decision: decision,
+                current_site: requestMode === "build" && currentSite.html && requestBody.task_mode !== "create" ? currentSite : requestBody.current_site,
+            };
+            activeAgentRequestController = new AbortController();
+            try {
+                const response = await fetch(assistantUrl, {
+                    method: "POST",
+                    credentials: "same-origin",
+                    headers: { "Content-Type": "application/json", "X-CSRFToken": csrfToken, "Accept": "application/json" },
+                    body: JSON.stringify(followupBody),
+                    signal: activeAgentRequestController.signal,
+                });
+                const payload = await response.json().catch(() => ({}));
+                if (!response.ok || !payload.success) throw new Error(payload.error || t("failed"));
+                if (payload.mode === "approval_required") {
+                    keepTaskActive = true;
+                    status.textContent = t("agentApprovalNext");
+                    createAgentApprovalMessage(payload.approval, followupBody, requestMode);
+                    return;
+                }
+                if (payload.mode === "approval_rejected") {
+                    status.textContent = t("agentApprovalRejected");
+                    addMessage("assistant", payload.reply || t("agentApprovalRejected"));
+                    return;
+                }
+                const reply = typeof payload.reply === "string" && payload.reply.trim() ? payload.reply.trim() : t("chatFailed");
+                if (payload.mode !== "chat" && payload.site) {
+                    const generatedSite = normalizeWebsiteFiles(payload.site);
+                    if (!generatedSite) throw new Error(t("progressInvalidFiles"));
+                    currentSite = generatedSite;
+                    const normalized = normalizeDesign(payload.design);
+                    design = normalized || design;
+                    syncActionModeAvailability();
+                    hasAiDesign = true;
+                    syncVortexSubmitState();
+                    renderBlueprint();
+                    renderPreview();
+                }
+                status.textContent = t("agentApprovalCompleted");
+                const operationSummary = (payload.operations || []).map((item) => `${item.tool}: ${item.status}`).join(" · ");
+                conversation.push({ role: "assistant", content: reply });
+                conversation = conversation.slice(-6);
+                addMessage("assistant", operationSummary ? `${reply}\n\n${t("agentCompletedActions")}: ${operationSummary}` : reply);
+            } catch (error) {
+                if (error?.name === "AbortError") {
+                    status.textContent = t("agentCancelled");
+                } else {
+                    status.textContent = error instanceof Error ? error.message : t("failed");
+                    approve.disabled = false;
+                    reject.disabled = false;
+                }
+            } finally {
+                activeAgentRequestController = null;
+                if (!keepTaskActive) clearActiveAgentTask(null, "");
+                isSending = false;
+                if (sendButton) sendButton.disabled = false;
+            }
+        };
+        approve.addEventListener("click", () => decide("approve"));
+        reject.addEventListener("click", () => decide("reject"));
+    }
+
     async function sendChatMessage(message) {
         const text = String(message || "").trim();
         if (!text || isSending) return;
@@ -3001,7 +3501,17 @@ p{margin:0;color:#a8bad3}
             return;
         }
 
-        const requestMode = classifyBuilderIntent(text);
+        const selectedTaskMode = actionModeSelect?.value || "auto";
+        if (["edit", "css"].includes(selectedTaskMode) && !currentSite.html) {
+            addMessage("assistant", t("actionNeedsSite"), "sp-ai-message-error");
+            syncActionModeAvailability();
+            return;
+        }
+        const requestMode = selectedTaskMode === "chat"
+            ? "chat"
+            : ["create", "edit", "css"].includes(selectedTaskMode)
+                ? "build"
+                : classifyBuilderIntent(text);
         if (requestMode === "build") {
             // A new build must finish successfully before the handoff can be sent.
             hasAiDesign = false;
@@ -3015,6 +3525,7 @@ p{margin:0;color:#a8bad3}
         conversation = conversation.slice(-6);
         const progress = requestMode === "build" ? createProgressMessage("build") : null;
         const chatTyping = requestMode === "chat" ? createChatTypingMessage() : null;
+        let keepTaskActive = false;
 
         try {
             // Build-mode progress describes website work only. Ordinary chat
@@ -3022,14 +3533,24 @@ p{margin:0;color:#a8bad3}
             progress?.setActive(0);
             const requestBody = {
                 mode: requestMode,
+                task_mode: selectedTaskMode,
                 has_current_site: Boolean(currentSite.html),
                 model: modelSelect?.value || root.dataset.defaultModel,
                 language: langCode,
                 messages: conversation,
                 project_context: currentFormContext(),
                 current_design: design,
-                current_site: requestMode === "build" && currentSite.html ? currentSite : null
+                current_site: requestMode === "build" && selectedTaskMode !== "create" && currentSite.html ? currentSite : null,
+                task_id: createAgentTaskId()
             };
+            if (internalAgentSelect?.value && root.dataset.agentProjectId) {
+                requestBody.agent_id = internalAgentSelect.value;
+                requestBody.project_id = root.dataset.agentProjectId;
+                requestBody.model = internalAgentSelect.selectedOptions?.[0]?.dataset.model || requestBody.model;
+                requestBody.current_site = currentSite.html ? currentSite : null;
+                activateAgentTask(requestBody.task_id, requestBody.agent_id, requestBody.project_id);
+                activeAgentRequestController = new AbortController();
+            }
 
             // Stage 2: send the request. Stage 3 remains active while the provider
             // works; the UI describes the Builder workflow, not hidden chain-of-thought.
@@ -3042,15 +3563,33 @@ p{margin:0;color:#a8bad3}
                     "X-CSRFToken": csrfToken,
                     "Accept": "application/json"
                 },
-                body: JSON.stringify(requestBody)
+                body: JSON.stringify(requestBody),
+                ...(activeAgentRequestController ? { signal: activeAgentRequestController.signal } : {})
             });
             progress?.setActive(2);
 
             const response = await requestPromise;
             const payload = await response.json().catch(() => ({}));
             if (!response.ok || !payload.success) {
-                if (requestMode === "chat") chatTyping?.fail();
+                if (requestMode === "chat") {
+                    chatTyping?.remove();
+                    addMessage("assistant", payload.error || t("chatFailed"), "sp-ai-message-error");
+                }
                 else progress?.fail(payload.error || t("failed"));
+                return;
+            }
+
+            if (payload.mode === "approval_required") {
+                keepTaskActive = true;
+                progress?.remove();
+                chatTyping?.remove();
+                const approvedSite = normalizeWebsiteFiles(payload.site);
+                if (approvedSite) {
+                    currentSite = approvedSite;
+                    syncActionModeAvailability();
+                    renderPreview();
+                }
+                createAgentApprovalMessage(payload.approval, requestBody, requestMode);
                 return;
             }
 
@@ -3064,7 +3603,8 @@ p{margin:0;color:#a8bad3}
                     : t("chatFailed");
                 conversation.push({ role: "assistant", content: chatReply });
                 conversation = conversation.slice(-6);
-                addMessage("assistant", chatReply);
+                const operationSummary = (payload.operations || []).map((item) => `${item.tool}: ${item.status}`).join(" · ");
+                addMessage("assistant", operationSummary ? `${chatReply}\n\n${t("agentCompletedActions")}: ${operationSummary}` : chatReply);
                 return;
             }
 
@@ -3085,6 +3625,7 @@ p{margin:0;color:#a8bad3}
                 : "The website preview has been updated.";
             design = normalized || design;
             currentSite = generatedSite;
+            syncActionModeAvailability();
             hasAiDesign = true;
             syncVortexSubmitState();
             renderBlueprint();
@@ -3093,14 +3634,18 @@ p{margin:0;color:#a8bad3}
 
             conversation.push({ role: "assistant", content: reply });
             conversation = conversation.slice(-6);
-            addMessage("assistant", reply);
+            const operationSummary = (payload.operations || []).map((item) => `${item.tool}: ${item.status}`).join(" · ");
+            addMessage("assistant", operationSummary ? `${reply}\n\n${t("agentCompletedActions")}: ${operationSummary}` : reply);
         } catch (error) {
-            const messageText = error instanceof Error && error.message
-                ? error.message
-                : t("failed");
+            const messageText = error?.name === "AbortError"
+                ? t("agentCancelled")
+                : error instanceof Error && error.message ? error.message : t("failed");
             if (requestMode === "chat") chatTyping?.fail();
             else progress?.fail(messageText);
+            if (error?.name === "AbortError") addMessage("assistant", messageText);
         } finally {
+            activeAgentRequestController = null;
+            if (!keepTaskActive) clearActiveAgentTask(null, "");
             isSending = false;
             if (sendButton) sendButton.disabled = false;
             chatInput?.focus({ preventScroll: true });

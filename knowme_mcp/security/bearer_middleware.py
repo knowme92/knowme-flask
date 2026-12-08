@@ -32,7 +32,13 @@ class KnowmeBearerMiddleware:
             await self.app(scope, receive, send)
             return
 
-        headers = {key.decode("latin1").lower(): value.decode("latin1") for key, value in scope.get("headers", [])}
+        header_values: dict[str, list[str]] = {}
+        for key, value in scope.get("headers", []):
+            header_values.setdefault(key.decode("latin1").lower(), []).append(value.decode("latin1"))
+        if any(len(header_values.get(name, [])) > 1 for name in ("host", "origin", "authorization")):
+            await JSONResponse({"error": "Duplicate security header"}, status_code=400)(scope, receive, send)
+            return
+        headers = {name: values[0] for name, values in header_values.items()}
         host = headers.get("host", "").strip().lower()
         allowed_host = any(
             host == item or (item.endswith(":*") and host.startswith(item[:-1]))
@@ -41,10 +47,18 @@ class KnowmeBearerMiddleware:
         if not allowed_host:
             await JSONResponse({"error": "Invalid Host header"}, status_code=400)(scope, receive, send)
             return
+        origin = headers.get("origin", "")
+        allowed_origins = {item.strip().rstrip("/").lower() for item in KNOWME_MCP_ALLOWED_ORIGINS}
+        if origin and (origin != origin.strip() or origin.endswith("/") or origin.lower() not in allowed_origins):
+            # The official SDK only checks Origin when an allowlist is passed.
+            # Fail closed when a browser Origin is present and no exact trusted
+            # origin has been configured; server-to-server MCP requests usually
+            # omit Origin and continue through bearer validation below.
+            await JSONResponse({"error": "Invalid Origin header"}, status_code=403)(scope, receive, send)
+            return
         # The outer Starlette CORSMiddleware answers approved browser preflights.
         # They must pass host validation but do not carry a bearer token.
-        origin = headers.get("origin", "").rstrip("/")
-        if scope.get("method") == "OPTIONS" and origin in KNOWME_MCP_ALLOWED_ORIGINS:
+        if scope.get("method") == "OPTIONS" and origin.lower() in allowed_origins:
             await self.app(scope, receive, send)
             return
         auth = headers.get("authorization", "")

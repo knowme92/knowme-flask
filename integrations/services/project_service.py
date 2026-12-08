@@ -11,7 +11,7 @@ from database import SessionLocal
 from models import ProjectRequest
 
 from ..config import settings
-from ..models import AgentApproval, AgentDeployment, AgentProjectAsset, AgentProjectGrant, AgentSketchfabAsset, AgentToolAudit, AgentWebsiteDraft
+from ..models import AgentApproval, AgentClientConnection, AgentDeployment, AgentProjectAsset, AgentProjectGrant, AgentSketchfabAsset, AgentToolAudit, AgentWebsiteDraft
 from ..services.website_validator import validate_website_files
 from ..security import utcnow
 
@@ -279,4 +279,32 @@ def audit_tool(identity_id: str, project_id: int, client_id: str, tool_name: str
             status=status[:24],
             details=details or {},
         ))
+        # A token proves authorization, but only an authenticated MCP tool call
+        # proves the client has connected successfully. Internal profiles use
+        # a non-OAuth client label and deliberately do not create this record.
+        if client_id and not client_id.startswith("internal:") and status in {"success", "empty", "pending_approval"}:
+            connection = db.scalar(select(AgentClientConnection).where(
+                AgentClientConnection.identity_id == identity_id,
+                AgentClientConnection.client_id == client_id,
+                AgentClientConnection.project_request_id == project_id,
+            ).with_for_update())
+            if connection is None:
+                connection = AgentClientConnection(
+                    identity_id=identity_id,
+                    client_id=client_id,
+                    project_request_id=project_id,
+                )
+                db.add(connection)
+            connection.last_successful_at = utcnow()
+            connection.last_error_at = None
+            connection.revoked_at = None
+        elif client_id and not client_id.startswith("internal:") and status == "failure":
+            connection = db.scalar(select(AgentClientConnection).where(
+                AgentClientConnection.identity_id == identity_id,
+                AgentClientConnection.client_id == client_id,
+                AgentClientConnection.project_request_id == project_id,
+                AgentClientConnection.revoked_at.is_(None),
+            ).with_for_update())
+            if connection is not None:
+                connection.last_error_at = utcnow()
         db.commit()

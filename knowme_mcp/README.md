@@ -27,8 +27,12 @@ implements Streamable HTTP using the official MCP Python SDK v2.
   on the Flask service.
 - `KNOWME_MCP_ALLOWED_HOSTS`: comma-separated exact MCP Host values; include the
   Render service hostname and any custom hostname used by the client.
-- `KNOWME_MCP_ALLOWED_ORIGINS`: optional comma-separated browser origins if the
-  MCP endpoint is accessed by browser-based clients.
+- `KNOWME_MCP_ALLOWED_ORIGINS`: comma-separated exact HTTPS origins for
+  browser health checks and browser-based MCP clients. Requests to `/mcp` that
+  include an `Origin` header are rejected unless that origin is listed.
+  Non-browser clients that omit `Origin` do not need a browser origin entry.
+  Include the KNOWME web origin for the Agent Manager health check. Never use a
+  wildcard origin.
 
 Do not put these secrets in Git or in a browser-side environment. The MCP
 service sends the access token and internal shared secret only to the configured

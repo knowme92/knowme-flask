@@ -3,7 +3,7 @@ import hashlib
 import json
 import os
 import unittest
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from urllib.parse import parse_qs, urlsplit
 from unittest.mock import patch
@@ -30,6 +30,15 @@ else:
 
 @unittest.skipIf(flask is None, "Requires Flask app dependencies; unavailable in this minimal test environment")
 class OAuthSecurityTests(unittest.TestCase):
+    def test_provider_grouping_uses_only_exact_persisted_client_domains(self):
+        from integrations.routes import _agent_provider_key
+
+        self.assertEqual(_agent_provider_key("ChatGPT", "cimd_hash", "https://chatgpt.com/oauth/client.json"), "chatgpt")
+        self.assertEqual(_agent_provider_key("Claude", "cimd_hash", "https://api.anthropic.com/oauth/client.json"), "claude")
+        self.assertEqual(_agent_provider_key("Cursor", "cimd_hash", "https://cursor.com/.well-known/oauth-client"), "cursor")
+        self.assertEqual(_agent_provider_key("ChatGPT", "cimd_hash", "https://chatgpt.com.attacker.example/client.json"), "other")
+        self.assertEqual(_agent_provider_key("ChatGPT", "ordinary-client-id", ""), "other")
+
     def test_configured_scopes_do_not_implicitly_enable_offline_access(self):
         with patch.dict(os.environ, {
             "KNOWME_AGENT_SCOPES": "projects:read",
@@ -161,6 +170,7 @@ class OAuthEndToEndTests(unittest.TestCase):
         self.Base.metadata.create_all(self.engine)
         self.app = self.Flask("knowme_oauth_e2e_test")
         self.app.config.update(TESTING=True, SECRET_KEY="test-session-secret-not-for-production")
+        self.app.config["KNOWME_AGENT_MODELS"] = [{"id": "test/tool-model", "label": "Test tool model"}]
         self.app.jinja_env.globals["csrf_token"] = lambda: "test-csrf-token"
         self.app.register_blueprint(self.oauth.bp)
         self.client = self.app.test_client()
@@ -187,6 +197,137 @@ class OAuthEndToEndTests(unittest.TestCase):
             ))
             db.commit()
             return identity.id, project.id
+
+    def _internal_agent_payload(self, name, project_id):
+        return {
+            "name": name,
+            "description": "Isolated internal agent",
+            "role": "Website development assistant",
+            "instructions": "Use only the assigned project.",
+            "model_id": "test/tool-model",
+            "default_language": "en",
+            "temperature": 0.7,
+            "max_output_tokens": 2048,
+            "tool_permissions": ["get_project", "inspect_css"],
+            "project_ids": [project_id],
+            "execution_policy": {
+                "approval_required_for_writes": True,
+                "max_tool_calls": 4,
+                "max_execution_seconds": 60,
+                "max_concurrent_tasks": 1,
+                "daily_token_limit": 12000,
+            },
+            "project_context": True,
+            "conversation_context": True,
+            "memory_enabled": True,
+            "memory_text": "Prefer a calm blue palette.",
+            "previous_tasks": True,
+            "is_active": True,
+        }
+
+    def test_internal_agent_settings_tasks_and_cancellation_are_user_scoped(self):
+        from integrations.models import AgentJob, InternalAgentProfile
+
+        identity_b, project_b = self._create_owner("second-owner@example.test", "Second owner project")
+        client_b = self.app.test_client()
+        with self.client.session_transaction() as browser_session:
+            browser_session["agent_identity_id"] = self.identity_id
+        with client_b.session_transaction() as browser_session:
+            browser_session["agent_identity_id"] = identity_b
+
+        created_a = self.client.post("/integrations/api/agents", json=self._internal_agent_payload("Owner A agent", self.project_id))
+        created_b = client_b.post("/integrations/api/agents", json=self._internal_agent_payload("Owner B agent", project_b))
+        self.assertEqual(created_a.status_code, 201, created_a.get_data(as_text=True))
+        self.assertEqual(created_b.status_code, 201, created_b.get_data(as_text=True))
+        agent_a = created_a.get_json()["agent"]
+        agent_b = created_b.get_json()["agent"]
+        self.assertNotEqual(agent_a["id"], agent_b["id"])
+
+        list_a = self.client.get("/integrations/api/agents").get_json()["agents"]
+        list_b = client_b.get("/integrations/api/agents").get_json()["agents"]
+        self.assertEqual([item["id"] for item in list_a], [agent_a["id"]])
+        self.assertEqual([item["id"] for item in list_b], [agent_b["id"]])
+        self.assertEqual(list_a[0]["context_policy"]["memory_text"], "Prefer a calm blue palette.")
+        self.assertTrue(list_a[0]["context_policy"]["memory_enabled"])
+        self.assertTrue(list_a[0]["context_policy"]["previous_tasks"])
+
+        changed_a = self._internal_agent_payload("Owner A agent", self.project_id)
+        changed_a["temperature"] = 0.4
+        changed_a["max_output_tokens"] = 3072
+        changed_a["execution_policy"]["max_concurrent_tasks"] = 3
+        changed_a["memory_text"] = "Keep the navigation simple."
+        updated_a = self.client.post(f"/integrations/api/agents/{agent_a['id']}", json=changed_a)
+        self.assertEqual(updated_a.status_code, 200, updated_a.get_data(as_text=True))
+        persisted_a = updated_a.get_json()["agent"]
+        self.assertEqual(persisted_a["temperature"], 0.4)
+        self.assertEqual(persisted_a["max_output_tokens"], 3072)
+        self.assertEqual(persisted_a["execution_policy"]["concurrent_limit"], 3)
+        self.assertEqual(persisted_a["context_policy"]["memory_text"], "Keep the navigation simple.")
+        reloaded_a = self.client.get("/integrations/api/agents").get_json()["agents"][0]
+        self.assertEqual(reloaded_a["temperature"], 0.4)
+        self.assertEqual(reloaded_a["max_output_tokens"], 3072)
+        self.assertEqual(reloaded_a["execution_policy"]["concurrent_limit"], 3)
+        with self.session_factory() as db:
+            saved_profile = db.get(InternalAgentProfile, agent_a["id"])
+            self.assertEqual(saved_profile.temperature, 0.4)
+            self.assertEqual(saved_profile.max_output_tokens, 3072)
+            self.assertEqual(saved_profile.execution_policy["concurrent_limit"], 3)
+        self.assertEqual(saved_profile.context_policy["memory_text"], "Keep the navigation simple.")
+        reset_a = self.client.post(
+            f"/integrations/api/agents/{agent_a['id']}", json={**changed_a, "memory_reset": True},
+        ).get_json()["agent"]["context_policy"]
+        self.assertFalse(reset_a["memory_enabled"])
+        self.assertEqual(reset_a["memory_text"], "")
+        self.assertEqual(client_b.post(f"/integrations/api/agents/{agent_a['id']}", json=changed_a).status_code, 404)
+        self.assertEqual(client_b.post(f"/integrations/api/agents/{agent_a['id']}/delete").status_code, 404)
+        foreign_project_payload = self._internal_agent_payload("Cross-project attempt", self.project_id)
+        self.assertEqual(client_b.post("/integrations/api/agents", json=foreign_project_payload).status_code, 400)
+
+        with self.session_factory() as db:
+            task_a = AgentJob(
+                project_request_id=self.project_id, identity_id=self.identity_id,
+                client_id=f"internal:{agent_a['id']}", job_type="internal_task",
+                status="running", result={"stage": "thinking", "operations": []},
+            )
+            task_b = AgentJob(
+                project_request_id=project_b, identity_id=identity_b,
+                client_id=f"internal:{agent_b['id']}", job_type="internal_task",
+                status="running", result={"stage": "thinking", "operations": []},
+            )
+            db.add_all([task_a, task_b])
+            db.flush()
+            task_a_id, task_b_id = task_a.id, task_b.id
+            db.commit()
+
+        self.assertEqual(client_b.get(f"/integrations/api/agents/tasks/{task_a_id}").status_code, 404)
+        self.assertEqual(client_b.post(
+            f"/integrations/api/agents/tasks/{task_a_id}/cancel",
+            json={"agent_id": agent_a["id"], "project_id": self.project_id},
+        ).status_code, 404)
+
+        def get_task_as(identity_id, owned_task_id):
+            isolated_client = self.app.test_client()
+            with isolated_client.session_transaction() as browser_session:
+                browser_session["agent_identity_id"] = identity_id
+            return isolated_client.get(f"/integrations/api/agents/tasks/{owned_task_id}")
+
+        # The OAuth suite's SQLite fixture deliberately uses one in-memory
+        # StaticPool connection; the parallel execution test lives in the
+        # application suite, which uses independent request contexts.
+        status_a = get_task_as(self.identity_id, task_a_id)
+        status_b = get_task_as(identity_b, task_b_id)
+        self.assertEqual(status_a.status_code, 200)
+        self.assertEqual(status_b.status_code, 200)
+        self.assertEqual(status_a.get_json()["task_id"], task_a_id)
+        self.assertEqual(status_b.get_json()["task_id"], task_b_id)
+
+        cancelled = self.client.post(
+            f"/integrations/api/agents/tasks/{task_a_id}/cancel",
+            json={"agent_id": agent_a["id"], "project_id": self.project_id},
+        )
+        self.assertEqual(cancelled.status_code, 200, cancelled.get_data(as_text=True))
+        self.assertEqual(self.client.get(f"/integrations/api/agents/tasks/{task_a_id}").get_json()["status"], "cancelled")
+        self.assertEqual(client_b.get(f"/integrations/api/agents/tasks/{task_b_id}").get_json()["status"], "running")
 
     def _register_client(self):
         invalid = self.client.post("/oauth/register", json={
@@ -241,6 +382,122 @@ class OAuthEndToEndTests(unittest.TestCase):
             "code": code, "redirect_uri": redirect_uri,
             "code_verifier": verifier, "resource": self.settings.mcp_resource_url,
         })
+
+    def test_oauth_consent_defaults_to_minimum_and_denial_creates_no_grant(self):
+        from integrations.models import OAuthAccessToken, OAuthAuthorizationCode, OAuthRefreshToken
+
+        client_id = self._register_client()
+        verifier = "consent-test-verifier-0123456789-abcdefghijklmnopqrstuvwxyz-ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+        challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode("ascii")).digest()).rstrip(b"=").decode("ascii")
+        with self.client.session_transaction() as browser_session:
+            browser_session["agent_identity_id"] = self.identity_id
+        params = {
+            "response_type": "code", "client_id": client_id,
+            "redirect_uri": "http://127.0.0.1:48765/callback",
+            "state": "consent-denial-state", "code_challenge": challenge,
+            "code_challenge_method": "S256", "resource": self.settings.mcp_resource_url,
+            "scope": "projects:read sites:read sites:write assets:read assets:write publish:request",
+        }
+        consent = self.client.get("/oauth/authorize", query_string=params)
+        self.assertEqual(consent.status_code, 200, consent.get_data(as_text=True))
+        self.assertIn(b'name="decision" value="deny"', consent.data)
+        self.assertIn(b'name="decision" value="approve"', consent.data)
+        self.assertNotIn(b'value="sites:read" checked', consent.data)
+        self.assertNotIn(b'value="sites:write" checked', consent.data)
+        self.assertIn(b"get_website_draft", consent.data)
+        denied = self.client.post("/oauth/authorize/decision", data={"decision": "deny"})
+        self.assertEqual(denied.status_code, 302)
+        callback = parse_qs(urlsplit(denied.headers["Location"]).query)
+        self.assertEqual(callback.get("error"), ["access_denied"])
+        self.assertEqual(callback.get("state"), ["consent-denial-state"])
+        with self.session_factory() as db:
+            self.assertEqual(db.query(OAuthAuthorizationCode).count(), 0)
+            self.assertEqual(db.query(OAuthAccessToken).count(), 0)
+            self.assertEqual(db.query(OAuthRefreshToken).count(), 0)
+
+    def test_connection_status_is_owner_scoped_and_requires_live_success(self):
+        from integrations.models import OAuthClient
+        from integrations.services.project_service import audit_tool
+
+        identity_b, project_b = self._create_owner("status-owner-b@example.test", "Private status project")
+        client_id = self._register_client()
+        with self.session_factory() as db:
+            db.get(OAuthClient, client_id).client_id_url = "https://cursor.com/.well-known/oauth-client"
+            db.commit()
+        code_a, verifier_a = self._authorization_code(client_id, self.identity_id, self.project_id, scopes=["projects:read"])
+        token_a = self._exchange(client_id, code_a, verifier_a).get_json()["access_token"]
+        self.assertTrue(token_a)
+
+        client_a = self.app.test_client()
+        client_b = self.app.test_client()
+        with client_a.session_transaction() as browser_session:
+            browser_session["agent_identity_id"] = self.identity_id
+        with client_b.session_transaction() as browser_session:
+            browser_session["agent_identity_id"] = identity_b
+
+        authorized_a = client_a.get("/integrations/api/agents/connections/status").get_json()
+        self.assertEqual(authorized_a["providers"]["cursor"], "authorized")
+        headers_a = {
+            "Authorization": f"Bearer {token_a}",
+            "X-KNOWME-INTERNAL-KEY": self.settings.internal_api_secret,
+        }
+        successful = client_a.get("/integrations/internal/agent/project", headers=headers_a)
+        self.assertEqual(successful.status_code, 200)
+        connected_a = client_a.get("/integrations/api/agents/connections/status").get_json()
+        self.assertEqual(connected_a["providers"]["cursor"], "connected")
+        audit_tool(self.identity_id, self.project_id, client_id, "get_project", "failure", {"reason": "test"})
+        failed_a = client_a.get("/integrations/api/agents/connections/status").get_json()
+        self.assertEqual(failed_a["providers"]["cursor"], "connection_error")
+
+        code_b, verifier_b = self._authorization_code(client_id, identity_b, project_b, scopes=["projects:read"])
+        self.assertEqual(self._exchange(client_id, code_b, verifier_b).status_code, 200)
+        status_b = client_b.get("/integrations/api/agents/connections/status").get_json()
+        self.assertEqual(status_b["providers"]["cursor"], "authorized")
+        self.assertNotEqual(status_b["providers"]["cursor"], "connection_error")
+        self.assertNotIn("connected", status_b["providers"].values())
+        cross_user_edit = client_a.post(
+            f"/integrations/connections/{client_id}/{project_b}/permissions",
+            data={"scope": ["projects:read"]},
+        )
+        self.assertEqual(cross_user_edit.status_code, 404)
+
+    def test_connection_permission_reduction_is_immediate_and_survives_refresh(self):
+        from integrations.models import OAuthAccessToken, OAuthRefreshToken
+
+        client_id = self._register_client()
+        code, verifier = self._authorization_code(
+            client_id, self.identity_id, self.project_id,
+            scopes=["projects:read", "sites:read", "offline_access"],
+        )
+        tokens = self._exchange(client_id, code, verifier).get_json()
+        self.assertIn("refresh_token", tokens)
+
+        response = self.client.post(
+            f"/integrations/connections/{client_id}/{self.project_id}/permissions",
+            data={"scope": ["projects:read", "offline_access"]},
+        )
+        self.assertEqual(response.status_code, 302)
+        principal = self.token_service.validate_access_token(
+            tokens["access_token"], expected_resource=self.settings.mcp_resource_url,
+        )
+        self.assertEqual(set(principal.scopes), {"projects:read", "offline_access"})
+
+        with self.session_factory() as db:
+            access = db.query(OAuthAccessToken).filter_by(token_hash=self.oauth.token_digest(tokens["access_token"])).one()
+            refresh = db.query(OAuthRefreshToken).filter_by(token_hash=self.oauth.token_digest(tokens["refresh_token"])).one()
+            self.assertNotIn("sites:read", access.scopes)
+            self.assertNotIn("sites:read", refresh.scopes)
+
+        renewed = self.client.post("/oauth/token", data={
+            "grant_type": "refresh_token", "client_id": client_id,
+            "refresh_token": tokens["refresh_token"], "resource": self.settings.mcp_resource_url,
+        })
+        self.assertEqual(renewed.status_code, 200, renewed.get_data(as_text=True))
+        self.assertNotIn("sites:read", renewed.get_json()["scope"])
+        renewed_principal = self.token_service.validate_access_token(
+            renewed.get_json()["access_token"], expected_resource=self.settings.mcp_resource_url,
+        )
+        self.assertEqual(set(renewed_principal.scopes), {"projects:read", "offline_access"})
 
     def test_authorization_code_pkce_refresh_rotation_and_revocation(self):
         from integrations.models import OAuthAccessToken, OAuthRefreshToken
@@ -302,6 +559,15 @@ class OAuthEndToEndTests(unittest.TestCase):
         })
         self.assertEqual(replay_refresh.get_json()["error"], "invalid_grant")
         self.assertIsNone(validate_access_token(rotated_pair["access_token"]))
+        with self.session_factory() as db:
+            expired_at = datetime.now(timezone.utc) - timedelta(minutes=1)
+            db.get(OAuthAccessToken, self.oauth.token_digest(access_token)).expires_at = expired_at
+            db.get(OAuthAccessToken, self.oauth.token_digest(rotated_pair["access_token"])).expires_at = expired_at
+            db.commit()
+        with patch.dict(self.app.jinja_env.globals, url_for=lambda *_args, **_kwargs: "#"):
+            refresh_only_page = self.client.get("/integrations")
+        self.assertEqual(refresh_only_page.status_code, 200, refresh_only_page.get_data(as_text=True))
+        self.assertIn(b"Authorized", refresh_only_page.data)
 
         code2, verifier2 = self._authorization_code(client_id, self.identity_id, self.project_id)
         issued2 = self._exchange(client_id, code2, verifier2).get_json()
@@ -339,19 +605,38 @@ class OAuthEndToEndTests(unittest.TestCase):
         self.assertIsNone(validate_access_token(issued3["access_token"]))
 
     def test_project_binding_scopes_and_publish_approval_are_enforced(self):
-        from integrations.models import AgentApproval, AgentProjectAsset, AgentSketchfabAsset, AgentToolAudit
+        from integrations.models import AgentApproval, AgentClientConnection, AgentProjectAsset, AgentSketchfabAsset, AgentToolAudit
 
         client_id = self._register_client()
         code, verifier = self._authorization_code(client_id, self.identity_id, self.project_id)
         token_one = self._exchange(client_id, code, verifier).get_json()["access_token"]
+        with patch.dict(self.app.jinja_env.globals, url_for=lambda *_args, **_kwargs: "#"):
+            authorized_page = self.client.get("/integrations")
+        self.assertEqual(authorized_page.status_code, 200, authorized_page.get_data(as_text=True))
+        self.assertIn(b"Authorized", authorized_page.data)
         secret_headers = {
             "Authorization": f"Bearer {token_one}",
             "X-KNOWME-INTERNAL-KEY": self.settings.internal_api_secret,
         }
+        with self.session_factory() as db:
+            self.assertEqual(db.query(AgentClientConnection).filter_by(
+                identity_id=self.identity_id, client_id=client_id, project_request_id=self.project_id,
+            ).count(), 0)
         project_response = self.client.get("/integrations/internal/agent/project", headers=secret_headers)
         self.assertEqual(project_response.status_code, 200)
         self.assertEqual(project_response.get_json()["project_request_id"], self.project_id)
         self.assertNotIn("email", project_response.get_json())
+        with self.session_factory() as db:
+            successful_connection = db.query(AgentClientConnection).filter_by(
+                identity_id=self.identity_id, client_id=client_id, project_request_id=self.project_id,
+            ).one()
+            self.assertIsNotNone(successful_connection.last_successful_at)
+            self.assertIsNone(successful_connection.revoked_at)
+        with patch.dict(self.app.jinja_env.globals, url_for=lambda *_args, **_kwargs: "#"):
+            connected_page = self.client.get("/integrations")
+        self.assertEqual(connected_page.status_code, 200, connected_page.get_data(as_text=True))
+        self.assertIn(b"Connected", connected_page.data)
+        self.assertIn(b"Granted permissions:", connected_page.data)
 
         draft_response = self.client.post("/integrations/internal/agent/draft", headers=secret_headers, json={
             "html": '<main><h1>Owner draft</h1></main>',

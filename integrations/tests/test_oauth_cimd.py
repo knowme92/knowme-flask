@@ -74,6 +74,7 @@ class CimdMetadataTests(unittest.TestCase):
     def test_valid_metadata_is_normalized_and_cached(self):
         metadata = self._run_fetch(cache_control="public, max-age=60")
         self.assertTrue(metadata["client_id"].startswith("cimd_"))
+        self.assertEqual(metadata["client_id_url"], self.client_id)
         self.assertEqual(metadata["client_name"], "Test AI Agent")
         self.assertEqual(metadata["grant_types"], ["authorization_code", "refresh_token"])
         self.assertIn(self.client_id, self.oauth._CIMD_CACHE)

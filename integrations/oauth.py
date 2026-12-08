@@ -27,13 +27,14 @@ from .claims import ClaimError, issue_login_link
 from .config import settings
 from .email_service import EmailDeliveryUnavailable
 from .models import (
-    AgentIdentity, AgentProjectGrant, OAuthAccessToken, OAuthAuthorizationCode,
+    AgentClientConnection, AgentIdentity, AgentProjectGrant, OAuthAccessToken, OAuthAuthorizationCode,
     OAuthClient, OAuthRefreshToken,
 )
 from .security import (
     as_utc, normalize_email, pkce_s256_matches, random_token, safe_client_name,
     token_digest, utcnow, valid_scope_list, validate_redirect_uri, redirect_uri_matches,
 )
+from knowme_mcp.tools import MCP_TOOL_CATALOG
 
 bp = Blueprint("integrations", __name__)
 _CIMD_CACHE: dict[str, tuple[float, dict]] = {}
@@ -47,6 +48,30 @@ CONSENT_TEMPLATE = """<!doctype html><html lang="en"><head><meta charset="utf-8"
 
 
 OAUTH_MESSAGE_TEMPLATE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><title data-i18n="{{ title_key }}">{{ title }}</title><style>body{font-family:Arial,sans-serif;background:#0b1220;color:#eaf1fb;display:grid;min-height:100vh;place-items:center;margin:0}.card{width:min(92vw,620px);background:#151f30;border:1px solid #30415a;border-radius:18px;padding:28px;box-sizing:border-box}.muted{color:#adbdcf;font-size:15px;line-height:1.6}.language-switcher{position:fixed;top:16px;right:16px;display:flex;gap:6px}.lang-btn{width:auto;margin:0;padding:8px 10px;background:#24364f;color:white;border:0;border-radius:8px}</style></head><body><nav class="language-switcher" aria-label="Language selection" data-i18n-aria-label="aiConnections.languageSelection"><button type="button" class="lang-btn" data-lang="en">EN</button><button type="button" class="lang-btn" data-lang="ru">RU</button><button type="button" class="lang-btn" data-lang="hy">HY</button></nav><main class="card"><h1 data-i18n="{{ title_key }}">{{ title }}</h1><p class="muted" data-i18n="{{ message_key }}">{{ message }}</p>{% if detail_key %}<p class="muted" data-i18n="{{ detail_key }}">{{ detail }}</p>{% endif %}{% if link_url %}<a href="{{ link_url }}" data-i18n="{{ link_key }}">{{ link_label }}</a>{% endif %}</main><script src="{{ url_for('static', filename='script.js') }}?v=20261207-ai-connections-i18n-1"></script></body></html>"""
+
+
+CONSENT_TEMPLATE = CONSENT_TEMPLATE.replace(
+    "</title><style>",
+    "</title><link rel=\"stylesheet\" href=\"{{ url_for('static', filename='start-project-ai-builder.css') }}?v=20261209-agent-wizard-1\"><style>",
+    1,
+).replace('<main class="card">', '<main class="card kn-oauth-consent">', 1)
+CONSENT_TEMPLATE = CONSENT_TEMPLATE.replace(
+    '<h3 data-i18n="aiConnections.requestedPermissions">',
+    '<section class="kn-oauth-account"><span data-i18n="aiConnections.oauthAccountLabel">KNOWME account</span><strong>{{ identity.email }}</strong></section><p class="muted" data-i18n="aiConnections.oauthPrivacy">The selected client can only access one project and the service groups approved below. Retrieved project content is shared with that AI provider when it invokes a tool.</p><p class="muted" data-i18n="aiConnections.oauthClientIdentity">The client name below comes from external OAuth metadata and may not prove the brand identity. Confirm you started authorization from the intended application.</p><p class="muted" data-i18n="aiConnections.oauthTokenLifetime" data-i18n-params=\'{ "minutes": {{ access_token_minutes }}, "days": {{ refresh_token_days }} }\'>Access tokens expire after {{ access_token_minutes }} minutes. Refresh tokens expire after {{ refresh_token_days }} days and rotate when renewed.</p><h3 data-i18n="aiConnections.requestedPermissions">',
+    1,
+).replace(
+    '<p class="muted warning"',
+    '<section class="kn-oauth-tool-review"><h3 data-i18n="aiConnections.oauthToolReview">Tools this connection can use</h3><p class="muted" data-i18n="aiConnections.oauthToolHint">Uncheck a service permission to disable every listed tool in that group. Project read is required to bind the connection safely.</p>{% for tool in requested_tools %}<article class="kn-oauth-tool-row"><div><strong>{{ tool.name }}</strong><small>{{ tool.description }}</small></div><span class="kn-oauth-access {% if tool.write %}is-write{% else %}is-read{% endif %}" data-i18n="{% if tool.write %}aiConnections.oauthWriteAccess{% else %}aiConnections.oauthReadAccess{% endif %}">{% if tool.write %}Write{% else %}Read only{% endif %}</span><code>{{ tool.scope }}</code></article>{% endfor %}</section><p class="muted warning"',
+    1,
+).replace(
+    '<input type="checkbox" name="scope" value="{{ scope }}" checked>',
+    '{% if scope == "projects:read" %}<input type="checkbox" checked disabled aria-label="Project read is required"><input type="hidden" name="scope" value="{{ scope }}">{% else %}<input type="checkbox" name="scope" value="{{ scope }}">{% endif %}',
+    1,
+).replace(
+    '<button type="submit" data-i18n="aiConnections.approvePermissions">Approve selected permissions</button>',
+    '<div class="kn-oauth-actions"><button type="submit" name="decision" value="deny" class="kn-oauth-deny" data-i18n="aiConnections.denyPermissions">Deny request</button><button type="submit" name="decision" value="approve" data-i18n="aiConnections.approvePermissions">Approve selected permissions</button></div>',
+    1,
+).replace('?v=20261207-ai-connections-i18n-1', '?v=20261209-agent-wizard-1', 1)
 
 
 def _oauth_error(error: str, description: str = "", status: int = 400):
@@ -256,6 +281,7 @@ def _resolve_oauth_client(client_id: str) -> dict:
             if client is None:
                 client = OAuthClient(
                     client_id=client_key,
+                    client_id_url=metadata["client_id_url"],
                     client_name=metadata["client_name"],
                     redirect_uris=metadata["redirect_uris"],
                     client_uri=metadata["client_uri"],
@@ -268,6 +294,7 @@ def _resolve_oauth_client(client_id: str) -> dict:
                 # The HTTPS metadata document is the source of truth for public
                 # client metadata; redirect URIs are refreshed on each authorize.
                 client.client_name = metadata["client_name"]
+                client.client_id_url = metadata["client_id_url"]
                 client.redirect_uris = metadata["redirect_uris"]
                 client.client_uri = metadata["client_uri"]
                 client.grant_types = metadata["grant_types"]
@@ -280,6 +307,7 @@ def _resolve_oauth_client(client_id: str) -> dict:
             raise ValueError("Unknown OAuth client")
         return {
             "client_id": client.client_id,
+            "client_id_url": client.client_id_url or "",
             "client_name": client.client_name,
             "client_uri": client.client_uri or "",
             "redirect_uris": list(client.redirect_uris or []),
@@ -327,6 +355,18 @@ def _append_code_to_redirect(uri: str, code: str, state: str) -> str:
     parsed = urlsplit(uri)
     query = parse_qsl(parsed.query, keep_blank_values=True)
     query.extend([("code", code), ("state", state), ("iss", settings.site_url)])
+    return urlunsplit((parsed.scheme, parsed.netloc, parsed.path, urlencode(query), ""))
+
+
+def _append_authorization_error(uri: str, state: str) -> str:
+    parsed = urlsplit(uri)
+    query = parse_qsl(parsed.query, keep_blank_values=True)
+    query.extend([
+        ("error", "access_denied"),
+        ("error_description", "The KNOWME user denied this authorization request."),
+        ("state", state),
+        ("iss", settings.site_url),
+    ])
     return urlunsplit((parsed.scheme, parsed.netloc, parsed.path, urlencode(query), ""))
 
 
@@ -463,6 +503,10 @@ def oauth_authorize():
         client=client,
         projects=project_rows,
         requested_scopes=requested_scopes,
+        requested_tools=[tool for tool in MCP_TOOL_CATALOG if tool["scope"] in requested_scopes],
+        identity=identity,
+        access_token_minutes=max(1, round(settings.access_token_seconds / 60)),
+        refresh_token_days=settings.refresh_token_days,
     )
 
 
@@ -546,6 +590,15 @@ def oauth_authorize_decision():
         client, requested_scopes = _validate_authorize_request(pending)
     except ValueError as exc:
         return _oauth_error("invalid_request", str(exc))
+    decision = request.form.get("decision", "approve")
+    if decision == "deny":
+        session.pop("agent_pending_oauth", None)
+        response = redirect(_append_authorization_error(pending["redirect_uri"], pending["state"]))
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        return response
+    if decision != "approve":
+        return _oauth_error("invalid_request", "Choose approve or deny")
     try:
         project_id = int(request.form.get("project_id", "0"))
     except ValueError:
@@ -721,11 +774,30 @@ def oauth_revoke():
     now = utcnow()
     with SessionLocal() as db:
         access = db.get(OAuthAccessToken, digest)
+        connection_scope = None
         if access is not None:
             access.revoked_at = now
+            connection_scope = (access.identity_id, access.client_id, access.project_request_id)
         refresh = db.get(OAuthRefreshToken, digest)
         if refresh is not None:
             db.execute(update(OAuthRefreshToken).where(OAuthRefreshToken.family_id == refresh.family_id).values(revoked_at=now))
             db.execute(update(OAuthAccessToken).where(OAuthAccessToken.family_id == refresh.family_id).values(revoked_at=now))
+            connection_scope = (refresh.identity_id, refresh.client_id, refresh.project_request_id)
+        if connection_scope:
+            identity_id, client_id, project_id = connection_scope
+            still_active = db.scalar(select(OAuthAccessToken.token_hash).where(
+                OAuthAccessToken.identity_id == identity_id,
+                OAuthAccessToken.client_id == client_id,
+                OAuthAccessToken.project_request_id == project_id,
+                OAuthAccessToken.revoked_at.is_(None),
+                OAuthAccessToken.expires_at > now,
+            ).limit(1))
+            if still_active is None:
+                db.execute(update(AgentClientConnection).where(
+                    AgentClientConnection.identity_id == identity_id,
+                    AgentClientConnection.client_id == client_id,
+                    AgentClientConnection.project_request_id == project_id,
+                    AgentClientConnection.revoked_at.is_(None),
+                ).values(revoked_at=now))
         db.commit()
     return ("", 200)

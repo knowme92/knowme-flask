@@ -36,7 +36,8 @@ from .claims import ClaimError, consume_login_link, consume_project_claim, issue
 from .config import settings
 from .email_service import EmailDeliveryUnavailable
 from .models import (
-    AgentApproval, AgentDeployment, AgentIdentity, AgentProjectAsset, AgentProjectGrant, AgentSketchfabAsset, AgentSketchfabConnection, AgentToolAudit, AgentWebsiteDraft,
+    AgentApproval, AgentClientConnection, AgentDeployment, AgentIdentity, AgentProjectAsset, AgentProjectGrant,
+    AgentJob, AgentSketchfabAsset, AgentSketchfabConnection, AgentToolAudit, AgentWebsiteDraft, InternalAgentProfile,
     OAuthAccessToken, OAuthAuthorizationCode, OAuthClient, OAuthRefreshToken,
 )
 from .oauth import bp, _localized_oauth_message
@@ -48,6 +49,7 @@ from .services.project_service import (
 )
 from .services.website_validator import validate_website_files
 from .services.token_service import AgentPrincipal, require_scope, validate_access_token
+from knowme_mcp.tools import AGENT_TOOL_REGISTRY, MCP_TOOL_CATALOG
 
 
 
@@ -934,6 +936,455 @@ def _require_identity():
         return {"id": identity.id, "email": identity.email}
 
 
+def _agent_provider_key(client_name: str, client_id: str = "", client_id_url: str = "") -> str:
+    # OAuth client_name is supplied by the remote client and is not proof of
+    # provider identity. Only classify clients whose persisted CIMD URL is
+    # hosted on an exact provider domain; ordinary registrations stay generic.
+    if not isinstance(client_id_url, str) or not client_id_url.startswith("https://"):
+        return "other"
+    try:
+        hostname = (urllib.parse.urlsplit(client_id_url).hostname or "").lower().rstrip(".")
+    except ValueError:
+        return "other"
+    if hostname == "codex.openai.com" or hostname.endswith(".codex.openai.com"):
+        return "codex"
+    if hostname == "chatgpt.com" or hostname.endswith(".chatgpt.com") or hostname == "openai.com" or hostname.endswith(".openai.com"):
+        return "chatgpt"
+    if hostname == "claude.ai" or hostname.endswith(".claude.ai") or hostname == "anthropic.com" or hostname.endswith(".anthropic.com"):
+        return "claude"
+    if hostname == "cursor.com" or hostname.endswith(".cursor.com"):
+        return "cursor"
+    return "other"
+
+
+def _profile_payload(row: InternalAgentProfile) -> dict:
+    return {
+        "id": row.id,
+        "name": row.name,
+        "description": row.description,
+        "role": row.role,
+        "instructions": row.instructions,
+        "model_id": row.model_id,
+        "default_language": row.default_language,
+        "temperature": row.temperature,
+        "max_output_tokens": row.max_output_tokens,
+        "tool_permissions": list(row.tool_permissions or []),
+        "execution_policy": dict(row.execution_policy or {}),
+        "context_policy": dict(row.context_policy or {}),
+        "project_ids": list(row.project_ids or []),
+        "is_active": bool(row.is_active),
+        "created_at": row.created_at.isoformat() if row.created_at else None,
+        "updated_at": row.updated_at.isoformat() if row.updated_at else None,
+    }
+
+
+def _owned_project_ids(identity_id: str) -> set[int]:
+    with SessionLocal() as db:
+        return {
+            int(value) for value in db.scalars(select(AgentProjectGrant.project_request_id).where(
+                AgentProjectGrant.identity_id == identity_id,
+                AgentProjectGrant.revoked_at.is_(None),
+            )).all()
+        }
+
+
+def _boolean_input(value, default=False) -> bool:
+    if isinstance(value, bool):
+        return value
+    if value is None:
+        return default
+    return str(value).strip().lower() in {"1", "true", "yes", "on", "enabled"}
+
+
+def _parse_internal_profile_input(data: dict, identity_id: str) -> dict:
+    if not isinstance(data, dict):
+        raise ValueError("An agent configuration object is required")
+    name = str(data.get("name", "")).strip()
+    description = str(data.get("description", "")).strip()
+    instructions = str(data.get("instructions", "")).strip()
+    memory_text = str(data.get("memory_text", "")).strip()
+    memory_enabled = _boolean_input(data.get("memory_enabled"), False)
+    previous_tasks = _boolean_input(data.get("previous_tasks"), False)
+    if _boolean_input(data.get("memory_reset"), False):
+        memory_text = ""
+        memory_enabled = False
+    model_id = str(data.get("model_id", "")).strip()
+    language = str(data.get("default_language", "en")).strip().lower()
+    role_fallback = {
+        "en": "Website development assistant",
+        "hy": "Կայքերի մշակման օգնական",
+        "ru": "Помощник по разработке сайтов",
+    }
+    role = str(data.get("role", "")).strip() or role_fallback.get(language, role_fallback["en"])
+    try:
+        temperature = float(data.get("temperature", 0.2))
+        max_output_tokens = int(data.get("max_output_tokens", 4096))
+    except (TypeError, ValueError):
+        raise ValueError("Temperature and output-token limit must be numeric") from None
+    models = current_app.config.get("KNOWME_AGENT_MODELS", [])
+    allowed_models = {item.get("id") for item in models if isinstance(item, dict)}
+    if not 2 <= len(name) <= 80:
+        raise ValueError("Agent names must contain 2 to 80 characters")
+    if len(description) > 500 or len(role) > 80 or len(instructions) > 8000 or len(memory_text) > 4000:
+        raise ValueError("Description, role or instructions exceed the allowed size")
+    if language not in {"en", "hy", "ru"}:
+        raise ValueError("Choose English, Armenian or Russian for the default language")
+    if model_id not in allowed_models:
+        raise ValueError("Choose a model from the existing KNOWME OpenRouter list")
+    if not 0 <= temperature <= 1 or not 256 <= max_output_tokens <= 8192:
+        raise ValueError("Temperature must be 0–1 and output tokens 256–8192")
+
+    raw_tools = data.get("tool_permissions", [])
+    if not isinstance(raw_tools, list) or any(not isinstance(item, str) for item in raw_tools):
+        raise ValueError("Tool permissions must be a list")
+    if not set(raw_tools).issubset(AGENT_TOOL_REGISTRY):
+        raise ValueError("One or more selected tools are unavailable")
+    tool_permissions = list(dict.fromkeys(raw_tools))
+
+    raw_projects = data.get("project_ids", [])
+    if not isinstance(raw_projects, list):
+        raw_projects = [raw_projects] if raw_projects else []
+    try:
+        project_ids = sorted({int(value) for value in raw_projects if str(value).strip()})
+    except (TypeError, ValueError):
+        raise ValueError("Choose valid KNOWME projects") from None
+    if not set(project_ids).issubset(_owned_project_ids(identity_id)):
+        raise ValueError("Agent project access must be limited to your verified projects")
+    if project_ids:
+        with SessionLocal() as db:
+            project_grants = db.scalars(select(AgentProjectGrant).where(
+                AgentProjectGrant.identity_id == identity_id,
+                AgentProjectGrant.project_request_id.in_(project_ids),
+                AgentProjectGrant.revoked_at.is_(None),
+            )).all()
+            scopes_by_project = {grant.project_request_id: set(grant.allowed_scopes or []) for grant in project_grants}
+        for tool_name in tool_permissions:
+            required_scope = AGENT_TOOL_REGISTRY[tool_name]["scope"]
+            if any(required_scope not in scopes_by_project.get(project_id, set()) for project_id in project_ids):
+                raise ValueError(f"Your verified project grant does not include the permission for {tool_name}")
+
+    policy = data.get("execution_policy", {})
+    if not isinstance(policy, dict):
+        policy = {}
+    try:
+        max_calls = int(policy.get("max_tool_calls", 6))
+        max_duration = int(policy.get("max_execution_seconds", 90))
+        max_concurrent_tasks = int(policy.get("max_concurrent_tasks", 1))
+        daily_tokens = int(policy.get("daily_token_limit", 20000))
+    except (TypeError, ValueError):
+        raise ValueError("Execution limits must be whole numbers") from None
+    if (not 1 <= max_calls <= 8 or not 10 <= max_duration <= 120
+            or not 1 <= max_concurrent_tasks <= 4 or not 1000 <= daily_tokens <= 100000):
+        raise ValueError("Execution limits are outside the allowed range")
+    execution_policy = {
+        "auto_read_only": True,
+        "approval_required_for_writes": _boolean_input(policy.get("approval_required_for_writes"), True),
+        # Publishing is always held for explicit owner approval, regardless of UI settings.
+        "approval_required_before_publish": True,
+        "max_tool_calls": max_calls,
+        "max_execution_seconds": max_duration,
+        "concurrent_limit": max_concurrent_tasks,
+        "daily_token_limit": daily_tokens,
+    }
+    context_policy = {
+        "project_context": _boolean_input(data.get("project_context"), True),
+        "conversation_context": _boolean_input(data.get("conversation_context"), True),
+        "previous_tasks": previous_tasks,
+        "memory_enabled": memory_enabled,
+        "memory_text": memory_text,
+    }
+    return {
+        "name": name,
+        "description": description,
+        "role": role or "Website development assistant",
+        "instructions": instructions,
+        "model_id": model_id,
+        "default_language": language,
+        "temperature": temperature,
+        "max_output_tokens": max_output_tokens,
+        "tool_permissions": tool_permissions,
+        "execution_policy": execution_policy,
+        "context_policy": context_policy,
+        "project_ids": project_ids,
+        "is_active": _boolean_input(data.get("is_active"), True),
+    }
+
+
+@bp.get("/integrations/api/agents")
+def internal_agents_list():
+    identity = _require_identity()
+    if identity is None:
+        return jsonify({"error": "Sign in with your verified KNOWME project email first."}), 401
+    requested_project = request.args.get("project_id", "")
+    allowed_projects = _owned_project_ids(identity["id"])
+    with SessionLocal() as db:
+        rows = db.scalars(select(InternalAgentProfile).where(
+            InternalAgentProfile.owner_identity_id == identity["id"],
+        ).order_by(InternalAgentProfile.created_at.asc())).all()
+        if requested_project:
+            try:
+                project_id = int(requested_project)
+            except ValueError:
+                return jsonify({"error": "Invalid project selection."}), 400
+            if project_id not in allowed_projects:
+                return jsonify({"error": "This project is not connected to your account."}), 403
+            rows = [row for row in rows if project_id in set(row.project_ids or []) and row.is_active]
+        return jsonify({
+            "agents": [_profile_payload(row) for row in rows],
+            "tools": [{
+                "name": name, "description": spec["description"], "scope": spec["scope"],
+                "write": bool(spec.get("write")),
+            } for name, spec in AGENT_TOOL_REGISTRY.items()],
+            "project_ids": sorted(allowed_projects),
+        })
+
+
+@bp.post("/integrations/api/agents")
+def internal_agents_create():
+    identity = _require_identity()
+    if identity is None:
+        return jsonify({"error": "Sign in with your verified KNOWME project email first."}), 401
+    data = request.get_json(silent=True)
+    if data is None:
+        data = request.form.to_dict(flat=True)
+        data["tool_permissions"] = request.form.getlist("tool_permissions")
+        data["project_ids"] = request.form.getlist("project_ids")
+        data["execution_policy"] = {
+            "approval_required_for_writes": request.form.get("approval_required_for_writes") != "false",
+            "max_tool_calls": request.form.get("max_tool_calls", 6),
+            "max_execution_seconds": request.form.get("max_execution_seconds", 90),
+            "max_concurrent_tasks": request.form.get("max_concurrent_tasks", 1),
+            "daily_token_limit": request.form.get("daily_token_limit", 20000),
+        }
+    try:
+        values = _parse_internal_profile_input(data, identity["id"])
+    except ValueError as error:
+        return jsonify({"error": str(error)}), 400
+    with SessionLocal() as db:
+        duplicate = db.scalar(select(InternalAgentProfile.id).where(
+            InternalAgentProfile.owner_identity_id == identity["id"],
+            InternalAgentProfile.name == values["name"],
+        ))
+        if duplicate:
+            return jsonify({"error": "You already have an agent with this name."}), 409
+        row = InternalAgentProfile(owner_identity_id=identity["id"], **values)
+        db.add(row)
+        db.flush()
+        db.add(AgentToolAudit(
+            identity_id=identity["id"], project_request_id=None, client_id="internal:profile",
+            tool_name="create_internal_agent_profile", status="success", details={"agent_id": row.id},
+        ))
+        db.commit()
+        result = _profile_payload(row)
+    if request.is_json:
+        return jsonify({"agent": result}), 201
+    flash({"key": "aiConnections.agentCreated", "fallback": "Internal agent created."}, "success")
+    return redirect(url_for("integrations.integrations_home") + "#agent-manager")
+
+
+@bp.post("/integrations/api/agents/<agent_id>")
+def internal_agents_update(agent_id: str):
+    identity = _require_identity()
+    if identity is None:
+        return jsonify({"error": "Sign in with your verified KNOWME project email first."}), 401
+    with SessionLocal() as db:
+        row = db.scalar(select(InternalAgentProfile).where(
+            InternalAgentProfile.id == agent_id,
+            InternalAgentProfile.owner_identity_id == identity["id"],
+        ))
+        if row is None:
+            return jsonify({"error": "Agent not found."}), 404
+        data = request.get_json(silent=True)
+        if data is None:
+            data = request.form.to_dict(flat=True)
+            data["tool_permissions"] = request.form.getlist("tool_permissions")
+            data["project_ids"] = request.form.getlist("project_ids")
+            data["execution_policy"] = {
+                "approval_required_for_writes": request.form.get("approval_required_for_writes") != "false",
+                "max_tool_calls": request.form.get("max_tool_calls", 6),
+                "max_execution_seconds": request.form.get("max_execution_seconds", 90),
+                "max_concurrent_tasks": request.form.get("max_concurrent_tasks", 1),
+                "daily_token_limit": request.form.get("daily_token_limit", 20000),
+            }
+        try:
+            values = _parse_internal_profile_input(data, identity["id"])
+        except ValueError as error:
+            return jsonify({"error": str(error)}), 400
+        duplicate = db.scalar(select(InternalAgentProfile.id).where(
+            InternalAgentProfile.owner_identity_id == identity["id"],
+            InternalAgentProfile.name == values["name"],
+            InternalAgentProfile.id != row.id,
+        ))
+        if duplicate:
+            return jsonify({"error": "You already have an agent with this name."}), 409
+        for key, value in values.items():
+            setattr(row, key, value)
+        db.add(AgentToolAudit(
+            identity_id=identity["id"], project_request_id=None, client_id="internal:profile",
+            tool_name="update_internal_agent_profile", status="success", details={"agent_id": row.id},
+        ))
+        db.commit()
+        result = _profile_payload(row)
+    if request.is_json:
+        return jsonify({"agent": result})
+    flash({"key": "aiConnections.agentUpdated", "fallback": "Internal agent settings saved."}, "success")
+    return redirect(url_for("integrations.integrations_home") + "#agent-manager")
+
+
+@bp.post("/integrations/api/agents/<agent_id>/delete")
+def internal_agents_delete(agent_id: str):
+    identity = _require_identity()
+    if identity is None:
+        return jsonify({"error": "Sign in with your verified KNOWME project email first."}), 401
+    with SessionLocal() as db:
+        row = db.scalar(select(InternalAgentProfile).where(
+            InternalAgentProfile.id == agent_id,
+            InternalAgentProfile.owner_identity_id == identity["id"],
+        ))
+        if row is None:
+            return jsonify({"error": "Agent not found."}), 404
+        db.add(AgentToolAudit(
+            identity_id=identity["id"], project_request_id=None, client_id="internal:profile",
+            tool_name="delete_internal_agent_profile", status="success", details={"agent_id": row.id},
+        ))
+        db.delete(row)
+        db.commit()
+    if request.is_json:
+        return jsonify({"success": True})
+    flash({"key": "aiConnections.agentDeleted", "fallback": "Internal agent deleted."}, "success")
+    return redirect(url_for("integrations.integrations_home") + "#agent-manager")
+
+
+@bp.get("/integrations/api/agents/tasks/<task_id>")
+def agent_task_status(task_id: str):
+    """Return status for one internal task owned by the signed-in identity."""
+    identity = _require_identity()
+    if identity is None:
+        return jsonify({"error": "Sign in with your verified KNOWME project email first."}), 401
+    try:
+        task_id = str(uuid.UUID(task_id))
+    except (ValueError, TypeError, AttributeError):
+        return jsonify({"error": "Invalid task ID."}), 400
+    with SessionLocal() as db:
+        task = db.scalar(select(AgentJob).where(
+            AgentJob.id == task_id,
+            AgentJob.identity_id == identity["id"],
+            AgentJob.job_type == "internal_task",
+        ))
+        if task is None:
+            return jsonify({"error": "Task not found."}), 404
+        grant = db.scalar(select(AgentProjectGrant.id).where(
+            AgentProjectGrant.identity_id == identity["id"],
+            AgentProjectGrant.project_request_id == task.project_request_id,
+            AgentProjectGrant.revoked_at.is_(None),
+        ))
+        if grant is None:
+            return jsonify({"error": "Project access has been revoked."}), 403
+        result = dict(task.result or {})
+        return jsonify({
+            "task_id": task.id,
+            "status": task.status,
+            "stage": result.get("stage", task.status),
+            "operations": result.get("operations", []),
+            "error_code": task.error_code or None,
+            "updated_at": task.updated_at.isoformat() if task.updated_at else None,
+        })
+
+
+@bp.post("/integrations/api/agents/tasks/<task_id>/cancel")
+def agent_task_cancel(task_id: str):
+    """Cancel one owned internal task and prevent any later tool side effects."""
+    identity = _require_identity()
+    if identity is None:
+        return jsonify({"error": "Sign in with your verified KNOWME project email first."}), 401
+    try:
+        task_id = str(uuid.UUID(task_id))
+    except (ValueError, TypeError, AttributeError):
+        return jsonify({"error": "Invalid task ID."}), 400
+    data = request.get_json(silent=True)
+    data = data if isinstance(data, dict) else {}
+    try:
+        project_id = int(data.get("project_id"))
+    except (TypeError, ValueError):
+        project_id = None
+    profile_id = data.get("agent_id")
+    with SessionLocal() as db:
+        task = db.scalar(select(AgentJob).where(
+            AgentJob.id == task_id,
+            AgentJob.identity_id == identity["id"],
+            AgentJob.job_type == "internal_task",
+        ).with_for_update())
+        if task is None:
+            # A fast cancel can arrive before the assistant request creates its
+            # task row. Validate the posted agent and project, then record a
+            # cancellation tombstone so the request cannot start side effects.
+            profile = db.scalar(select(InternalAgentProfile).where(
+                InternalAgentProfile.id == profile_id,
+                InternalAgentProfile.owner_identity_id == identity["id"],
+                InternalAgentProfile.is_active.is_(True),
+            ))
+            grant = db.scalar(select(AgentProjectGrant.id).where(
+                AgentProjectGrant.identity_id == identity["id"],
+                AgentProjectGrant.project_request_id == project_id,
+                AgentProjectGrant.revoked_at.is_(None),
+            )) if project_id else None
+            if profile is None or grant is None or project_id not in set(profile.project_ids or []):
+                return jsonify({"error": "Task not found or project access is unavailable."}), 404
+            task = AgentJob(
+                id=task_id,
+                project_request_id=project_id,
+                identity_id=identity["id"],
+                client_id=f"internal:{profile.id}",
+                job_type="internal_task",
+                status="cancelled",
+                error_code="USER_CANCELLED",
+                result={"stage": "cancelled", "operations": []},
+            )
+            db.add(task)
+        else:
+            expected_client_id = f"internal:{profile_id}" if isinstance(profile_id, str) else task.client_id
+            if task.client_id != expected_client_id or (project_id is not None and task.project_request_id != project_id):
+                return jsonify({"error": "Task not found."}), 404
+            if task.status in {"completed", "failed", "rejected", "expired", "revoked"}:
+                return jsonify({"error": "This task has already finished.", "status": task.status, "cancelled": False}), 409
+            if task.status in {"running", "waiting_approval", "queued"}:
+                state = dict(task.result or {})
+                # A tool already in progress may finish its current atomic
+                # application-service call. The runtime checks this flag
+                # before any next tool call and reports a truthful status.
+                if task.status == "running" and state.get("stage") == "executing_tool":
+                    state["cancel_requested"] = True
+                    state["stage"] = "cancelling"
+                else:
+                    task.status = "cancelled"
+                    task.error_code = "USER_CANCELLED"
+                    state["stage"] = "cancelled"
+                task.result = state
+        # Also close any owner-approval record linked to this task. No model
+        # response or approval UI statement can reverse the cancellation.
+        for approval_task in db.scalars(select(AgentJob).where(
+            AgentJob.identity_id == identity["id"],
+            AgentJob.project_request_id == task.project_request_id,
+            AgentJob.client_id == task.client_id,
+            AgentJob.job_type == "internal_tool_approval",
+            AgentJob.status == "waiting_approval",
+        )).all():
+            approval_state = dict(approval_task.result or {})
+            if approval_state.get("task_id") == task_id:
+                approval_task.status = "cancelled"
+                approval_task.error_code = "USER_CANCELLED"
+                approval_task.result = {}
+        db.add(AgentToolAudit(
+            identity_id=identity["id"], project_request_id=task.project_request_id,
+            client_id=task.client_id, tool_name="cancel_internal_agent_task",
+            status="cancel_requested" if (task.result or {}).get("cancel_requested") else "cancelled",
+            details={"task_id": task_id},
+        ))
+        db.commit()
+        return jsonify({"task_id": task_id, "status": task.status, "cancelled": True,
+                        "current_tool_may_finish": bool((task.result or {}).get("cancel_requested"))})
+
+
 def _internal_principal(required_scope: str | None = None) -> AgentPrincipal | None:
     if not require_internal_secret():
         abort(403)
@@ -1071,7 +1522,7 @@ def request_project_claims_by_email():
         ),
     }, "success")
     selected_client = request.form.get("client", "").strip().lower()
-    if selected_client not in {"chatgpt", "claude", "cursor", "other"}:
+    if selected_client not in {"chatgpt", "claude", "cursor", "codex", "other"}:
         selected_client = ""
     response = redirect(url_for("integrations.integrations_home", **({"client": selected_client} if selected_client else {})))
     response.headers["Cache-Control"] = "no-store"
@@ -1083,12 +1534,13 @@ def request_project_claims_by_email():
 def integrations_home():
     identity = _require_identity()
     selected_client = request.args.get("client", "").strip().lower()
-    if selected_client not in {"chatgpt", "claude", "cursor", "other"}:
+    if selected_client not in {"chatgpt", "claude", "cursor", "codex", "other"}:
         selected_client = ""
     selected_client_label = {
         "chatgpt": "ChatGPT",
         "claude": "Claude",
         "cursor": "Cursor",
+        "codex": "Codex",
         "other": "Other AI agent",
     }.get(selected_client, "")
     if identity is None:
@@ -1099,9 +1551,18 @@ def integrations_home():
             projects=[],
             connections=[],
             mcp_url=settings.mcp_resource_url,
+            mcp_endpoint_configured=bool(os.getenv("KNOWME_MCP_PUBLIC_URL", "").strip()),
+            mcp_tools=MCP_TOOL_CATALOG,
             selected_client=selected_client,
             selected_client_label=selected_client_label,
             sketchfab_available=bool(os.getenv("SKETCHFAB_CLIENT_ID", "").strip() and os.getenv("SKETCHFAB_CLIENT_SECRET", "").strip() and os.getenv("SKETCHFAB_TOKEN_ENCRYPTION_KEY", "").strip()),
+            agent_profiles=[],
+            agent_tools=[{"name": name, **spec} for name, spec in AGENT_TOOL_REGISTRY.items()],
+            agent_models=current_app.config.get("KNOWME_AGENT_MODELS", []),
+            agent_overview={"total": 0, "internal": 0, "external": 0, "connected": 0, "authorized": 0, "pending": 0, "attention": 0},
+            agent_activity=[],
+            agent_provider_statuses={"chatgpt": "not_configured", "claude": "not_configured", "cursor": "not_configured", "codex": "not_configured", "other": "not_configured"},
+            agent_hub_states={"internal": "disconnected", "chatgpt": "not_configured", "claude": "not_configured", "cursor": "not_configured", "codex": "not_configured", "other": "not_configured"},
         )
 
     with SessionLocal() as db:
@@ -1153,22 +1614,163 @@ def integrations_home():
                     "public_url": latest_deployment.public_url if latest_deployment and latest_deployment.status == "published" else "",
                 })
 
-        active_rows = db.execute(
+        active_rows = set(db.execute(
             select(OAuthAccessToken.client_id, OAuthAccessToken.project_request_id)
             .where(
                 OAuthAccessToken.identity_id == identity["id"],
                 OAuthAccessToken.revoked_at.is_(None),
                 OAuthAccessToken.expires_at > utcnow(),
             ).distinct()
-        ).all()
+        ).all())
+        active_rows.update(db.execute(
+            select(OAuthRefreshToken.client_id, OAuthRefreshToken.project_request_id)
+            .where(
+                OAuthRefreshToken.identity_id == identity["id"],
+                OAuthRefreshToken.revoked_at.is_(None),
+                OAuthRefreshToken.used_at.is_(None),
+                OAuthRefreshToken.expires_at > utcnow(),
+            ).distinct()
+        ).all())
+        known_connections = db.scalars(select(AgentClientConnection).where(
+            AgentClientConnection.identity_id == identity["id"],
+            AgentClientConnection.revoked_at.is_(None),
+        )).all()
+        known_connection_pairs = {(item.client_id, item.project_request_id) for item in known_connections}
+        active_pairs = set(active_rows)
+        active_rows.update(known_connection_pairs)
         connections = []
         for client_id, project_id in active_rows:
             client = db.get(OAuthClient, client_id)
+            client_name = client.client_name if client else "External AI Client"
+            provider_key = _agent_provider_key(
+                client_name,
+                client_id,
+                client.client_id_url if client else "",
+            )
+            connection = db.scalar(select(AgentClientConnection).where(
+                AgentClientConnection.identity_id == identity["id"],
+                AgentClientConnection.client_id == client_id,
+                AgentClientConnection.project_request_id == project_id,
+            ))
+            last_activity = db.scalar(select(AgentToolAudit.created_at).where(
+                AgentToolAudit.identity_id == identity["id"],
+                AgentToolAudit.client_id == client_id,
+                AgentToolAudit.project_request_id == project_id,
+            ).order_by(AgentToolAudit.created_at.desc()).limit(1))
+            if (client_id, project_id) not in active_pairs:
+                connection_status = "connection_error"
+            elif connection and connection.last_error_at and (not connection.last_successful_at or connection.last_error_at > connection.last_successful_at):
+                connection_status = "connection_error"
+            elif connection and connection.revoked_at is None and connection.last_successful_at:
+                connection_status = "connected"
+            else:
+                connection_status = "authorized"
+            access_scope_rows = db.scalars(select(OAuthAccessToken.scopes).where(
+                OAuthAccessToken.identity_id == identity["id"],
+                OAuthAccessToken.client_id == client_id,
+                OAuthAccessToken.project_request_id == project_id,
+                OAuthAccessToken.revoked_at.is_(None),
+                OAuthAccessToken.expires_at > utcnow(),
+            )).all()
+            refresh_scope_rows = db.scalars(select(OAuthRefreshToken.scopes).where(
+                OAuthRefreshToken.identity_id == identity["id"],
+                OAuthRefreshToken.client_id == client_id,
+                OAuthRefreshToken.project_request_id == project_id,
+                OAuthRefreshToken.revoked_at.is_(None),
+                OAuthRefreshToken.used_at.is_(None),
+                OAuthRefreshToken.expires_at > utcnow(),
+            )).all()
+            granted_scopes = sorted({
+                str(scope) for scopes in [*access_scope_rows, *refresh_scope_rows]
+                for scope in (scopes or []) if isinstance(scope, str)
+            })
             connections.append({
                 "client_id": client_id,
-                "client_name": client.client_name if client else "External AI Client",
+                "client_name": client_name,
+                "provider": provider_key,
+                "provider_label": {
+                    "chatgpt": "ChatGPT / OpenAI",
+                    "claude": "Claude / Anthropic",
+                    "cursor": "Cursor",
+                    "codex": "Codex",
+                    "other": "Other MCP client",
+                }[provider_key],
                 "project_id": project_id,
+                "status": connection_status,
+                "scope_summary": ", ".join(granted_scopes) or "",
+                "scopes": granted_scopes,
+                "last_successful_at": connection.last_successful_at.isoformat() if connection and connection.last_successful_at else None,
+                "last_activity_at": last_activity.isoformat() if last_activity else None,
             })
+
+        agent_profiles = db.scalars(select(InternalAgentProfile).where(
+            InternalAgentProfile.owner_identity_id == identity["id"],
+        ).order_by(InternalAgentProfile.created_at.desc())).all()
+        profile_activity = {}
+        for profile in agent_profiles:
+            activity = db.scalar(select(AgentToolAudit).where(
+                AgentToolAudit.identity_id == identity["id"],
+                AgentToolAudit.client_id == f"internal:{profile.id}",
+            ).order_by(AgentToolAudit.created_at.desc()).limit(1))
+            profile_activity[profile.id] = {
+                "tool": activity.tool_name if activity else "",
+                "status": activity.status if activity else "",
+                "created_at": activity.created_at.isoformat() if activity and activity.created_at else None,
+            }
+        pending_job_count = db.scalar(select(func.count()).select_from(AgentJob).where(
+            AgentJob.identity_id == identity["id"],
+            AgentJob.status == "waiting_approval",
+        )) or 0
+        recent_rows = db.scalars(select(AgentToolAudit).where(
+            AgentToolAudit.identity_id == identity["id"],
+        ).order_by(AgentToolAudit.created_at.desc()).limit(10)).all()
+        agent_activity = [{
+            "tool": row.tool_name,
+            "status": row.status,
+            "project_id": row.project_request_id,
+            "created_at": row.created_at.isoformat() if row.created_at else None,
+        } for row in recent_rows]
+        profiles_payload = []
+        for profile in agent_profiles:
+            payload = _profile_payload(profile)
+            payload["last_activity"] = profile_activity.get(profile.id, {})
+            profiles_payload.append(payload)
+        agent_profiles = profiles_payload
+        connected_count = sum(item["status"] == "connected" for item in connections)
+        authorized_count = sum(item["status"] == "authorized" for item in connections)
+        agent_overview = {
+            "internal": len(agent_profiles),
+            "external": len(connections),
+            "connected": connected_count,
+            "authorized": authorized_count,
+            "pending": int(pending_job_count),
+            "attention": sum(item["status"] == "connection_error" for item in connections),
+            "total": len(agent_profiles) + len(connections),
+        }
+        agent_provider_statuses = {"chatgpt": "not_configured", "claude": "not_configured", "cursor": "not_configured", "codex": "not_configured", "other": "not_configured"}
+        provider_clients = {"chatgpt": [], "claude": [], "cursor": [], "codex": [], "other": []}
+        for connection in connections:
+            provider = connection["provider"]
+            provider_clients[provider].append(connection)
+        for provider, provider_rows in provider_clients.items():
+            if provider_rows:
+                agent_provider_statuses[provider] = "connection_error" if any(item["status"] == "connection_error" for item in provider_rows) else "connected" if any(item["status"] == "connected" for item in provider_rows) else "authorized"
+        revoked_rows = db.scalars(select(AgentClientConnection).where(
+            AgentClientConnection.identity_id == identity["id"],
+            AgentClientConnection.revoked_at.is_not(None),
+        ).order_by(AgentClientConnection.updated_at.desc()).limit(30)).all()
+        revoked_provider_clients = {"chatgpt": [], "claude": [], "cursor": [], "codex": [], "other": []}
+        for connection in revoked_rows:
+            oauth_client = db.get(OAuthClient, connection.client_id)
+            provider = _agent_provider_key(
+                oauth_client.client_name if oauth_client else "",
+                connection.client_id,
+                oauth_client.client_id_url if oauth_client else "",
+            )
+            revoked_provider_clients[provider].append(connection)
+        for provider, rows in revoked_provider_clients.items():
+            if not provider_clients[provider] and rows:
+                agent_provider_statuses[provider] = "revoked"
 
     return render_template(
         "ai_connections_setup.html",
@@ -1177,10 +1779,104 @@ def integrations_home():
         projects=projects,
         connections=connections,
         mcp_url=settings.mcp_resource_url,
+        mcp_endpoint_configured=bool(os.getenv("KNOWME_MCP_PUBLIC_URL", "").strip()),
+        mcp_tools=MCP_TOOL_CATALOG,
         selected_client=selected_client,
         selected_client_label=selected_client_label,
         sketchfab_available=bool(os.getenv("SKETCHFAB_CLIENT_ID", "").strip() and os.getenv("SKETCHFAB_CLIENT_SECRET", "").strip() and os.getenv("SKETCHFAB_TOKEN_ENCRYPTION_KEY", "").strip()),
+        agent_profiles=agent_profiles,
+        agent_tools=[{"name": name, **spec} for name, spec in AGENT_TOOL_REGISTRY.items()],
+        agent_models=current_app.config.get("KNOWME_AGENT_MODELS", []),
+        agent_overview=agent_overview,
+        agent_activity=agent_activity,
+        agent_provider_statuses=agent_provider_statuses,
+        agent_hub_states={
+            "internal": "connected" if any(item.get("is_active") for item in agent_profiles) else "disconnected",
+            **agent_provider_statuses,
+        },
     )
+
+
+@bp.get("/integrations/api/agents/connections/status")
+def agent_connections_status():
+    """Return minimal owner-scoped connection states for the Agent Manager hub."""
+    identity = _require_identity()
+    if identity is None:
+        response = jsonify({"error": "Authentication required."})
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["Vary"] = "Cookie"
+        return response, 401
+    now = utcnow()
+    providers = {key: "not_configured" for key in ("chatgpt", "claude", "cursor", "codex", "other")}
+    with SessionLocal() as db:
+        valid_grant_pairs = set(db.execute(
+            select(OAuthAccessToken.client_id, OAuthAccessToken.project_request_id).where(
+                OAuthAccessToken.identity_id == identity["id"],
+                OAuthAccessToken.revoked_at.is_(None),
+                OAuthAccessToken.expires_at > now,
+            ).distinct()
+        ).all())
+        valid_grant_pairs.update(db.execute(
+            select(OAuthRefreshToken.client_id, OAuthRefreshToken.project_request_id).where(
+                OAuthRefreshToken.identity_id == identity["id"],
+                OAuthRefreshToken.revoked_at.is_(None),
+                OAuthRefreshToken.used_at.is_(None),
+                OAuthRefreshToken.expires_at > now,
+            ).distinct()
+        ).all())
+        connection_rows = db.scalars(select(AgentClientConnection).where(
+            AgentClientConnection.identity_id == identity["id"],
+        )).all()
+        active_connections = {}
+        revoked_providers = set()
+        for row in connection_rows:
+            key = (row.client_id, row.project_request_id)
+            if row.revoked_at is not None:
+                client = db.get(OAuthClient, row.client_id)
+                revoked_providers.add(_agent_provider_key(
+                    client.client_name if client else "",
+                    row.client_id,
+                    client.client_id_url if client else "",
+                ))
+            else:
+                active_connections[key] = row
+        # Preserve stale connection rows as an attention state, but never report
+        # connected without a currently valid grant for the same user/client/project.
+        for client_id, project_id in valid_grant_pairs | set(active_connections):
+            client = db.get(OAuthClient, client_id)
+            provider = _agent_provider_key(
+                client.client_name if client else "",
+                client_id,
+                client.client_id_url if client else "",
+            )
+            connection = active_connections.get((client_id, project_id))
+            current = providers[provider]
+            if (client_id, project_id) not in valid_grant_pairs:
+                providers[provider] = "connection_error"
+                continue
+            if connection and connection.last_successful_at and not (
+                connection.last_error_at and connection.last_error_at > connection.last_successful_at
+            ):
+                providers[provider] = "connected"
+            elif current != "connected" and connection and connection.last_error_at:
+                providers[provider] = "connection_error"
+            elif current not in {"connected", "connection_error"}:
+                providers[provider] = "authorized"
+        for provider in revoked_providers:
+            if providers[provider] == "not_configured":
+                providers[provider] = "revoked"
+        internal_active = bool(db.scalar(select(InternalAgentProfile.id).where(
+            InternalAgentProfile.owner_identity_id == identity["id"],
+            InternalAgentProfile.is_active.is_(True),
+        ).limit(1)))
+    response = jsonify({
+        "providers": providers,
+        "internal": "connected" if internal_active else "disconnected",
+        "checked_at": now.isoformat(),
+    })
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Vary"] = "Cookie"
+    return response
 
 
 @bp.post("/integrations/request-login")
@@ -1196,7 +1892,7 @@ def request_agent_login():
         "fallback": "If this address belongs to a verified KNOWME project, a one-time sign-in link has been sent.",
     }, "success")
     selected_client = request.form.get("client", "").strip().lower()
-    if selected_client not in {"chatgpt", "claude", "cursor", "other"}:
+    if selected_client not in {"chatgpt", "claude", "cursor", "codex", "other"}:
         selected_client = ""
     return redirect(url_for("integrations.integrations_home", **({"client": selected_client} if selected_client else {})))
 
@@ -1627,8 +2323,91 @@ def revoke_connection(client_id: str, project_id: int):
             OAuthAuthorizationCode.client_id == client_id,
             OAuthAuthorizationCode.consumed_at.is_(None),
         ).values(consumed_at=now))
+        db.execute(update(AgentClientConnection).where(
+            AgentClientConnection.identity_id == identity["id"],
+            AgentClientConnection.project_request_id == project_id,
+            AgentClientConnection.client_id == client_id,
+            AgentClientConnection.revoked_at.is_(None),
+        ).values(revoked_at=now))
         db.commit()
     flash({"key": "aiConnections.flashClientDisconnected", "fallback": "The AI connection has been disconnected."}, "success")
+    return redirect(url_for("integrations.integrations_home"))
+
+
+@bp.post("/integrations/connections/<client_id>/<int:project_id>/permissions")
+def update_connection_permissions(client_id: str, project_id: int):
+    """Allow an owner to reduce one client's scopes; additions require OAuth consent again."""
+    identity = _require_identity()
+    if identity is None:
+        abort(401)
+    submitted = request.form.getlist("scope")
+    selected_scopes = set(submitted)
+    if (
+        len(submitted) > len(settings.allowed_scopes)
+        or len(selected_scopes) != len(submitted)
+        or any(scope not in settings.allowed_scopes for scope in selected_scopes)
+        or "projects:read" not in selected_scopes
+    ):
+        abort(400, "Keep project read permission and select only scopes currently granted to this client.")
+
+    now = utcnow()
+    with SessionLocal() as db:
+        grant = db.scalar(select(AgentProjectGrant).where(
+            AgentProjectGrant.identity_id == identity["id"],
+            AgentProjectGrant.project_request_id == project_id,
+            AgentProjectGrant.revoked_at.is_(None),
+        ))
+        if grant is None:
+            abort(404)
+        access_rows = db.scalars(select(OAuthAccessToken).where(
+            OAuthAccessToken.identity_id == identity["id"],
+            OAuthAccessToken.client_id == client_id,
+            OAuthAccessToken.project_request_id == project_id,
+            OAuthAccessToken.revoked_at.is_(None),
+        ).with_for_update()).all()
+        refresh_rows = db.scalars(select(OAuthRefreshToken).where(
+            OAuthRefreshToken.identity_id == identity["id"],
+            OAuthRefreshToken.client_id == client_id,
+            OAuthRefreshToken.project_request_id == project_id,
+            OAuthRefreshToken.revoked_at.is_(None),
+        ).with_for_update()).all()
+        currently_granted = {
+            scope for row in access_rows
+            if as_utc(row.expires_at) > now
+            for scope in (row.scopes or [])
+            if isinstance(scope, str)
+        }
+        currently_granted.update(
+            scope for row in refresh_rows
+            if row.used_at is None and as_utc(row.expires_at) > now
+            for scope in (row.scopes or [])
+            if isinstance(scope, str)
+        )
+        if not currently_granted or not selected_scopes.issubset(currently_granted):
+            abort(409, "This connection has expired or the selected scope was not granted. Reauthorize it in the external client.")
+
+        removed_scopes = sorted(currently_granted - selected_scopes)
+        for row in access_rows:
+            row.scopes = [scope for scope in (row.scopes or []) if scope in selected_scopes]
+        for row in refresh_rows:
+            row.scopes = [scope for scope in (row.scopes or []) if scope in selected_scopes]
+        # An unredeemed authorization code may still carry the old permissions.
+        db.execute(update(OAuthAuthorizationCode).where(
+            OAuthAuthorizationCode.identity_id == identity["id"],
+            OAuthAuthorizationCode.client_id == client_id,
+            OAuthAuthorizationCode.project_request_id == project_id,
+            OAuthAuthorizationCode.consumed_at.is_(None),
+        ).values(consumed_at=now))
+        db.add(AgentToolAudit(
+            identity_id=identity["id"],
+            project_request_id=project_id,
+            client_id=client_id,
+            tool_name="permissions.update",
+            status="success",
+            details={"removed_scopes": removed_scopes},
+        ))
+        db.commit()
+    flash({"key": "aiConnections.flashPermissionsUpdated", "fallback": "The connection permissions were reduced immediately. Reauthorize in the external client to add permissions."}, "success")
     return redirect(url_for("integrations.integrations_home"))
 
 
@@ -1662,6 +2441,11 @@ def revoke_project_grant(project_id: int):
             OAuthAuthorizationCode.project_request_id == project_id,
             OAuthAuthorizationCode.consumed_at.is_(None),
         ).values(consumed_at=now))
+        db.execute(update(AgentClientConnection).where(
+            AgentClientConnection.identity_id == identity["id"],
+            AgentClientConnection.project_request_id == project_id,
+            AgentClientConnection.revoked_at.is_(None),
+        ).values(revoked_at=now))
         db.commit()
     flash({"key": "aiConnections.flashProjectRevoked", "fallback": "All AI access to this project has been revoked."}, "success")
     return redirect(url_for("integrations.integrations_home"))

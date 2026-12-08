@@ -17,7 +17,7 @@ from sqlalchemy.engine import Engine
 
 from database import Base, engine
 
-MIGRATION_VERSION = "20261206_external_agents_v1"
+MIGRATION_VERSION = "20261209_agent_client_identity_v2"
 _migration_metadata = MetaData()
 _migration_table = Table(
     "knowme_integration_schema_migrations",
@@ -35,6 +35,8 @@ def _tables_to_create():
         AgentApproval,
         AgentDeployment,
         AgentIdentity,
+        AgentClientConnection,
+        InternalAgentProfile,
         AgentJob,
         AgentLoginToken,
         AgentProjectAsset,
@@ -52,6 +54,8 @@ def _tables_to_create():
 
     return [
         AgentIdentity.__table__,
+        InternalAgentProfile.__table__,
+        AgentClientConnection.__table__,
         ProjectEmailClaim.__table__,
         AgentLoginToken.__table__,
         AgentProjectGrant.__table__,
@@ -85,6 +89,12 @@ def run_migrations(bind: Engine | None = None) -> dict:
         before = {table.name for table in tables if inspect(connection).has_table(table.name)}
         Base.metadata.create_all(bind=connection, tables=tables, checkfirst=True)
         after = {table.name for table in tables if inspect(connection).has_table(table.name)}
+        # Additive upgrade for databases that already have the OAuth client
+        # table. The URL is public CIMD metadata, not a credential; nullable
+        # preserves all existing client rows and works with SQLite/PostgreSQL.
+        client_columns = {column["name"] for column in inspect(connection).get_columns("agent_oauth_clients")}
+        if "client_id_url" not in client_columns:
+            connection.exec_driver_sql("ALTER TABLE agent_oauth_clients ADD COLUMN client_id_url VARCHAR(2048)")
         row = connection.execute(
             select(_migration_table.c.version).where(_migration_table.c.version == MIGRATION_VERSION)
         ).first()

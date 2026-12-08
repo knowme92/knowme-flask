@@ -635,6 +635,386 @@ class AIQuotaTests(unittest.TestCase):
         self.assertEqual(usage.completion_tokens, 9)
         self.assertEqual(usage.actual_total_tokens, 50)
 
+    def test_internal_agent_validates_tool_arguments_and_css_rule_boundaries(self):
+        with self.assertRaises(ValueError):
+            application._validate_agent_tool_arguments("unknown_tool", {})
+        with self.assertRaisesRegex(ValueError, "Missing required argument"):
+            application._validate_agent_tool_arguments("modify_existing_css", {})
+        with self.assertRaisesRegex(ValueError, "Unexpected tool argument"):
+            application._validate_agent_tool_arguments("modify_existing_css", {"css": ".card{}", "html": "<p>"})
+
+        existing = ".card { color: #111; }\n@media (max-width: 600px) { .card { padding: 1rem; } }"
+        edited = ".card { color: #222; }\n@media (max-width: 600px) { .card { padding: 2rem; } }"
+        added_selector = existing + "\n.new-card { display: block; }"
+        duplicate_selector = existing + "\n.card { margin: 0; }"
+        self.assertTrue(application._css_only_preserves_existing_rules(existing, edited))
+        self.assertFalse(application._css_only_preserves_existing_rules(existing, added_selector))
+        self.assertFalse(application._css_only_preserves_existing_rules(existing, duplicate_selector))
+
+    def test_internal_agent_uses_real_tool_call_loop_with_owner_scoped_project(self):
+        from integrations.models import AgentIdentity, AgentProjectGrant, InternalAgentProfile
+        from integrations import routes as integration_routes
+        from integrations.services import project_service
+
+        Base.metadata.create_all(self.engine)
+        identity_email = "runtime-owner@example.test"
+        with self.session_factory() as db:
+            project = ProjectRequest(
+                full_name="Runtime owner", email=identity_email, website_type="portfolio",
+                website_goal="promote", design_style="modern", pages_scope="single",
+                budget="test", deadline="test", description="Private runtime test project",
+            )
+            identity = AgentIdentity(
+                email=identity_email, email_normalized=identity_email,
+                email_verified_at=datetime.now(timezone.utc),
+            )
+            db.add_all([project, identity])
+            db.flush()
+            model_id = application.START_PROJECT_AI_DEFAULT_MODEL
+            profile = InternalAgentProfile(
+                owner_identity_id=identity.id, name="Runtime test agent",
+                role="Project reader", instructions="Only read the selected project.",
+                model_id=model_id, default_language="en", temperature=0.2,
+                max_output_tokens=512, tool_permissions=["get_project"],
+                execution_policy={"max_tool_calls": 2, "max_execution_seconds": 30,
+                                  "daily_token_limit": 12000, "approval_required_for_writes": True},
+                context_policy={"project_context": True, "conversation_context": True},
+                project_ids=[project.id], is_active=True,
+            )
+            db.add(profile)
+            db.add(AgentProjectGrant(
+                identity_id=identity.id, project_request_id=project.id,
+                allowed_scopes=["projects:read"],
+            ))
+            db.flush()
+            identity_id, project_id, profile_id = identity.id, project.id, profile.id
+            db.commit()
+
+        tool_response = {
+            "model": model_id,
+            "choices": [{"message": {
+                "role": "assistant", "content": None,
+                "tool_calls": [{"id": "call_project_read_1", "type": "function", "function": {
+                    "name": "get_project", "arguments": "{}",
+                }}],
+            }}],
+            "usage": {"prompt_tokens": 100, "completion_tokens": 10, "total_tokens": 110},
+        }
+        final_response = {
+            "model": model_id,
+            "choices": [{"message": {"role": "assistant", "content": "This is your private portfolio project."}}],
+            "usage": {"prompt_tokens": 120, "completion_tokens": 12, "total_tokens": 132},
+        }
+        client, csrf_token = self.make_client()
+        with client.session_transaction() as browser_session:
+            browser_session["agent_identity_id"] = identity_id
+        application.ai_quota_manager = self.manager
+        data = {
+            "agent_id": profile_id, "project_id": project_id,
+            "task_id": str(uuid.uuid4()), "task_mode": "chat", "mode": "chat",
+            "messages": [{"role": "user", "content": "Read my project brief."}],
+            "project_context": {},
+        }
+        with patch.dict(os.environ, {"KNOWME_EXTERNAL_AGENTS_ENABLED": "true"}), \
+                patch.object(application, "SessionLocal", self.session_factory), \
+                patch.object(integration_routes, "SessionLocal", self.session_factory), \
+                patch.object(project_service, "SessionLocal", self.session_factory), \
+                patch.object(application, "_openrouter_model_supports_tools", return_value=True), \
+                patch.object(application, "urlopen", side_effect=[_FakeResponse(tool_response), _FakeResponse(final_response)]) as provider:
+            response = client.post(
+                "/api/start-project/assistant", json=data,
+                headers={"X-CSRFToken": csrf_token},
+            )
+
+        self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+        payload = response.get_json()
+        self.assertEqual(payload["reply"], "This is your private portfolio project.")
+        self.assertEqual(payload["operations"], [{"tool": "get_project", "status": "completed"}])
+        self.assertEqual(provider.call_count, 2)
+        first_request = json.loads(provider.call_args_list[0].args[0].data.decode("utf-8"))
+        self.assertEqual(first_request["model"], model_id)
+        self.assertEqual(first_request["tools"][0]["function"]["name"], "get_project")
+        with self.session_factory() as db:
+            from integrations.models import AgentJob, AgentToolAudit
+            task = db.get(AgentJob, data["task_id"])
+            audit = db.query(AgentToolAudit).filter_by(
+                identity_id=identity_id, client_id=f"internal:{profile_id}", tool_name="get_project",
+            ).one()
+            self.assertEqual(task.status, "completed")
+            self.assertEqual(audit.status, "success")
+
+        # A reversible CSS edit is persisted only after an explicit browser
+        # approval, and the original HTML and JavaScript survive unchanged.
+        with self.session_factory() as db:
+            profile = db.get(InternalAgentProfile, profile_id)
+            profile.tool_permissions = ["get_project", "modify_existing_css"]
+            grant = db.scalar(select(AgentProjectGrant).where(
+                AgentProjectGrant.identity_id == identity_id,
+                AgentProjectGrant.project_request_id == project_id,
+            ))
+            grant.allowed_scopes = ["projects:read", "sites:read", "sites:write"]
+            db.commit()
+
+        css_task_id = str(uuid.uuid4())
+        existing_site = {
+            "html": '<main class="card"><h1>Keep this HTML</h1></main>',
+            "css": ".card { color: #111111; }",
+            "js": 'document.documentElement.setAttribute("data-ready", "true");',
+        }
+        write_response = {
+            "model": model_id,
+            "choices": [{"message": {
+                "role": "assistant", "content": None,
+                "tool_calls": [{"id": "call_css_edit_1", "type": "function", "function": {
+                    "name": "modify_existing_css", "arguments": json.dumps({"css": ".card { color: #222222; }"}),
+                }}],
+            }}],
+        }
+        css_task = {
+            **data,
+            "task_id": css_task_id,
+            "task_mode": "css",
+            "mode": "build",
+            "current_site": existing_site,
+            "messages": [{"role": "user", "content": "Change the card text color."}],
+        }
+        with patch.dict(os.environ, {"KNOWME_EXTERNAL_AGENTS_ENABLED": "true"}), \
+                patch.object(application, "SessionLocal", self.session_factory), \
+                patch.object(integration_routes, "SessionLocal", self.session_factory), \
+                patch.object(project_service, "SessionLocal", self.session_factory), \
+                patch.object(application, "_openrouter_model_supports_tools", return_value=True), \
+                patch.object(application, "urlopen", return_value=_FakeResponse(write_response)) as provider:
+            approval_response = client.post(
+                "/api/start-project/assistant", json=css_task,
+                headers={"X-CSRFToken": csrf_token},
+            )
+        self.assertEqual(approval_response.status_code, 200, approval_response.get_data(as_text=True))
+        approval_payload = approval_response.get_json()
+        self.assertEqual(approval_payload["mode"], "approval_required")
+        self.assertEqual(approval_payload["approval"]["actions"][0]["tool"], "modify_existing_css")
+        self.assertEqual(provider.call_count, 1)
+        with self.session_factory() as db:
+            from integrations.models import AgentJob, AgentWebsiteDraft
+            self.assertEqual(db.get(AgentJob, css_task_id).status, "waiting_approval")
+            self.assertEqual(db.query(AgentWebsiteDraft).filter_by(project_request_id=project_id).count(), 0)
+
+        css_final_response = {
+            "model": model_id,
+            "choices": [{"message": {"role": "assistant", "content": "Updated the existing card color."}}],
+        }
+        approved_task = {
+            **css_task,
+            "approved_job_id": approval_payload["approval"]["job_id"],
+            "approval_decision": "approve",
+        }
+        with patch.dict(os.environ, {"KNOWME_EXTERNAL_AGENTS_ENABLED": "true"}), \
+                patch.object(application, "SessionLocal", self.session_factory), \
+                patch.object(integration_routes, "SessionLocal", self.session_factory), \
+                patch.object(project_service, "SessionLocal", self.session_factory), \
+                patch.object(application, "_openrouter_model_supports_tools", return_value=True), \
+                patch.object(application, "urlopen", return_value=_FakeResponse(css_final_response)):
+            completed_css = client.post(
+                "/api/start-project/assistant", json=approved_task,
+                headers={"X-CSRFToken": csrf_token},
+            )
+        self.assertEqual(completed_css.status_code, 200, completed_css.get_data(as_text=True))
+        self.assertEqual(completed_css.get_json()["site"]["html"], existing_site["html"])
+        self.assertEqual(completed_css.get_json()["site"]["js"], existing_site["js"])
+        self.assertEqual(completed_css.get_json()["site"]["css"], ".card { color: #222222; }")
+        with self.session_factory() as db:
+            persisted_draft = db.query(AgentWebsiteDraft).filter_by(project_request_id=project_id).one()
+            self.assertEqual(persisted_draft.html, existing_site["html"])
+            self.assertEqual(persisted_draft.js, existing_site["js"])
+            self.assertEqual(persisted_draft.css, ".card { color: #222222; }")
+
+        # A cancellation arriving while OpenRouter is still responding must
+        # prevent the returned tool call from executing.
+        cancelled_task_id = str(uuid.uuid4())
+        cancelled_model_response = {
+            "model": model_id,
+            "choices": [{"message": {
+                "role": "assistant", "content": None,
+                "tool_calls": [{"id": "call_cancelled_read", "type": "function", "function": {
+                    "name": "get_project", "arguments": "{}",
+                }}],
+            }}],
+            "usage": {"prompt_tokens": 30, "completion_tokens": 5, "total_tokens": 35},
+        }
+
+        def cancel_during_provider_call(_request, timeout=None):
+            from flask import session as browser_session
+            with application.app.test_request_context(
+                f"/integrations/api/agents/tasks/{cancelled_task_id}/cancel",
+                method="POST", json={"agent_id": profile_id, "project_id": project_id},
+            ):
+                browser_session["agent_identity_id"] = identity_id
+                cancel_result = integration_routes.agent_task_cancel(cancelled_task_id)
+            self.assertEqual(cancel_result.status_code, 200, cancel_result.get_data(as_text=True))
+            return _FakeResponse(cancelled_model_response)
+
+        cancelled_request = {**data, "task_id": cancelled_task_id}
+        with patch.dict(os.environ, {"KNOWME_EXTERNAL_AGENTS_ENABLED": "true"}), \
+                patch.object(application, "SessionLocal", self.session_factory), \
+                patch.object(integration_routes, "SessionLocal", self.session_factory), \
+                patch.object(project_service, "SessionLocal", self.session_factory), \
+                patch.object(application, "_openrouter_model_supports_tools", return_value=True), \
+                patch.object(application, "urlopen", side_effect=cancel_during_provider_call):
+            cancelled_response = client.post(
+                "/api/start-project/assistant", json=cancelled_request,
+                headers={"X-CSRFToken": csrf_token},
+            )
+        self.assertEqual(cancelled_response.status_code, 409, cancelled_response.get_data(as_text=True))
+        self.assertEqual(cancelled_response.get_json()["error_code"], "AI_AGENT_CANCELLED")
+        with self.session_factory() as db:
+            from integrations.models import AgentJob, AgentToolAudit
+            cancelled_task = db.get(AgentJob, cancelled_task_id)
+            self.assertEqual(cancelled_task.status, "cancelled")
+            self.assertEqual(db.query(AgentToolAudit).filter_by(
+                identity_id=identity_id, client_id=f"internal:{profile_id}",
+                tool_name="get_project",
+            ).count(), 1)
+
+        # The configured per-agent concurrent task limit is enforced before
+        # another model request is made.
+        with self.session_factory() as db:
+            db.add(AgentJob(
+                project_request_id=project_id, identity_id=identity_id,
+                client_id=f"internal:{profile_id}", job_type="internal_task",
+                status="running", result={"stage": "thinking", "operations": []},
+            ))
+            db.commit()
+        concurrency_request = {**data, "task_id": str(uuid.uuid4())}
+        with patch.dict(os.environ, {"KNOWME_EXTERNAL_AGENTS_ENABLED": "true"}), \
+                patch.object(application, "SessionLocal", self.session_factory), \
+                patch.object(integration_routes, "SessionLocal", self.session_factory), \
+                patch.object(project_service, "SessionLocal", self.session_factory), \
+                patch.object(application, "_openrouter_model_supports_tools", return_value=True), \
+                patch.object(application, "urlopen") as provider:
+            limited_response = client.post(
+                "/api/start-project/assistant", json=concurrency_request,
+                headers={"X-CSRFToken": csrf_token},
+            )
+        self.assertEqual(limited_response.status_code, 409, limited_response.get_data(as_text=True))
+        provider.assert_not_called()
+
+    def test_internal_agents_run_concurrently_with_isolated_user_context(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier, Lock, local
+
+        from integrations import routes as integration_routes
+        from integrations.models import AgentIdentity, AgentProjectGrant, InternalAgentProfile
+        from integrations.services import project_service
+
+        Base.metadata.create_all(self.engine)
+        owner_specs = (
+            ("parallel-a@example.test", "Owner A private runtime brief"),
+            ("parallel-b@example.test", "Owner B private runtime brief"),
+        )
+        owners = []
+        with self.session_factory() as db:
+            for email, brief in owner_specs:
+                project = ProjectRequest(
+                    full_name="Parallel runtime owner", email=email, website_type="portfolio",
+                    website_goal="promote", design_style="modern", pages_scope="single",
+                    budget="test", deadline="test", description=brief,
+                )
+                identity = AgentIdentity(
+                    email=email, email_normalized=email,
+                    email_verified_at=datetime.now(timezone.utc),
+                )
+                db.add_all([project, identity])
+                db.flush()
+                profile = InternalAgentProfile(
+                    owner_identity_id=identity.id, name=f"Reader {email.split('@')[0][-1].upper()}",
+                    role="Private project reader", instructions="Read only the selected project.",
+                    model_id=application.START_PROJECT_AI_DEFAULT_MODEL,
+                    default_language="en", temperature=0.2, max_output_tokens=512,
+                    tool_permissions=["get_project"],
+                    execution_policy={"max_tool_calls": 2, "max_execution_seconds": 30,
+                                      "daily_token_limit": 12000, "concurrent_limit": 1},
+                    context_policy={"project_context": True, "conversation_context": True},
+                    project_ids=[project.id], is_active=True,
+                )
+                db.add(profile)
+                db.add(AgentProjectGrant(
+                    identity_id=identity.id, project_request_id=project.id,
+                    allowed_scopes=["projects:read"],
+                ))
+                db.flush()
+                owners.append((identity.id, project.id, profile.id))
+            db.commit()
+
+        clients = []
+        requests_by_owner = {}
+        for label, (identity_id, project_id, profile_id) in zip(("A", "B"), owners):
+            client, csrf_token = self.make_client()
+            with client.session_transaction() as browser_session:
+                browser_session["agent_identity_id"] = identity_id
+            clients.append((label, client, csrf_token))
+            requests_by_owner[label] = {
+                "agent_id": profile_id, "project_id": project_id,
+                "task_id": str(uuid.uuid4()), "task_mode": "chat", "mode": "chat",
+                "messages": [{"role": "user", "content": f"Read owner {label}'s private brief."}],
+                "project_context": {},
+            }
+
+        first_round = Barrier(2, timeout=10)
+        thread_state = local()
+        captured_briefs = {}
+        captured_lock = Lock()
+
+        def provider_response(api_request, timeout=None):
+            payload = json.loads(api_request.data.decode("utf-8"))
+            label = thread_state.owner_label
+            if not getattr(thread_state, "tool_requested", False):
+                thread_state.tool_requested = True
+                first_round.wait()
+                tool_id = f"parallel_read_{label}"
+                return _FakeResponse({
+                    "model": payload["model"],
+                    "choices": [{"message": {
+                        "role": "assistant", "content": None,
+                        "tool_calls": [{"id": tool_id, "type": "function", "function": {
+                            "name": "get_project", "arguments": "{}",
+                        }}],
+                    }}],
+                })
+            tool_message = next(item for item in payload["messages"] if item.get("role") == "tool")
+            description = json.loads(tool_message["content"])["result"]["description"]
+            with captured_lock:
+                captured_briefs[label] = description
+            return _FakeResponse({
+                "model": payload["model"],
+                "choices": [{"message": {"role": "assistant", "content": "Finished reading the authorized project."}}],
+            })
+
+        def run_for_owner(label, client, csrf_token):
+            thread_state.owner_label = label
+            response = client.post(
+                "/api/start-project/assistant", json=requests_by_owner[label],
+                headers={"X-CSRFToken": csrf_token},
+            )
+            return response
+
+        application.ai_quota_manager = self.manager
+        with patch.dict(os.environ, {"KNOWME_EXTERNAL_AGENTS_ENABLED": "true"}), \
+                patch.object(application, "SessionLocal", self.session_factory), \
+                patch.object(integration_routes, "SessionLocal", self.session_factory), \
+                patch.object(project_service, "SessionLocal", self.session_factory), \
+                patch.object(application, "_openrouter_model_supports_tools", return_value=True), \
+                patch.object(application, "urlopen", side_effect=provider_response):
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                future_a = pool.submit(run_for_owner, *clients[0])
+                future_b = pool.submit(run_for_owner, *clients[1])
+                response_a = future_a.result()
+                response_b = future_b.result()
+
+        self.assertEqual(response_a.status_code, 200, response_a.get_data(as_text=True))
+        self.assertEqual(response_b.status_code, 200, response_b.get_data(as_text=True))
+        self.assertEqual(captured_briefs["A"], owner_specs[0][1])
+        self.assertEqual(captured_briefs["B"], owner_specs[1][1])
+        self.assertNotEqual(captured_briefs["A"], captured_briefs["B"])
+
 
 class ApplicationSecurityRegressionTests(unittest.TestCase):
     @classmethod

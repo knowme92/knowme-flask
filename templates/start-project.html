@@ -4,7 +4,7 @@
 {% block meta_description %}Configure your website requirements and send a project brief to KNOWME Studio.{% endblock %}
 
 {% block page_head %}
-<link rel="stylesheet" href="{{ url_for('static', filename='start-project-ai-builder.css') }}?v=20261206-agent-chat-3">
+<link rel="stylesheet" href="{{ url_for('static', filename='start-project-ai-builder.css') }}?v=20261208-agent-platform-2-perf">
 {% endblock %}
 
 {% block content %}
@@ -115,6 +115,9 @@
         <section class="sp-ai-builder sp-reveal" id="spAiBuilder"
                  data-assistant-url="{{ url_for('start_project_ai_assistant') }}"
                  data-image-url="{{ url_for('start_project_generate_image') }}"
+                 data-agent-manager-url="{{ url_for('ai_connections_entry', add_agent=1) }}#agent-manager"
+                 {% if connected_agent_project %}data-agent-task-url="{{ url_for('integrations.agent_task_status', task_id='TASK_ID') }}"{% endif %}
+                 {% if connected_agent_project %}data-agent-project-id="{{ connected_agent_project.id }}"{% endif %}
                  data-default-model="recursive/flint-v1.1:free">
             <div class="sp-ai-builder-heading">
                 <div class="sp-ai-heading-copy">
@@ -158,6 +161,26 @@
                             {% endfor %}
                         </select>
                     </div>
+                    {% if connected_agent_project and internal_agents %}
+                    <div class="sp-ai-internal-agent-select">
+                        <label for="spAiInternalAgentSelect" data-sp-ai-i18n="internalAgentSelect">INTERNAL KNOWME AGENT</label>
+                        <select id="spAiInternalAgentSelect" aria-label="Select an internal KNOWME agent">
+                            <option value="" data-sp-ai-i18n="defaultInternalAgent">KNOWME AI · no agent tools</option>
+                            {% for agent in internal_agents %}<option value="{{ agent.id }}" data-model="{{ agent.model_id }}">{{ agent.name }} · {{ agent.model_id }}</option>{% endfor %}
+                        </select>
+                    </div>
+                    {% endif %}
+                    <div class="sp-ai-action-permissions">
+                        <label for="spAiActionMode" data-sp-ai-i18n="actionPermissionLabel">MODEL ACTION PERMISSIONS</label>
+                        <small id="spAiActionModeHint" data-sp-ai-i18n="actionPermissionNote">Choose what the selected model may do in this website project.</small>
+                        <select id="spAiActionMode" aria-describedby="spAiActionModeHint">
+                            <option value="auto" selected data-sp-ai-i18n="actionAuto">Automatic — chat or website task</option>
+                            <option value="chat" data-sp-ai-i18n="actionChat">Chat only — no website changes</option>
+                            <option value="create" data-sp-ai-i18n="actionCreate">Create a new website</option>
+                            <option value="edit" data-sp-ai-i18n="actionEdit" disabled>Modify the current website</option>
+                            <option value="css" data-sp-ai-i18n="actionCss" disabled>Edit existing CSS only</option>
+                        </select>
+                    </div>
                     <div class="sp-ai-panel-top">
                         <div class="sp-ai-panel-title">
                             <span class="sp-ai-panel-icon" aria-hidden="true">K</span>
@@ -165,19 +188,23 @@
                         </div>
                         <div class="sp-ai-chat-top-actions">
                             <span class="sp-ai-status"><i></i><span data-sp-ai-i18n="ready">READY</span></span>
+                            <button type="button" class="sp-ai-agent-cancel-button" id="spAiAgentCancel" hidden data-sp-ai-i18n="agentCancelTask">Cancel run</button>
+                            <a class="sp-ai-agent-manager-button" href="{{ url_for('ai_connections_entry', add_agent=1) }}#agent-manager" data-sp-ai-i18n="addAgentButton">+ Add Agent</a>
                         </div>
                     </div>
                     {% if connected_agent_project %}
                     <section class="sp-ai-connected-agent" aria-live="polite" aria-label="Connected external AI agents">
                         <div class="sp-ai-connected-agent-copy">
-                            <span class="sp-ai-connected-agent-state {% if connected_agent_clients %}is-connected{% else %}is-verified{% endif %}"><i></i>{% if connected_agent_clients %}<span data-sp-ai-i18n="agentConnected">AGENT CONNECTED TO WEBSITE</span>{% else %}<span data-sp-ai-i18n="agentProjectVerified">PROJECT ACCESS VERIFIED</span>{% endif %}</span>
+                            {% set has_connected_client = connected_agent_clients|selectattr('status', 'equalto', 'connected')|list|length > 0 %}
+                            {% set has_connection_error = connected_agent_clients|selectattr('status', 'equalto', 'connection_error')|list|length > 0 %}
+                            <span class="sp-ai-connected-agent-state {% if has_connected_client %}is-connected{% elif has_connection_error %}is-error{% else %}is-verified{% endif %}"><i></i>{% if has_connected_client %}<span data-sp-ai-i18n="agentConnected">MCP CLIENT CONNECTED</span>{% elif has_connection_error %}<span data-sp-ai-i18n="agentConnectionError">MCP CONNECTION ERROR</span>{% elif connected_agent_clients %}<span data-sp-ai-i18n="agentAuthorized">MCP AUTHORIZED · AWAITING FIRST REQUEST</span>{% else %}<span data-sp-ai-i18n="agentProjectVerified">PROJECT ACCESS VERIFIED</span>{% endif %}</span>
                             <small><span data-sp-ai-i18n="agentConnectedProject">Authorized for project</span> #{{ connected_agent_project.id }}</small>
                         </div>
                         <div class="sp-ai-connected-agent-list">
                             {% for agent in connected_agent_clients %}
                             <span class="sp-ai-connected-agent-chip" title="{{ agent.name }}">
-                                <span class="sp-ai-connected-agent-avatar" aria-hidden="true">{{ agent.avatar }}</span>
-                                <span>{{ agent.name }}</span>
+                                <span class="sp-ai-connected-agent-wordmark">{{ agent.name }}</span>
+                                <small data-sp-ai-i18n="{% if agent.status == 'connected' %}agentConnectedShort{% elif agent.status == 'connection_error' %}agentConnectionErrorShort{% else %}agentAuthorizedShort{% endif %}">{% if agent.status == 'connected' %}Connected{% elif agent.status == 'connection_error' %}Connection error{% else %}Authorized{% endif %}</small>
                             </span>
                             {% else %}
                             <span class="sp-ai-connected-agent-pending" data-sp-ai-i18n="agentNoActiveClient">Project verified · no active AI client connection yet</span>
@@ -321,6 +348,7 @@
                                 </span>
                                 <span class="sp-ai-3d-asset-check" aria-hidden="true">✓</span>
                             </label>
+                            {% if model.source_url %}<a class="sp-ai-3d-asset-source" href="{{ model.source_url }}" target="_blank" rel="noopener noreferrer" data-sp-ai-i18n="modelSourceAttribution">Model source and attribution ↗</a>{% endif %}
                         </div>
                         {% endfor %}
                     </div>
@@ -377,11 +405,8 @@
                     <input type="hidden" name="budget" value="discuss">
                     <input type="hidden" name="deadline" value="flexible">
                     <input type="hidden" name="description" value="">
-                    <input type="hidden" name="language" value="en" data-language-field>
                     <input type="hidden" name="ai_blueprint" value="" id="spAiBlueprintPayload">
                     <input type="hidden" name="website_html" value="" id="spAiWebsiteHtmlPayload">
-                    <input type="hidden" name="website_css" value="" id="spAiWebsiteCssPayload">
-                    <input type="hidden" name="website_js" value="" id="spAiWebsiteJsPayload">
                     <div id="spAiHiddenProjectFields" hidden></div>
 
                     {% if turnstile_site_key %}
@@ -425,5 +450,5 @@
     </div>
 </section>
 
-<script type="module" src="{{ url_for('static', filename='js/start_project_3d.js') }}?v=20261207-generation-readiness-1"></script>
+<script type="module" src="{{ url_for('static', filename='js/start_project_3d.js') }}?v=20261208-agent-platform-2-perf"></script>
 {% endblock %}

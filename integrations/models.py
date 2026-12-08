@@ -40,6 +40,54 @@ class AgentIdentity(Base):
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+class InternalAgentProfile(Base):
+    """User-owned internal KNOWME agent configuration; no credentials are stored here."""
+    __tablename__ = "agent_internal_profiles"
+    __table_args__ = (
+        UniqueConstraint("owner_identity_id", "name", name="uq_agent_profile_owner_name"),
+        Index("ix_agent_profile_owner_active", "owner_identity_id", "is_active"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    owner_identity_id: Mapped[str] = mapped_column(ForeignKey("agent_identities.id", ondelete="CASCADE"), nullable=False)
+    name: Mapped[str] = mapped_column(String(80), nullable=False)
+    description: Mapped[str] = mapped_column(String(500), nullable=False, default="")
+    role: Mapped[str] = mapped_column(String(80), nullable=False, default="Website development assistant")
+    instructions: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    model_id: Mapped[str] = mapped_column(String(160), nullable=False, default="recursive/flint-v1.1:free")
+    default_language: Mapped[str] = mapped_column(String(8), nullable=False, default="en")
+    temperature: Mapped[float] = mapped_column(nullable=False, default=0.2)
+    max_output_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=4096)
+    # Tool names are selected from the server-owned registry; unknown names are rejected.
+    tool_permissions: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    # Contains limits and approval switches only. Backend policy remains authoritative.
+    execution_policy: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    context_policy: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    project_ids: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=text("true"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_now, onupdate=_now)
+
+
+class AgentClientConnection(Base):
+    """Per-user and per-project external client health, updated after a successful MCP tool call."""
+    __tablename__ = "agent_client_connections"
+    __table_args__ = (
+        UniqueConstraint("identity_id", "client_id", "project_request_id", name="uq_agent_client_connection_scope"),
+        Index("ix_agent_client_connection_identity", "identity_id", "last_successful_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    identity_id: Mapped[str] = mapped_column(ForeignKey("agent_identities.id", ondelete="CASCADE"), nullable=False)
+    client_id: Mapped[str] = mapped_column(ForeignKey("agent_oauth_clients.client_id", ondelete="CASCADE"), nullable=False)
+    project_request_id: Mapped[int] = mapped_column(ForeignKey("project_requests.id", ondelete="CASCADE"), nullable=False)
+    last_successful_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_error_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_now, onupdate=_now)
+
+
 class ProjectEmailClaim(Base):
     __tablename__ = "agent_project_email_claims"
     __table_args__ = (
@@ -87,6 +135,9 @@ class OAuthClient(Base):
     __tablename__ = "agent_oauth_clients"
 
     client_id: Mapped[str] = mapped_column(String(80), primary_key=True)
+    # Persist the public CIMD URL (never credentials) so provider grouping is
+    # evidence-based across workers, restarts and connection-status requests.
+    client_id_url: Mapped[str | None] = mapped_column(String(2048), nullable=True)
     client_name: Mapped[str] = mapped_column(String(120), nullable=False)
     redirect_uris: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
     grant_types: Mapped[list] = mapped_column(JSON, nullable=False, default=lambda: ["authorization_code", "refresh_token"])
