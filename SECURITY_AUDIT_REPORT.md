@@ -1,5 +1,130 @@
 # KNOWME Studio Security Audit Report
 
+## Current engagement assessment - 2026-12-11
+
+This section is the current assessment and supersedes the 2026-11-23 snapshot and its then-open KMS-01 through KMS-04 findings below. The older snapshot is retained as history. The assessment used the current local worktree; no production service or database was contacted. `.env` was not opened. No production data, credentials, or external configuration was changed. No commit, push, or deployment was made.
+
+### Executive summary
+
+No Critical vulnerability was confirmed. Four current issues were confirmed in code or dependency policy and remediated in this worktree:
+
+1. `requirements.txt` allowed Pillow versions affected by CVE-2026-96643 while the public Start Project image path calls `ImageOps.exif_transpose`. The range now starts at Pillow 13.0.0. The local interpreter has Pillow 13.0.0; the production runtime version was not observable.
+2. Owner-authorized Agent draft JavaScript could execute under the KNOWME origin if the private preview URL was opened directly. The preview response now has a CSP `sandbox allow-scripts` restriction that gives the document an opaque origin. The sandbox regression test passes.
+3. Revoking a project grant did not mark active internal Agent jobs canceled or erase waiting approval context. A task could make further model calls after revocation, although each tool operation separately rechecked authorization. Live permission checks and cancellation on project revocation or Agent profile edits are now in place.
+4. AI chat and Start Project did not name OpenRouter and the selected model provider as recipients of prompts. Visible notices were added in English, Russian, and Armenian.
+
+The four previously documented KMS issues are closed in the current worktree: a global request body cap and controlled 413 response are present; production debug mode is guarded; production cookies are Secure; and the admin contact list is paginated. Their synthetic regression tests passed.
+
+The combined safe local suite ran **108 tests: 107 passed, 1 skipped**. The skip is the separate MCP-service end-to-end suite, which requires the independently deployed MCP environment. `pip check` passed. The full dependency advisory scanner was unavailable, so the dependency review is not exhaustive.
+
+### Scope and method
+
+The review covered Flask routes and security configuration, SQLAlchemy models and data access, external Agent OAuth/MCP workflows, AI provider routing and quotas, generated draft execution, uploads and asset import, email delivery, templates and client code, dependency manifests, tests, migrations, and the repository's deployment/CI files. Validation used only synthetic accounts/data and test databases. External providers were mocked by the tests. The database module now rejects test connections to non-SQLite databases and rejects SQLite files outside the OS temporary directory.
+
+The initial Git state already contained uncommitted user/Agent edits, deletions, and untracked work. Those were preserved. Creating a dedicated branch failed because `.git` is read-only in this environment; the branch remains `main`. The untracked `.baby/`, `PATCH_MANIFEST.json`, and `UPDATE-MANIFEST.json` were left untouched. No BABY AI Phase 2 tests were read or run.
+
+### Architecture and attack surface map
+
+| Boundary | Entry points and data | Controls observed |
+|---|---|---|
+| Public website | `GET /`, `/home`, `/prices`, `/projects`, `/why-knowme`, `/robots.txt`, `/sitemap.xml`; `POST /contact` and `/start-project` | Flask-WTF CSRF, server-side Turnstile in production, request and per-route limits, bounded field/file validation, Jinja escaping. |
+| Public AI | `POST /api/chat`, `/api/start-project/assistant`, `/api/start-project/generate-image`; public Sketchfab catalog search | Server-side provider keys, fixed provider URLs, model allowlists where selectable, CSRF/Turnstile where applicable, rate limits, input/output caps, quota and concurrency accounting, mocked provider tests. |
+| Administrator | `/admin/login`, `/admin`, `/admin/logout`, message state/delete actions, project image/package retrieval | One environment-configured admin identity, password-hash check, login limit, CSRF on mutations, `admin_required`, project/image association checks, no-store dashboard responses. Contact rows are paginated to 50; project requests are limited to 100. |
+| Agent identity and OAuth | OAuth metadata, public-client registration, authorize/consent, one-time login and project-claim links, token, revoke, and project permission routes | Authorization Code + PKCE S256, redirect validation, session state, hashed one-time/access/refresh token storage, refresh rotation, live grant checks, scope-limited project grants, browser CSRF protection except protocol/service endpoints. |
+| Internal Agent UI/runtime | Profile CRUD, task status/cancel, project workspace and draft preview, activity and approvals | Verified identity + ownership grant, profile project/tool allowlists, bounded tool registry, per-tool scope checks, model quota, write approval for publication, task cancellation and revocation checks. No shell, arbitrary command, or general filesystem tool is exposed. |
+| Separate MCP service | `/health`, protected-resource metadata, MCP initialize/tool listing, `/mcp` tool calls | Public health/discovery only; Host/Origin and body validation, bearer token plus private service secret, per-tool scope enforcement, fixed internal API paths, no inherited proxy settings, no redirects, bounded responses. |
+| Files and assets | Start Project image references; Sketchfab archive import; project draft/site package | PNG/JPEG/WEBP only, total/file/pixel caps, image re-encoding, private storage and admin/project checks; archive path/size/file-count checks and fixed Sketchfab hosts; drafts validated before storage and publication. |
+| Data and services | SQLAlchemy/PostgreSQL configuration, OpenRouter, Cloudflare Turnstile/Workers, SMTP/Brevo-compatible relay, Sketchfab, CIMD public metadata | ORM-bound queries, fixed or allowlisted outbound destinations, TLS verification, scoped tokens, metadata-only quota records. Production database, SMTP, proxy, CDN, backup, and secret values were not available for inspection. |
+
+The current worktree deletes `knowme_mcp/context.py`, `knowme_mcp/services/knowme_api.py`, their package initializers, and `knowme_mcp/requirements.txt` while the remaining middleware/tool files import those modules. The MCP service is therefore not runnable from this checkout as-is. These deletions predated this engagement and were preserved. The tracked versions were reviewed read-only for architecture context; no deployment was attempted. There are no tracked Render, Docker, Cloudflare, or GitHub Actions deployment files in the root checkout, so actual launch command, TLS termination, host allowlists, environment values, database TLS/backups, and CI secret permissions could not be verified.
+
+### Findings
+
+#### KNM-2026-01 - Pillow dependency range included an exploitable PNG EXIF CPU issue
+
+- **Severity:** High when Pillow `<13.0.0` is installed; upstream CVSS 4.0 **7.1**.
+- **Status:** Confirmed unsafe version range; fixed in manifest. Deployed runtime version is unverified.
+- **Identifiers:** CVE-2026-96643, GHSA-g4qv-2jxx-769h, CWE-407 (Inefficient Algorithmic Complexity).
+- **Evidence:** Before the fix, `requirements.txt` allowed Pillow 11.x and 12.x. The image handler accepts public PNG uploads and calls `ImageOps.exif_transpose` at `app.py:985`. The upstream advisory says crafted PNG eXIf data can make parsing quadratic and identifies 13.0.0 as patched. The requirement is now `Pillow>=13.0.0,<14.0` at `requirements.txt:15`; the local test environment has Pillow 13.0.0.
+- **Preconditions and impact:** An attacker submits an accepted PNG while the service is running an affected Pillow version. A small upload can consume several seconds of CPU per request; this is an availability issue. Current deployed Pillow was not inspected, so production exploitation is not asserted.
+- **Safe verification:** Checked the dependency range and local installed version. No crafted slow PNG was generated or processed.
+- **Remediation:** Enforce the patched minimum in the package manifest. Keep the 2 MiB per-file, 8 MiB aggregate, 20-megapixel image limits.
+
+#### KNM-2026-02 - Agent draft script could execute in the KNOWME origin when preview was opened directly
+
+- **Severity:** Medium. No CVSS assigned because exploitability requires an owner-authorized draft and the owner opening its private URL.
+- **Status:** Confirmed code weakness; fixed and regression-tested.
+- **Identifier:** CWE-79 (Cross-site Scripting).
+- **Evidence:** `integrations/routes.py:2082` serves validated Agent HTML and embeds its JavaScript. The owner workspace uses a sandboxed iframe, but the endpoint is also navigable as a top-level page. Before the fix, its response policy allowed inline scripts without a CSP sandbox; blacklist validation was not a JavaScript sandbox.
+- **Preconditions and impact:** A project-scoped Agent saves a crafted draft and the owner opens the direct preview endpoint. The script then runs in the first-party origin with the browser's normal same-origin privileges. The owner-only route and other browser controls reduce exposure but do not make the direct response safe.
+- **Safe reproduction:** A local synthetic draft with benign `document.title` JavaScript is fetched in the isolated route test. The test asserts that the response now includes `sandbox allow-scripts` and omits `allow-same-origin`.
+- **Remediation:** `app.py:2285` adds CSP sandboxing to the preview document. Script execution remains available for the visual preview, while the document gets an opaque origin and cannot use the KNOWME origin's cookies/storage.
+
+#### KNM-2026-03 - Project grant revocation did not cancel active internal Agent jobs
+
+- **Severity:** Medium. No CVSS assigned; this is a timing-dependent post-revocation privacy/authorization gap.
+- **Status:** Confirmed; fixed and regression-tested with synthetic records.
+- **Identifier:** CWE-863 (Incorrect Authorization); CWE-362 (Race Condition) is relevant to the in-flight timing.
+- **Evidence:** `app.py:3333` previously treated a task as canceled only when its `AgentJob` row had been explicitly marked canceled. `integrations/routes.py:2509` revoked tokens and the project grant but left running internal jobs and waiting approval JSON untouched. Tool execution itself rechecked grants, so the review did not establish a post-revocation tool write; the model loop could still send another prompt and pending approval context remained stored.
+- **Preconditions and impact:** The owner revokes project access while an internal Agent task is running or waiting for approval. Additional provider calls could occur before task completion, and context remained available at rest.
+- **Safe reproduction:** Tests use fake owners, projects, task rows, and synthetic approval context. They assert that revocation cancels the owned task, clears waiting approval context, and does not affect another user's task. A separate test verifies the runtime live-scope check fails after grant reduction.
+- **Remediation:** `app.py:3107` rechecks identity, current grant scopes, profile assignment, and tool permissions during the task loop. `integrations/routes.py:80` cancels active jobs and clears approval payloads on grant revocation and profile updates/deletion. One provider request already in progress at the instant of revocation cannot be recalled; subsequent loop rounds stop.
+
+#### KNM-2026-04 - AI prompt recipient was not clearly disclosed in the UI
+
+- **Severity:** Medium privacy/transparency concern; no CVSS/CWE assigned.
+- **Status:** Fixed in user-facing copy; source/localization regression test passes. Browser rendering was not independently exercised.
+- **Evidence:** AI chat and Start Project prompts are sent to OpenRouter and the selected downstream model provider. Before this change, the UI warned against sharing sensitive information but did not clearly identify those recipients.
+- **Preconditions and impact:** A user sends private material to the AI feature without seeing the provider path. This was a product privacy disclosure gap, not evidence of a credential leak or unauthorized provider endpoint.
+- **Remediation:** Added recipient notices to chat and Start Project in English, Russian, and Armenian (`templates/base.html:112`, `templates/home.html:407`, `static/script.js:329,714,1094`, `static/js/start_project_3d.js:2485,2519,2553`). Provider credentials remain server-side and requests still use the fixed OpenRouter endpoint.
+
+### Prior KMS findings: verified closed in the current worktree
+
+| Prior finding | Current status and evidence |
+|---|---|
+| KMS-01 - Unbounded public form body | **Fixed and verified.** `app.py:103,174` applies a 12 MiB global cap; the AI endpoints keep tighter limits and the handler returns a static 413. Synthetic oversized form tests pass. |
+| KMS-02 - Conditional debug mode | **Source guard fixed and tests pass; deployment setting still unverified.** Production detection, guarded Flask debug assignment, CLI rejection, and production server flags are at `app.py:110-164,4812`. The deployed environment must set `RENDER=true` or `APP_ENV=production`; the actual start command was unavailable. |
+| KMS-03 - Session cookie could omit Secure | **Source setting fixed and tests pass; deployment marker still unverified.** Production cookie settings force Secure at `app.py:147-155,376`; HTTP/TLS edge behavior remains external. |
+| KMS-04 - Admin contact table loaded without a page limit | **Fixed and verified.** `app.py:2034-2076` counts total rows and loads 50 ordered rows per page. Boundary, page ordering, and navigation tests pass. |
+
+### Threat-model reference assessment
+
+The OpenAI Hugging Face incident and technical report describe agents escaping intended network isolation, using a shared package service as an unintended communication channel, and reaching third-party systems. The Australia review describes an unauthenticated public server interface exposed to an AI agent. Anthropic's cybersecurity evaluation and unintended-action reviews describe unintended internet access, attacks on real systems, and models working around restrictions. These are threat-model references, not evidence that KNOWME has the same defects. KNOWME's external Agent tools are fixed and project-scoped, no arbitrary shell/network tool or shared writable Agent workspace was found, and project publication requires owner approval. The findings above arose from KNOWME's own code paths (preview isolation, revocation, provider disclosure) and a dependency version range. [OpenAI incident overview](https://openai.com/index/hugging-face-incident-and-the-road-ahead/), [technical report](https://cdn.openai.com/pdf/67869394-cb91-4c12-888c-5cbd85c7814c/OpenAI-Hugging-Face%20Incident-Technical-Report.pdf), [Services Australia review](https://www.pmc.gov.au/resources/rapid-review-australian-government-arrangements-ai-driven-cyber-incident/overview-incident), [Anthropic evaluation incidents](https://www.anthropic.com/news/investigating-incidents-cybersecurity-evals), [alignment assessment](https://www.anthropic.com/research/alignment-assessment-cybersecurity-incidents), and [unintended model actions](https://www.anthropic.com/research/investigating-unintended-model-actions).
+
+The OpenAI Mixpanel incident was also used as a vendor-data-flow reference. No Mixpanel or comparable third-party analytics SDK/script was found in the reviewed web assets. That source is not evidence of analytics exposure in KNOWME. Anthropic's September 2026 threat-intelligence report and CVD dashboard support ongoing threat modeling and dependency review; neither is proof of a KNOWME finding. [OpenAI Mixpanel incident](https://openai.com/index/mixpanel-incident/), [Anthropic September 2026 threat report](https://www.anthropic.com/threat-intelligence-report-september-2026), and [Anthropic CVD dashboard](https://red.anthropic.com/2026/cvd/).
+
+### Controls verified / not applicable
+
+- **Authentication and authorization:** Admin password-hash login is rate limited. External OAuth uses PKCE S256, validated redirects/state, single-use hashed links and grants, token rotation, and live project scope checks. Internal tasks and MCP operations bind to verified identity/project. No password reset or self-service registration path was found. Production secret strength and email delivery settings were not inspected.
+- **CSRF and browser controls:** Global Flask-WTF CSRF is enabled for browser mutations; OAuth/service CSRF exemptions are limited to protocol or secret-authenticated endpoints. Responses use CSP, `nosniff`, frame restrictions, referrer and permissions policies, and conditional HSTS. Turnstile is validated server-side against action and hostname and fails closed on verification errors. No production requests were made.
+- **SQLi/BOLA/IDOR:** ORM expressions bind user values. Project and draft reads are grant scoped; admin image/package routes require admin access and project association. No exploitable SQL injection or cross-user object access was confirmed in source or isolated tests.
+- **SSRF and outbound requests:** The submitted reference URL is stored for owner/admin display and is not fetched. Sketchfab requests use approved hosts and reject redirects; Cloudflare API calls use a fixed host; CIMD metadata fetch rejects non-global DNS, pins the resolved public address, requires HTTPS/443, disables redirects, and caps the response. No general user-controlled URL fetch or arbitrary Agent network tool was found.
+- **RCE and file boundaries:** No subprocess, shell, `eval`, unsafe deserialization, or server-side execution of generated site code was found. Image uploads are normalized; Sketchfab archives are extracted through a constrained path/size implementation. Static sites are deployed to a separate Cloudflare Worker with restrictive CSP and only after an owner approval.
+- **AI privacy and logging:** OpenRouter/API credentials stay server-side. Quota tables retain usage metadata and pseudonymous hashes, not chat text. Logs reviewed contain status/error classes rather than prompts or tokens. Internal approval jobs do store a resumable prompt/history tail until the request is resolved or expired; expiry cleanup is lazy. See residual risks below.
+- **Email and integrations:** The SMTP service uses verified TLS, does not log one-time tokens, and normalizes recipient addresses. No webhook endpoint was found. SMTP/Brevo credentials and sender-domain verification remain external configuration checks.
+- **Database and retention:** SQL echo is disabled and parameters are hidden. Test runs used only SQLite under memory/temp paths. Contact/project PII and AI usage metadata have no application retention/archival job in this checkout; database encryption, least-privilege role, backups, and deletion policies are not verifiable.
+- **CORS/host/debug:** OAuth CORS is allowlist-based; static public assets use wildcard CORS but contain no user data. Proxy trust count must match the real ingress. The app refuses debug/Flask CLI behavior only when its production flag is detected.
+
+### Dependency and CI/CD assessment
+
+The main `requirements.txt` contains mostly exact pins; Pillow was the exception material to this review and its lower bound is now fixed. Local versions checked included Pillow 13.0.0, Flask 3.1.3, Werkzeug 3.1.9, SQLAlchemy 2.0.52, and cryptography 47.0.0. `pip check` reported no broken requirements. The published Pillow advisory marks versions `>=11.0.0,<13.0.0` affected and 13.0.0 patched; no affected version was installed or exercised. [GHSA-g4qv-2jxx-769h / CVE-2026-96643](https://github.com/advisories/GHSA-g4qv-2jxx-769h).
+
+`pip-audit` was not installed, there is no tracked lockfile, and the current MCP service requirements manifest is deleted in the worktree. Therefore a complete CVE/GHSA scan and supply-chain review were not possible. No tracked GitHub Actions workflow, Dockerfile, Render manifest, or Cloudflare deployment manifest was found. No production secrets were scanned by printing or opening `.env`; no secret value was exposed.
+
+### Residual risks and required production checks
+
+1. **MCP service checkout/deployment blocker:** restore or deliberately replace the deleted support modules and separate MCP requirements before deploying this worktree. The MCP e2e suite is the one skipped test because it requires the separate MCP service environment.
+2. **Render/runtime settings:** verify production sets `RENDER=true` or `APP_ENV=production`, uses a production WSGI server, sets `AI_TRUSTED_PROXY_COUNT` to the verified proxy count, configures shared `RATELIMIT_STORAGE_URI`, and has an HTTPS redirect/TLS/HSTS path. None were accessible here.
+3. **Secrets and external configuration:** verify strong independent `SECRET_KEY`, `AGENT_TOKEN_PEPPER`, internal API secret, Turnstile pair/hostnames, server-side OpenRouter keys, Cloudflare credentials, and SMTP/TLS sender configuration. No production rotation is indicated by this source review; rotate only if separate evidence shows exposure. No external setting was changed.
+4. **Approval context retention:** `AgentJob` waiting-approval records contain resumable history/context. The 15-minute expiration is checked when a job is revisited and then cleared; an abandoned record can remain longer without a scheduled cleanup. Add a production DB retention task/TTL and confirm backup retention for such records.
+5. **Database data governance:** public contact/project records and AI usage metadata have no retention job; set retention, deletion, backup protection, and least-privilege DB controls operationally.
+6. **In-flight provider calls:** revocation stops later model rounds and tools, but an OpenRouter call already sent before revocation cannot be recalled. Provider retention/processing terms are external to this code.
+7. **Supply chain:** run an approved advisory scanner/lockfile workflow for both the Flask and MCP environments once the MCP manifest is restored. No package installation was performed during this audit.
+
+### Verification summary
+
+Command (configured PyCharm Python 3.15 environment): `python -m unittest tests.test_ai_quota integrations.tests.test_email_service integrations.tests.test_migrate integrations.tests.test_oauth_cimd integrations.tests.test_security integrations.tests.test_sketchfab_import_safety integrations.tests.test_website_validator` — **108 tests, 107 passed, 1 skipped**. Tests use synthetic data, mocked provider/SMTP calls, and temporary SQLite; no `.env`, live database, Render, Cloudflare, OpenRouter, SMTP, Sketchfab, or production service was accessed. `pip check` passed. `git diff --check` found no whitespace errors; Git emitted only line-ending normalization warnings.
+
 **Assessment date:** 2026-11-23
 **Repository:** `knowme-flask`
 **Scope:** Local working tree, 56 Git-tracked files, plus status-only inspection of ignored local files.

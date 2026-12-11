@@ -77,34 +77,34 @@ def send_project_claim_email(recipient: str, raw_token: str, project_request_id:
     language = _email_language(language)
     copy = {
         "en": {
-            "subject": f"Confirm your KNOWME project #{project_request_id}",
-            "text": ("Confirm ownership of your KNOWME Studio website project.\n\n"
-                     f"Project request: #{project_request_id}\nConfirm your email: {link}\n\n"
-                     "This one-time link expires automatically. If you did not submit this project, you can ignore this message."),
-            "title": "Confirm your project email",
-            "lead": f"Confirm that you own the email address submitted with KNOWME project #{project_request_id}.",
-            "button": "Confirm project email",
-            "note": "This one-time link expires automatically. If you did not submit this project, ignore this message.",
+            "subject": f"Confirm your KNOWME Agent email for project #{project_request_id}",
+            "text": ("Confirm the email address you want to use for your KNOWME Agent account.\n\n"
+                     f"Linked project: #{project_request_id}\nConfirm your Agent email: {link}\n\n"
+                     "This address is independent of the project's contact email. This one-time link expires automatically. If you did not request this connection, ignore this message."),
+            "title": "Confirm your Agent account email",
+            "lead": f"Confirm that this is the email address you want to use for your KNOWME Agent account linked to project #{project_request_id}.",
+            "button": "Confirm Agent email",
+            "note": "This does not change the project's contact email. The one-time link expires automatically. If you did not request this connection, ignore this message.",
         },
         "hy": {
-            "subject": f"Հաստատեք KNOWME նախագծի №{project_request_id} էլ․ փոստը",
-            "text": ("Հաստատեք, որ KNOWME Studio կայքի նախագծի էլ․ փոստի հասցեն ձեզ է պատկանում։\n\n"
-                     f"Նախագծի հայտ՝ №{project_request_id}\nՀաստատեք հասցեն՝ {link}\n\n"
-                     "Մեկանգամյա հղումն ավտոմատ կժամկետանցվի։ Եթե այս նախագիծը դուք չեք ուղարկել, կարող եք անտեսել նամակը։"),
-            "title": "Հաստատեք նախագծի էլ․ փոստը",
-            "lead": f"Հաստատեք, որ KNOWME №{project_request_id} նախագծի հետ ուղարկված էլ․ փոստի հասցեն ձեզ է պատկանում։",
-            "button": "Հաստատել նախագծի էլ․ փոստը",
-            "note": "Մեկանգամյա հղումն ավտոմատ կժամկետանցվի։ Եթե այս նախագիծը դուք չեք ուղարկել, անտեսեք նամակը։",
+            "subject": f"Հաստատեք KNOWME Agent հաշվի էլ․ փոստը · նախագիծ №{project_request_id}",
+            "text": ("Հաստատեք այն էլ․ փոստի հասցեն, որն ուզում եք օգտագործել KNOWME Agent հաշվի համար։\n\n"
+                     f"Կապված նախագիծ՝ №{project_request_id}\nՀաստատել Agent հասցեն՝ {link}\n\n"
+                     "Այս հասցեն անկախ է նախագծի կապի էլ․ փոստից։ Մեկանգամյա հղումն ավտոմատ կժամկետանցվի։ Եթե կապը դուք չեք նախաձեռնել, անտեսեք նամակը։"),
+            "title": "Հաստատեք Agent հաշվի էլ․ փոստը",
+            "lead": f"Հաստատեք, որ սա այն հասցեն է, որն ուզում եք օգտագործել KNOWME №{project_request_id} նախագծի Agent հաշվի համար։",
+            "button": "Հաստատել Agent հասցեն",
+            "note": "Սա չի փոխում նախագծի կապի էլ․ փոստը։ Մեկանգամյա հղումն ավտոմատ կժամկետանցվի։ Եթե կապը դուք չեք նախաձեռնել, անտեսեք նամակը։",
         },
         "ru": {
-            "subject": f"Подтвердите почту проекта KNOWME №{project_request_id}",
-            "text": ("Подтвердите владение адресом почты, указанным для проекта сайта KNOWME Studio.\n\n"
-                     f"Заявка на проект: №{project_request_id}\nПодтвердить почту: {link}\n\n"
-                     "Одноразовая ссылка автоматически станет недействительной. Если вы не отправляли эту заявку, письмо можно проигнорировать."),
-            "title": "Подтвердите почту проекта",
-            "lead": f"Подтвердите, что вам принадлежит адрес почты, указанный для проекта KNOWME №{project_request_id}.",
-            "button": "Подтвердить почту проекта",
-            "note": "Одноразовая ссылка автоматически станет недействительной. Если вы не отправляли эту заявку, проигнорируйте письмо.",
+            "subject": f"Подтвердите почту Agent KNOWME для проекта №{project_request_id}",
+            "text": ("Подтвердите адрес почты, который вы хотите использовать для аккаунта Agent KNOWME.\n\n"
+                     f"Связанный проект: №{project_request_id}\nПодтвердить почту Agent: {link}\n\n"
+                     "Этот адрес не зависит от контактной почты проекта. Одноразовая ссылка автоматически станет недействительной. Если вы не запрашивали подключение, проигнорируйте письмо."),
+            "title": "Подтвердите почту аккаунта Agent",
+            "lead": f"Подтвердите, что хотите использовать этот адрес для аккаунта Agent, связанного с проектом KNOWME №{project_request_id}.",
+            "button": "Подтвердить почту Agent",
+            "note": "Контактная почта проекта не изменится. Одноразовая ссылка автоматически станет недействительной. Если вы не запрашивали подключение, проигнорируйте письмо.",
         },
     }[language]
     html_body = f"""<!doctype html>

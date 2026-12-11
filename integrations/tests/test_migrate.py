@@ -17,6 +17,15 @@ except ImportError:  # pragma: no cover - exercised in the full application envi
 
 @unittest.skipIf(flask is None, "Requires the KNOWME Flask and SQLAlchemy dependencies")
 class AgentMigrationTests(unittest.TestCase):
+    def test_test_database_url_rejects_external_database_targets(self):
+        from database import _validate_test_database_url
+
+        self.assertEqual(_validate_test_database_url("sqlite://"), "sqlite://")
+        with self.assertRaisesRegex(RuntimeError, "non-SQLite"):
+            _validate_test_database_url("postgresql://example.invalid/prod")
+        with self.assertRaisesRegex(RuntimeError, "temporary directory"):
+            _validate_test_database_url("sqlite:///C:/production/knowme.db")
+
     def test_migration_is_additive_and_idempotent(self):
         from database import Base
         from models import ProjectRequest

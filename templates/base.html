@@ -109,6 +109,7 @@
             </div>
             {% endif %}
             <p class="knowme-ai-hint" id="knowmeChatStatus" role="status" data-i18n="chat.hint">KNOWME AI can make mistakes. Check important information.</p>
+            <p class="knowme-ai-hint" data-i18n="chat.providerNotice">Messages are sent through OpenRouter to the selected model provider. Avoid sensitive information.</p>
         </div>
     </div>
     <button type="button" class="knowme-chat-launcher" id="knowmeChatToggle" aria-expanded="false" aria-controls="knowmeChatPanel">
@@ -122,7 +123,7 @@
 </div>
 {% endif %}
 
-<script src="{{ url_for('static', filename='script.js') }}?v=20261208-agent-platform-2-perf"></script>
+<script src="{{ url_for('static', filename='script.js') }}?v=20261210-agent-email-decoupled-2"></script>
 {% if turnstile_site_key %}
 <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?onload=knowmeTurnstileOnload&render=explicit" async defer></script>
 {% endif %}

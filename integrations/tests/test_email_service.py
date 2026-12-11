@@ -33,8 +33,10 @@ class EmailServiceTests(unittest.TestCase):
             email_service.send_project_claim_email("owner@example.test", "raw-token-123", 42)
         message = send.call_args.args[0]
         self.assertIsInstance(message, EmailMessage)
+        self.assertEqual(message["To"], "owner@example.test")
         self.assertIn("https://knowme.example.test/integrations/verify/raw-token-123", message.get_body(preferencelist=("plain",)).get_content())
         self.assertIn("project #42", str(message["Subject"]).lower())
+        self.assertIn("independent of the project's contact email", message.get_body(preferencelist=("plain",)).get_content())
 
     def test_login_email_uses_actual_integrations_login_route(self):
         with patch.object(email_service, "_send") as send:

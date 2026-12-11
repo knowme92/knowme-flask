@@ -9,6 +9,7 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 
 from mcp.server import MCPServer
+from mcp.types import ToolAnnotations
 from mcp.server.transport_security import TransportSecuritySettings
 from starlette.applications import Starlette
 from starlette.middleware import Middleware
@@ -22,6 +23,7 @@ from .config import (
     KNOWME_MCP_ALLOWED_ORIGINS,
     KNOWME_MCP_PUBLIC_URL,
     KNOWME_MCP_RESOURCE_URL,
+    KNOWME_MCP_OAUTH_SCOPES,
     KNOWME_PUBLIC_BASE_URL,
 )
 from .security.bearer_middleware import KnowmeBearerMiddleware
@@ -34,19 +36,43 @@ from .tools.website import knowme_create_website_draft, knowme_get_website_draft
 mcp = MCPServer("KNOWME Studio External Agent Gateway")
 
 
-@mcp.tool()
+def _oauth_tool_meta(scope: str) -> dict:
+    """Declare the exact tool permission plus required project and refresh scopes."""
+    scopes = list(dict.fromkeys(("projects:read", scope, "offline_access")))
+    return {"securitySchemes": [{"type": "oauth2", "scopes": scopes}]}
+
+
+_READ_ONLY = ToolAnnotations(
+    read_only_hint=True,
+    idempotent_hint=True,
+    open_world_hint=False,
+)
+_WRITE = ToolAnnotations(
+    read_only_hint=False,
+    destructive_hint=False,
+    open_world_hint=False,
+)
+_IDEMPOTENT_WRITE = ToolAnnotations(
+    read_only_hint=False,
+    destructive_hint=False,
+    idempotent_hint=True,
+    open_world_hint=False,
+)
+
+
+@mcp.tool(title="List authorized KNOWME projects", annotations=_READ_ONLY, meta=_oauth_tool_meta("projects:read"))
 async def list_projects() -> dict:
     """List projects explicitly authorized for this connection."""
     return await knowme_list_projects()
 
 
-@mcp.tool()
+@mcp.tool(title="Read KNOWME project brief", annotations=_READ_ONLY, meta=_oauth_tool_meta("projects:read"))
 async def get_project() -> dict:
     """Read the selected KNOWME project brief without contact details."""
     return await knowme_get_project()
 
 
-@mcp.tool()
+@mcp.tool(title="Create private website draft", annotations=_WRITE, meta=_oauth_tool_meta("sites:write"))
 async def create_website_draft(html: str, css: str, js: str = "") -> dict:
     """Create a validated website draft and return the owner's private KNOWME workspace URL.
 
@@ -59,26 +85,25 @@ async def create_website_draft(html: str, css: str, js: str = "") -> dict:
     return await knowme_create_website_draft(html=html, css=css, js=js)
 
 
-@mcp.tool()
+@mcp.tool(title="Read website draft", annotations=_READ_ONLY, meta=_oauth_tool_meta("sites:read"))
 async def get_website_draft() -> dict:
     """Read the latest saved HTML/CSS/JS draft revision."""
     return await knowme_get_website_draft()
 
 
-@mcp.tool()
+@mcp.tool(title="Search approved 3D assets", annotations=_READ_ONLY, meta=_oauth_tool_meta("assets:read"))
 async def search_3d_assets(query: str = "", category: str = "") -> dict:
-    """Search the KNOWME approved, license-checked GLB/glTF catalog and the
-    Sketchfab models that the owner has imported into this exact project.
+    """Search the approved GLB/glTF catalog and models imported into this project.
 
-    The owner may already have selected models in Start Project. Attach any
-    additional imported model with add_3d_asset before using its HTML placeholder.
-    Sketchfab downloads are never initiated by an AI agent; the project owner
-    must authorize Sketchfab and import the model in KNOWME first.
+    The owner may already have selected models in Start Project. Attach an
+    approved model with add_3d_asset before using its HTML placeholder. An AI
+    agent cannot download from Sketchfab; the project owner must authorize and
+    import the model in KNOWME first.
     """
     return await knowme_search_3d_assets(query=query, category=category)
 
 
-@mcp.tool()
+@mcp.tool(title="Attach approved 3D asset", annotations=_IDEMPOTENT_WRITE, meta=_oauth_tool_meta("assets:write"))
 async def add_3d_asset(asset_id: str) -> dict:
     """Attach an approved 3D asset to the selected project using its asset ID.
 
@@ -88,13 +113,13 @@ async def add_3d_asset(asset_id: str) -> dict:
     return await knowme_add_3d_asset(asset_id=asset_id)
 
 
-@mcp.tool()
+@mcp.tool(title="Request website publication approval", annotations=_WRITE, meta=_oauth_tool_meta("publish:request"))
 async def request_publish() -> dict:
     """Request project-owner approval to publish the latest draft. Does not deploy."""
     return await knowme_request_publish()
 
 
-@mcp.tool()
+@mcp.tool(title="Check publication approval", annotations=_READ_ONLY, meta=_oauth_tool_meta("projects:read"))
 async def get_publish_approval(approval_id: str) -> dict:
     """Check whether the project owner approved or rejected a publication request."""
     return await knowme_get_publish_approval(approval_id=approval_id)
@@ -109,10 +134,7 @@ async def protected_resource_metadata(_: Request) -> JSONResponse:
     return JSONResponse({
         "resource": KNOWME_MCP_RESOURCE_URL,
         "authorization_servers": [KNOWME_PUBLIC_BASE_URL],
-        "scopes_supported": [
-            "projects:read", "sites:read", "sites:write", "assets:read",
-            "assets:write", "preview:read", "publish:request", "offline_access",
-        ],
+        "scopes_supported": list(KNOWME_MCP_OAUTH_SCOPES),
         "bearer_methods_supported": ["header"],
         "resource_documentation": f"{KNOWME_PUBLIC_BASE_URL}/integrations",
     }, headers={"Cache-Control": "public, max-age=300"})

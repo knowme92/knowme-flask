@@ -7,6 +7,7 @@ import math
 import os
 import re
 import time
+import sys
 import uuid
 import zipfile
 from datetime import timedelta
@@ -21,6 +22,7 @@ from urllib.request import Request, urlopen, build_opener, HTTPRedirectHandler
 from dotenv import load_dotenv
 from flask import (
     Flask,
+    current_app,
     Response,
     abort,
     after_this_request,
@@ -37,7 +39,7 @@ from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
 from flask_wtf.csrf import CSRFError, CSRFProtect
 from PIL import Image, ImageOps, UnidentifiedImageError
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import SQLAlchemyError
 from werkzeug.exceptions import RequestEntityTooLarge
 from werkzeug.middleware.proxy_fix import ProxyFix
@@ -63,6 +65,14 @@ from system_prompt import KNOWME_SYSTEM_PROMPT
 # =========================================================
 # ENV
 # =========================================================
+
+# Security tests must never inherit provider, mail, or database credentials
+# from a developer's dotenv file. The test database is separately validated
+# in database.py before an engine is created.
+if os.getenv("KNOWME_TESTING") == "1" or any(
+    module_name in sys.modules for module_name in ("pytest", "unittest")
+):
+    os.environ["PYTHON_DOTENV_DISABLED"] = "1"
 
 load_dotenv()
 # =========================================================
@@ -1806,26 +1816,32 @@ def start_project():
             form_data
         )
 
-    # The request must be committed before a project-scoped verification claim
-    # can be created. Email failure must never undo the submitted project.
+    # Keep a short-lived, signed browser-session ownership proof for this project.
+    # The user can then choose a separate Agent email on AI Connections; no
+    # verification message is sent to ProjectRequest.email during submission.
     external_agent_access_enabled = (
         os.getenv("KNOWME_EXTERNAL_AGENTS_ENABLED", "false").strip().lower()
         in {"1", "true", "yes", "on"}
     )
-    agent_claim_email_sent = False
-    if external_agent_access_enabled:
-        try:
-            from integrations.claims import send_project_claim_invitation
-
-            agent_claim_email_sent = bool(
-                send_project_claim_invitation(project_id, language=request.form.get("language", "en"))
-            )
-        except Exception as error:
-            app.logger.warning(
-                "External AI project verification email was not sent for project %s: %s",
-                project_id,
-                type(error).__name__,
-            )
+    agent_owner_claim_ready = False
+    if external_agent_access_enabled and project_id:
+        raw_claimable_projects = session.get("agent_claimable_project_ids", {})
+        if not isinstance(raw_claimable_projects, dict):
+            raw_claimable_projects = {}
+        now_epoch = int(time.time())
+        claimable_projects = {}
+        for raw_claimable_id, issued_at in raw_claimable_projects.items():
+            try:
+                normalized_id = int(raw_claimable_id)
+                issued_epoch = int(issued_at)
+            except (TypeError, ValueError):
+                continue
+            if normalized_id > 0 and 0 <= now_epoch - issued_epoch <= 24 * 60 * 60:
+                claimable_projects[str(normalized_id)] = issued_epoch
+        claimable_projects[str(int(project_id))] = now_epoch
+        session["agent_claimable_project_ids"] = dict(list(claimable_projects.items())[-10:])
+        session.permanent = True
+        agent_owner_claim_ready = True
 
     package_ready = False
     if ai_blueprint and website_html:
@@ -1859,20 +1875,18 @@ def start_project():
             "project_id": project_id,
             "package_ready": package_ready,
             "agent_access_enabled": external_agent_access_enabled,
-            "agent_claim_email_sent": agent_claim_email_sent,
+            "agent_owner_claim_ready": agent_owner_claim_ready,
+            "agent_connection_email_required": bool(external_agent_access_enabled),
         }), 201
 
     user_success_message = (
         "Your project brief has been sent successfully. KNOWME Studio will review it and contact you."
     )
-    if external_agent_access_enabled and agent_claim_email_sent:
+    if external_agent_access_enabled and agent_owner_claim_ready:
         user_success_message += (
-            " Check your email and confirm the project to enable external AI agent access."
-        )
-    elif external_agent_access_enabled:
-        user_success_message += (
-            " The project was saved, but the AI-agent verification email could not be sent. "
-            "Please contact KNOWME Studio and quote your project number."
+            " To connect ChatGPT or another AI agent, open AI Connections and enter the email "
+            "where you want to receive the verification link. This Agent email can be different "
+            "from the project's contact email."
         )
     flash(user_success_message, "success")
     return redirect(url_for("start_project"), code=303)
@@ -2023,6 +2037,30 @@ def admin():
 
         with SessionLocal() as db:
 
+            total_messages = (
+                db
+                .scalar(
+                    select(func.count())
+                    .select_from(ContactMessage)
+                )
+                or 0
+            )
+
+            page_size = 50
+
+            try:
+                page = int(request.args.get("page", 1))
+            except (TypeError, ValueError):
+                page = 1
+
+            if page < 1:
+                page = 1
+
+            total_pages = max(1, math.ceil(total_messages / page_size))
+
+            if page > total_pages:
+                page = total_pages
+
             statement = (
                 select(
                     ContactMessage
@@ -2030,8 +2068,13 @@ def admin():
                 .order_by(
                     ContactMessage
                     .created_at
+                    .desc(),
+                    ContactMessage
+                    .id
                     .desc()
                 )
+                .limit(page_size)
+                .offset((page - 1) * page_size)
             )
 
 
@@ -2057,7 +2100,11 @@ def admin():
             return render_template(
                 "admin.html",
                 messages=messages,
-                project_requests=project_requests
+                project_requests=project_requests,
+                page=page,
+                page_size=page_size,
+                total_pages=total_pages,
+                total_messages=total_messages
             )
 
 
@@ -2235,7 +2282,7 @@ def add_security_headers(response):
     if request.endpoint == "integrations.agent_draft_preview_content":
         preview_origin = f"{request.scheme}://{request.host}"
         response.headers["Content-Security-Policy"] = (
-            "default-src 'none'; "
+            "sandbox allow-scripts; default-src 'none'; "
             f"script-src {preview_origin} 'unsafe-inline'; "
             "style-src 'unsafe-inline'; "
             f"img-src {preview_origin} data: blob:; "
@@ -3057,6 +3104,38 @@ def _internal_agent_authorization(agent_id, requested_project_id):
         return profile, identity_id, None, set(grant.allowed_scopes or [])
 
 
+def _internal_agent_permissions_live(db, *, identity_id, project_id, agent_id,
+                                     initial_scopes, tool_names):
+    """Recheck current owner, project, scope and tool permissions for a running task."""
+    from integrations.models import AgentIdentity, AgentProjectGrant, InternalAgentProfile
+
+    identity = db.get(AgentIdentity, identity_id)
+    profile = db.scalar(select(InternalAgentProfile).where(
+        InternalAgentProfile.id == agent_id,
+        InternalAgentProfile.owner_identity_id == identity_id,
+        InternalAgentProfile.is_active.is_(True),
+    ))
+    grant = db.scalar(select(AgentProjectGrant).where(
+        AgentProjectGrant.identity_id == identity_id,
+        AgentProjectGrant.project_request_id == project_id,
+        AgentProjectGrant.revoked_at.is_(None),
+    ))
+    profile_projects = {
+        int(value) for value in (profile.project_ids or [])
+        if str(value).isdigit()
+    } if profile is not None else set()
+    current_scopes = set(grant.allowed_scopes or []) if grant is not None else set()
+    return bool(
+        identity is not None
+        and identity.disabled_at is None
+        and profile is not None
+        and project_id in profile_projects
+        and set(tool_names).issubset(set(profile.tool_permissions or []))
+        and grant is not None
+        and set(initial_scopes).issubset(current_scopes)
+    )
+
+
 def _internal_agent_tool_names(profile, task_mode):
     from knowme_mcp.tools import AGENT_TOOL_REGISTRY
 
@@ -3259,7 +3338,26 @@ def _run_internal_agent_runtime(*, profile, identity_id, project_id, grant_scope
                 AgentJob.client_id == client_id,
                 AgentJob.job_type == "internal_task",
             ))
-            return row is None or row.status == "cancelled" or bool((row.result or {}).get("cancel_requested"))
+            if row is None or row.status == "cancelled" or bool((row.result or {}).get("cancel_requested")):
+                return True
+
+            if _internal_agent_permissions_live(
+                db,
+                identity_id=identity_id,
+                project_id=project_id,
+                agent_id=profile.id,
+                initial_scopes=grant_scopes,
+                tool_names=tool_names,
+            ):
+                return False
+
+            result = dict(row.result or {})
+            result.update({"stage": "cancelled", "cancel_requested": True})
+            row.result = result
+            row.status = "cancelled"
+            row.error_code = "PERMISSION_REVOKED"
+            db.commit()
+            return True
 
     def cancellation_response():
         ai_quota_manager.reconcile(reservation.request_id, status="failure", usage=usage_totals if has_usage else None)

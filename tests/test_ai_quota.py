@@ -9,7 +9,7 @@ import unittest
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 from urllib.error import HTTPError
@@ -1031,6 +1031,9 @@ class ApplicationSecurityRegressionTests(unittest.TestCase):
         )
 
     def setUp(self):
+        # Keep the process-wide in-memory limiter from leaking admin login
+        # attempts between otherwise isolated regression-test cases.
+        application.limiter.reset()
         self.engine = create_engine(
             "sqlite://",
             connect_args={"check_same_thread": False},
@@ -1415,6 +1418,220 @@ class PromptAndContextTests(unittest.TestCase):
         self.assertIn('addChatMessage("assistant", reply);', script)
         self.assertIn("messages: conversation.slice(-31)", script)
         self.assertIn("conversation.splice(", script)
+
+
+
+
+class AdminContactMessagePaginationTests(unittest.TestCase):
+    """Phase 2 verification for /admin pagination (KMS-04).
+
+    Runs on an isolated in-memory SQLite database, never touches the
+    production DATABASE_URL or .env secrets, and makes no network calls.
+    """
+
+    PAGE_SIZE = 50
+
+    @classmethod
+    def setUpClass(cls):
+        cls._original_testing = application.app.config["TESTING"]
+        cls._original_wtf_csrf_enabled = application.app.config["WTF_CSRF_ENABLED"]
+        application.app.config.update(TESTING=True, WTF_CSRF_ENABLED=True)
+
+    @classmethod
+    def tearDownClass(cls):
+        application.app.config.update(
+            TESTING=cls._original_testing,
+            WTF_CSRF_ENABLED=cls._original_wtf_csrf_enabled,
+        )
+
+    def setUp(self):
+        application.limiter.reset()
+        self.engine = create_engine(
+            "sqlite://",
+            connect_args={"check_same_thread": False},
+            poolclass=StaticPool,
+        )
+        Base.metadata.create_all(self.engine)
+        self.session_factory = sessionmaker(bind=self.engine, expire_on_commit=False)
+        self.session_patcher = patch.object(application, "SessionLocal", self.session_factory)
+        self.session_patcher.start()
+        self.addCleanup(self.engine.dispose)
+        self.addCleanup(self.session_patcher.stop)
+        self.client = application.app.test_client()
+
+        login_page = self.client.get("/admin/login")
+        match = re.search(
+            r'<meta name="csrf-token" content="([^"]+)"',
+            login_page.get_data(as_text=True),
+        )
+        self.assertIsNotNone(match)
+        with patch.object(application, "check_password_hash", return_value=True):
+            response = self.client.post(
+                "/admin/login",
+                data={
+                    "csrf_token": match.group(1),
+                    "username": application.ADMIN_USERNAME,
+                    "password": "synthetic-test-password",
+                },
+            )
+        self.assertEqual(response.status_code, 302)
+
+    def tearDown(self):
+        application.app.config.update(
+            TESTING=self._original_testing,
+            WTF_CSRF_ENABLED=self._original_wtf_csrf_enabled,
+        )
+
+    def _seed(self, count, same_timestamp=False):
+        if count <= 0:
+            return
+        base = datetime(2026, 12, 1, 12, 0, tzinfo=timezone.utc)
+        with self.session_factory() as db:
+            db.add_all(
+                ContactMessage(
+                    name=f"Synthetic {index:05d}",
+                    email=f"synthetic-{index:05d}@example.test",
+                    message=f"Synthetic pagination message {index:05d}",
+                    created_at=base if same_timestamp else base + timedelta(seconds=index),
+                )
+                for index in range(count)
+            )
+            db.commit()
+
+    def _fetch(self, page=None):
+        url = "/admin" if page is None else f"/admin?page={page}"
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+        html = response.get_data(as_text=True)
+        total_match = re.search(
+            r'TOTAL CONTACT MESSAGES</span>\s*<strong>(\d+)</strong>', html
+        )
+        self.assertIsNotNone(total_match, "total message counter must render")
+        rendered_ids = [int(value) for value in re.findall(r'admin-message-id">#(\d+)<', html)]
+        return int(total_match.group(1)), rendered_ids
+
+    def _expected_page_ids(self, count, page):
+        """Descending id order: page 1 holds the newest (highest) ids."""
+        start = count - (page - 1) * self.PAGE_SIZE
+        end = max(0, start - self.PAGE_SIZE)
+        return list(range(start, end, -1))
+
+    # --- exact boundary cases -------------------------------------------
+
+    def test_zero_records_renders_empty_page(self):
+        self._seed(0)
+        total, rendered_ids = self._fetch()
+        self.assertEqual(total, 0)
+        self.assertEqual(rendered_ids, [])
+        html = self.client.get("/admin").get_data(as_text=True)
+        self.assertNotIn("admin-pagination", html)
+
+    def test_one_record_renders_single_row(self):
+        self._seed(1)
+        total, rendered_ids = self._fetch()
+        self.assertEqual(total, 1)
+        self.assertEqual(rendered_ids, [1])
+        self.assertEqual(self._expected_page_ids(1, 1), [1])
+
+    def test_fifty_records_single_full_page(self):
+        self._seed(50)
+        total, rendered_ids = self._fetch()
+        self.assertEqual(total, 50)
+        self.assertEqual(len(rendered_ids), 50)
+        self.assertEqual(rendered_ids, self._expected_page_ids(50, 1))
+        html = self.client.get("/admin").get_data(as_text=True)
+        self.assertNotIn("admin-pagination", html)
+
+    def test_fifty_one_records_page_one_has_fifty_and_page_two_has_one(self):
+        self._seed(51)
+        total, page_one_ids = self._fetch(1)
+        self.assertEqual(total, 51)
+        self.assertEqual(len(page_one_ids), 50)
+        self.assertEqual(page_one_ids, list(range(51, 1, -1)))
+        total, page_two_ids = self._fetch(2)
+        self.assertEqual(total, 51)
+        self.assertEqual(page_two_ids, [1])
+        self.assertEqual(len(page_two_ids), 1)
+        self.assertEqual(sorted(page_one_ids + page_two_ids), list(range(1, 52)))
+
+    def test_one_hundred_records_both_pages_have_fifty(self):
+        self._seed(100)
+        total, page_one = self._fetch(1)
+        self.assertEqual(total, 100)
+        self.assertEqual(len(page_one), 50)
+        self.assertEqual(page_one, self._expected_page_ids(100, 1))
+        total, page_two = self._fetch(2)
+        self.assertEqual(total, 100)
+        self.assertEqual(len(page_two), 50)
+        self.assertEqual(page_two, self._expected_page_ids(100, 2))
+        self.assertEqual(sorted(page_one + page_two), list(range(1, 101)))
+
+    def test_one_hundred_one_records_pages_have_fifty_fifty_and_one(self):
+        self._seed(101)
+        total, page_one = self._fetch(1)
+        self.assertEqual(total, 101)
+        self.assertEqual(len(page_one), 50)
+        self.assertEqual(page_one, self._expected_page_ids(101, 1))
+        total, page_two = self._fetch(2)
+        self.assertEqual(total, 101)
+        self.assertEqual(len(page_two), 50)
+        self.assertEqual(page_two, self._expected_page_ids(101, 2))
+        total, page_three = self._fetch(3)
+        self.assertEqual(total, 101)
+        self.assertEqual(page_three, [1])
+        self.assertEqual(len(page_three), 1)
+        self.assertEqual(sorted(page_one + page_two + page_three), list(range(1, 102)))
+
+    # --- invalid / clamped page parameters ------------------------------
+
+    def test_invalid_page_parameter_falls_back_to_first_page(self):
+        self._seed(60)
+        total, rendered_ids = self._fetch("abc")
+        self.assertEqual(total, 60)
+        self.assertEqual(rendered_ids, self._expected_page_ids(60, 1))
+
+    def test_negative_page_parameter_clamps_to_first_page(self):
+        self._seed(60)
+        total, rendered_ids = self._fetch("-5")
+        self.assertEqual(total, 60)
+        self.assertEqual(rendered_ids, self._expected_page_ids(60, 1))
+
+    def test_page_greater_than_total_pages_clamps_to_last_page(self):
+        self._seed(60)  # total_pages = ceil(60/50) = 2
+        total, rendered_ids = self._fetch("999")
+        self.assertEqual(total, 60)
+        self.assertEqual(rendered_ids, self._expected_page_ids(60, 2))
+
+    # --- total count + navigation links ----------------------------------
+
+    def test_total_count_and_navigation_links(self):
+        self._seed(101)
+        page_one_html = self.client.get("/admin").get_data(as_text=True)
+        self.assertIn("<strong>101</strong>", page_one_html)
+        self.assertIn("admin-pagination", page_one_html)
+        self.assertIn("Next &raquo;</a>", page_one_html)
+        self.assertIn(">1</span>", page_one_html)  # Current page is rendered as text, not a link.
+        for page_number in (2, 3):
+            self.assertIn(f"?page={page_number}\">{page_number}</a>", page_one_html)
+
+        page_three_html = self.client.get("/admin?page=3").get_data(as_text=True)
+        self.assertIn("<strong>101</strong>", page_three_html)
+        self.assertIn("&laquo; Prev</a>", page_three_html)
+        self.assertIn(">3</span>", page_three_html)
+        self.assertNotIn("Next &raquo;</a>", page_three_html)
+
+    # --- deterministic ordering with identical timestamps ----------------
+
+    def test_deterministic_ordering_with_identical_timestamps(self):
+        self._seed(101, same_timestamp=True)
+        all_ids = []
+        for page in (1, 2, 3):
+            total, rendered_ids = self._fetch(page)
+            self.assertEqual(total, 101)
+            self.assertEqual(len(rendered_ids), (50, 50, 1)[page - 1])
+            all_ids.extend(rendered_ids)
+        self.assertEqual(all_ids, list(range(101, 0, -1)))
+        self.assertEqual(len(set(all_ids)), 101, "no record may be duplicated or missing between pages")
 
 
 if __name__ == "__main__":

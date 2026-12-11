@@ -159,8 +159,28 @@
 
         <div class="admin-stat">
             <span>TOTAL CONTACT MESSAGES</span>
-            <strong>{{ messages|length }}</strong>
+            <strong>{{ total_messages }}</strong>
         </div>
+
+        {% if total_pages > 1 %}
+        <nav class="admin-pagination" aria-label="Contact messages pagination">
+            {% if page > 1 %}
+                <a href="{{ url_for('admin', page=page - 1) }}">&laquo; Prev</a>
+            {% endif %}
+
+            {% for p in range(1, total_pages + 1) %}
+                {% if p == page %}
+                    <span class="admin-pagination-current">{{ p }}</span>
+                {% else %}
+                    <a href="{{ url_for('admin', page=p) }}">{{ p }}</a>
+                {% endif %}
+            {% endfor %}
+
+            {% if page < total_pages %}
+                <a href="{{ url_for('admin', page=page + 1) }}">Next &raquo;</a>
+            {% endif %}
+        </nav>
+        {% endif %}
 
         <div class="admin-messages">
             {% if messages %}

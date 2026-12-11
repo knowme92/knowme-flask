@@ -4886,6 +4886,86 @@ a {
 
 
 /* =========================================================
+   ADMIN PAGINATION
+========================================================= */
+
+.admin-pagination {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+
+    gap: 8px;
+
+    margin-bottom: 26px;
+}
+
+.admin-pagination a,
+.admin-pagination span {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+
+    min-width: 38px;
+
+    padding: 8px 12px;
+
+    border:
+        1px solid
+        rgba(
+            255,
+            255,
+            255,
+            0.08
+        );
+
+    border-radius: 10px;
+
+    background:
+        rgba(
+            255,
+            255,
+            255,
+            0.035
+        );
+
+    color:
+        rgba(
+            255,
+            255,
+            255,
+            0.72
+        );
+
+    font-size: 13px;
+    font-weight: 700;
+
+    text-decoration: none;
+
+    transition:
+        background 0.2s ease,
+        border-color 0.2s ease,
+        color 0.2s ease;
+}
+
+.admin-pagination a:hover {
+    border-color: rgba(255, 45, 80, 0.4);
+
+    background: rgba(255, 45, 80, 0.12);
+
+    color: #ffffff;
+}
+
+.admin-pagination .admin-pagination-current {
+    border-color: rgba(255, 45, 80, 0.5);
+
+    background: rgba(255, 45, 80, 0.18);
+
+    color: #ffffff;
+}
+
+
+/* =========================================================
    MESSAGE LIST
 ========================================================= */
 

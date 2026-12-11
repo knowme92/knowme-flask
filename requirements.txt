@@ -12,7 +12,7 @@ limits==5.8.0
 MarkupSafe==3.0.3
 ordered-set==4.1.0
 packaging==26.3
-Pillow>=11.0,<14.0
+Pillow>=13.0.0,<14.0
 psycopg==3.3.9
 psycopg-binary==3.3.9
 python-dotenv==1.2.3

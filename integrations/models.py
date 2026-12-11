@@ -28,6 +28,7 @@ def _now() -> datetime:
 
 
 class AgentIdentity(Base):
+    """Verified sign-in identity for KNOWME Agent; separate from project contact email."""
     __tablename__ = "agent_identities"
     __table_args__ = (UniqueConstraint("email_normalized", name="uq_agent_identity_email"),)
 
@@ -89,6 +90,11 @@ class AgentClientConnection(Base):
 
 
 class ProjectEmailClaim(Base):
+    """One-time proof that the selected Agent account email is controlled by its user.
+
+    ``email_normalized`` is the destination entered in AI Connections and does
+    not have to equal ``ProjectRequest.email``.
+    """
     __tablename__ = "agent_project_email_claims"
     __table_args__ = (
         Index("ix_agent_project_claim_email_expiry", "email_normalized", "expires_at"),

@@ -40,7 +40,12 @@ from .models import (
     AgentJob, AgentSketchfabAsset, AgentSketchfabConnection, AgentToolAudit, AgentWebsiteDraft, InternalAgentProfile,
     OAuthAccessToken, OAuthAuthorizationCode, OAuthClient, OAuthRefreshToken,
 )
-from .oauth import bp, _localized_oauth_message
+from .oauth import (
+    bp,
+    _localized_oauth_message,
+    _session_claimable_project_ids,
+    _session_claimable_projects,
+)
 from .security import as_utc, get_bearer_token, normalize_email, require_internal_secret, token_digest, utcnow
 from .services.project_service import (
     AgentOperationError, add_3d_asset, audit_tool, get_approval,
@@ -70,6 +75,31 @@ SKETCHFAB_MAX_FILES = 180
 
 def _flash_ai_connections(key: str, fallback: str, category: str = "success") -> None:
     flash({"key": f"aiConnections.{key}", "fallback": fallback}, category)
+
+
+def _cancel_internal_agent_jobs(db, *, identity_id: str, project_id: int | None = None,
+                                client_id: str | None = None,
+                                reason: str = "PERMISSION_REVOKED") -> None:
+    """Stop active internal work and erase any approval prompt context."""
+    statement = select(AgentJob).where(
+        AgentJob.identity_id == identity_id,
+        AgentJob.job_type.in_(("internal_task", "internal_tool_approval")),
+        AgentJob.status.in_(("queued", "running", "waiting_approval")),
+    )
+    if project_id is not None:
+        statement = statement.where(AgentJob.project_request_id == project_id)
+    if client_id is not None:
+        statement = statement.where(AgentJob.client_id == client_id)
+    for job in db.scalars(statement).all():
+        job.error_code = reason
+        if job.job_type == "internal_tool_approval":
+            job.status = "revoked"
+            job.result = {}
+            continue
+        result = dict(job.result or {})
+        result.update({"stage": "cancelled", "cancel_requested": True})
+        job.result = result
+        job.status = "cancelled"
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -920,7 +950,7 @@ def _deploy_approved_draft(project_id: int, approval_id: str, identity_id: str) 
     return {"status": "published", "public_url": public_url, "deployment_id": deployment_id, "checksum": checksum}
 
 
-VERIFY_TEMPLATE = """<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><meta name='referrer' content='no-referrer'><title data-i18n='aiConnections.verifyProjectTitle'>Verify KNOWME project email</title><style>body{font-family:Arial;background:#0b1220;color:#eaf1fb;padding:40px;line-height:1.6}.card{max-width:620px;margin:auto;background:#151f30;padding:28px;border-radius:16px;border:1px solid #30415a}button{padding:12px 18px;background:#367fd0;color:#fff;border:0;border-radius:8px;font-weight:700;cursor:pointer}.language-switcher{position:fixed;top:16px;right:16px;display:flex;gap:6px}.lang-btn{width:auto;margin:0;padding:8px 10px;background:#24364f;color:white;border:0;border-radius:8px}</style></head><body><nav class='language-switcher' aria-label='Language selection' data-i18n-aria-label='aiConnections.languageSelection'><button type='button' class='lang-btn' data-lang='en'>EN</button><button type='button' class='lang-btn' data-lang='ru'>RU</button><button type='button' class='lang-btn' data-lang='hy'>HY</button></nav><main class='card'><h1 data-i18n='aiConnections.verifyProjectTitle'>Confirm your email</h1><p data-i18n='aiConnections.verifyProjectLead' data-i18n-params='{"id": {{ project_id }}}'>Click below to verify the email address for KNOWME project #{{ project_id }}. This confirmation prevents email security scanners from consuming the one-time link automatically.</p><form method='post'><input type='hidden' name='csrf_token' value='{{ csrf_token() }}'><button type='submit' data-i18n='aiConnections.verifyProjectButton'>Verify email and connect project</button></form></main><script src='{{ url_for("static", filename="script.js") }}?v=20261207-ai-connections-i18n-1'></script></body></html>"""
+VERIFY_TEMPLATE = """<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><meta name='referrer' content='no-referrer'><title data-i18n='aiConnections.verifyProjectTitle'>Verify KNOWME Agent email</title><style>body{font-family:Arial;background:#0b1220;color:#eaf1fb;padding:40px;line-height:1.6}.card{max-width:620px;margin:auto;background:#151f30;padding:28px;border-radius:16px;border:1px solid #30415a}button{padding:12px 18px;background:#367fd0;color:#fff;border:0;border-radius:8px;font-weight:700;cursor:pointer}.language-switcher{position:fixed;top:16px;right:16px;display:flex;gap:6px}.lang-btn{width:auto;margin:0;padding:8px 10px;background:#24364f;color:white;border:0;border-radius:8px}</style></head><body><nav class='language-switcher' aria-label='Language selection' data-i18n-aria-label='aiConnections.languageSelection'><button type='button' class='lang-btn' data-lang='en'>EN</button><button type='button' class='lang-btn' data-lang='ru'>RU</button><button type='button' class='lang-btn' data-lang='hy'>HY</button></nav><main class='card'><h1 data-i18n='aiConnections.verifyProjectTitle'>Confirm your Agent email</h1><p data-i18n='aiConnections.verifyProjectLead' data-i18n-params='{"id": {{ project_id }}}'>Confirm the email address you chose for your KNOWME Agent account linked to project #{{ project_id }}. This does not change the project's contact email. The confirmation step prevents email security scanners from consuming the one-time link automatically.</p><form method='post'><input type='hidden' name='csrf_token' value='{{ csrf_token() }}'><button type='submit' data-i18n='aiConnections.verifyProjectButton'>Verify Agent email and connect project</button></form></main><script src='{{ url_for("static", filename="script.js") }}?v=20261210-agent-email-decoupled-2'></script></body></html>"""
 
 LOGIN_VERIFY_TEMPLATE = """<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><meta name='referrer' content='no-referrer'><title>Confirm KNOWME Sign-in</title><style>body{font-family:Arial;background:#0b1220;color:#eaf1fb;padding:40px;line-height:1.6}.card{max-width:620px;margin:auto;background:#151f30;padding:28px;border-radius:16px;border:1px solid #30415a}button{padding:12px 18px;background:#367fd0;color:#fff;border:0;border-radius:8px;font-weight:700;cursor:pointer}</style></head><body><main class='card'><h1>Confirm sign-in</h1><p>Click below to finish signing in to KNOWME Studio. This step prevents link scanners from consuming your one-time sign-in link.</p><form method='post'><input type='hidden' name='csrf_token' value='{{ csrf_token() }}'><button type='submit'>Continue to KNOWME</button></form></main></body></html>"""
 
@@ -1114,7 +1144,7 @@ def _parse_internal_profile_input(data: dict, identity_id: str) -> dict:
 def internal_agents_list():
     identity = _require_identity()
     if identity is None:
-        return jsonify({"error": "Sign in with your verified KNOWME project email first."}), 401
+        return jsonify({"error": "Sign in with your verified KNOWME Agent account email first."}), 401
     requested_project = request.args.get("project_id", "")
     allowed_projects = _owned_project_ids(identity["id"])
     with SessionLocal() as db:
@@ -1143,7 +1173,7 @@ def internal_agents_list():
 def internal_agents_create():
     identity = _require_identity()
     if identity is None:
-        return jsonify({"error": "Sign in with your verified KNOWME project email first."}), 401
+        return jsonify({"error": "Sign in with your verified KNOWME Agent account email first."}), 401
     data = request.get_json(silent=True)
     if data is None:
         data = request.form.to_dict(flat=True)
@@ -1186,7 +1216,7 @@ def internal_agents_create():
 def internal_agents_update(agent_id: str):
     identity = _require_identity()
     if identity is None:
-        return jsonify({"error": "Sign in with your verified KNOWME project email first."}), 401
+        return jsonify({"error": "Sign in with your verified KNOWME Agent account email first."}), 401
     with SessionLocal() as db:
         row = db.scalar(select(InternalAgentProfile).where(
             InternalAgentProfile.id == agent_id,
@@ -1217,6 +1247,10 @@ def internal_agents_update(agent_id: str):
         ))
         if duplicate:
             return jsonify({"error": "You already have an agent with this name."}), 409
+        _cancel_internal_agent_jobs(
+            db, identity_id=identity["id"], client_id=f"internal:{row.id}",
+            reason="PROFILE_UPDATED",
+        )
         for key, value in values.items():
             setattr(row, key, value)
         db.add(AgentToolAudit(
@@ -1235,7 +1269,7 @@ def internal_agents_update(agent_id: str):
 def internal_agents_delete(agent_id: str):
     identity = _require_identity()
     if identity is None:
-        return jsonify({"error": "Sign in with your verified KNOWME project email first."}), 401
+        return jsonify({"error": "Sign in with your verified KNOWME Agent account email first."}), 401
     with SessionLocal() as db:
         row = db.scalar(select(InternalAgentProfile).where(
             InternalAgentProfile.id == agent_id,
@@ -1243,6 +1277,10 @@ def internal_agents_delete(agent_id: str):
         ))
         if row is None:
             return jsonify({"error": "Agent not found."}), 404
+        _cancel_internal_agent_jobs(
+            db, identity_id=identity["id"], client_id=f"internal:{row.id}",
+            reason="PROFILE_DELETED",
+        )
         db.add(AgentToolAudit(
             identity_id=identity["id"], project_request_id=None, client_id="internal:profile",
             tool_name="delete_internal_agent_profile", status="success", details={"agent_id": row.id},
@@ -1260,7 +1298,7 @@ def agent_task_status(task_id: str):
     """Return status for one internal task owned by the signed-in identity."""
     identity = _require_identity()
     if identity is None:
-        return jsonify({"error": "Sign in with your verified KNOWME project email first."}), 401
+        return jsonify({"error": "Sign in with your verified KNOWME Agent account email first."}), 401
     try:
         task_id = str(uuid.UUID(task_id))
     except (ValueError, TypeError, AttributeError):
@@ -1296,7 +1334,7 @@ def agent_task_cancel(task_id: str):
     """Cancel one owned internal task and prevent any later tool side effects."""
     identity = _require_identity()
     if identity is None:
-        return jsonify({"error": "Sign in with your verified KNOWME project email first."}), 401
+        return jsonify({"error": "Sign in with your verified KNOWME Agent account email first."}), 401
     try:
         task_id = str(uuid.UUID(task_id))
     except (ValueError, TypeError, AttributeError):
@@ -1416,7 +1454,7 @@ def verify_project_email(token: str):
             claim = db.scalar(select(ProjectEmailClaim).where(ProjectEmailClaim.token_hash == token_digest(token)))
             if claim is None or claim.consumed_at is not None or as_utc(claim.expires_at) <= utcnow():
                 return _localized_oauth_message(
-                    title_key="aiConnections.verifyProjectTitle", title="Confirm your email",
+                    title_key="aiConnections.verifyProjectTitle", title="Confirm your Agent email",
                     message_key="aiConnections.invalidVerifyLink",
                     message="This verification link is invalid, expired or already used.", status=400,
                 )
@@ -1425,17 +1463,40 @@ def verify_project_email(token: str):
         response.headers["Cache-Control"] = "no-store"
         response.headers["Referrer-Policy"] = "no-referrer"
         return response
+
+    # Remember which browser-session project proof this one-time token consumes.
+    from .models import ProjectEmailClaim
+    with SessionLocal() as db:
+        claim = db.scalar(select(ProjectEmailClaim).where(ProjectEmailClaim.token_hash == token_digest(token)))
+        claimed_project_id = claim.project_request_id if claim is not None else None
+
     try:
         identity = consume_project_claim(token)
     except ClaimError:
         return _localized_oauth_message(
-            title_key="aiConnections.verifyProjectTitle", title="Confirm your email",
+            title_key="aiConnections.verifyProjectTitle", title="Confirm your Agent email",
             message_key="aiConnections.invalidVerifyLink",
             message="This verification link is invalid, expired or already used.", status=400,
         )
+
     session["agent_identity_id"] = identity.id
+    if claimed_project_id is not None:
+        remaining = session.get("agent_claimable_project_ids", {})
+        if isinstance(remaining, dict):
+            remaining.pop(str(claimed_project_id), None)
+            if remaining:
+                session["agent_claimable_project_ids"] = remaining
+            else:
+                session.pop("agent_claimable_project_ids", None)
     session.permanent = True
-    response = redirect(url_for("integrations.integrations_home"))
+
+    # When verification was started by an external MCP client's OAuth flow,
+    # continue that same authorization instead of forcing the user to restart.
+    pending_oauth = session.get("agent_pending_oauth")
+    if isinstance(pending_oauth, dict) and pending_oauth.get("client_id"):
+        response = redirect(url_for("integrations.oauth_authorize", **pending_oauth))
+    else:
+        response = redirect(url_for("integrations.integrations_home"))
     response.headers["Cache-Control"] = "no-store"
     response.headers["Referrer-Policy"] = "no-referrer"
     return response
@@ -1443,7 +1504,13 @@ def verify_project_email(token: str):
 
 @bp.post("/integrations/request-project-claim")
 def request_project_claim():
-    """Fallback/manual claim request; Start Project should call the hook directly."""
+    """Email an Agent verification link to the address entered by the user.
+
+    A different address from ProjectRequest.email is accepted only when this
+    signed browser session contains the project proof created immediately after
+    that same browser successfully submitted the project. Legacy projects may
+    still be claimed with their original contact email.
+    """
     raw_id = request.form.get("project_request_id", "")
     email_input = request.form.get("email", "")
     try:
@@ -1451,32 +1518,53 @@ def request_project_claim():
         email = normalize_email(email_input)
     except (ValueError, TypeError):
         return _localized_oauth_message(
-            title_key="aiConnections.verifyProjectTitle", title="Confirm your email",
+            title_key="aiConnections.verifyProjectTitle", title="Confirm your Agent email",
             message_key="aiConnections.invalidProjectClaim",
-            message="Enter a valid project request and email address.", status=400,
+            message="Enter a valid project request and Agent email address.", status=400,
         )
+
+    session_owns_project = project_id in set(_session_claimable_project_ids())
     with SessionLocal() as db:
         project = db.get(ProjectRequest, project_id)
-        if project is None or normalize_email(project.email) != email:
-            # Use the same response to avoid confirming whether an id/email pair exists.
+        try:
+            legacy_contact_match = bool(
+                project is not None
+                and normalize_email(project.email) == email
+            )
+        except ValueError:
+            legacy_contact_match = False
+        if project is None or not (session_owns_project or legacy_contact_match):
+            # Keep the response generic to avoid exposing project IDs or contact addresses.
             return _localized_oauth_message(
                 title_key="aiConnections.emailSentTitle", title="Check your email",
                 message_key="aiConnections.claimRequestGeneric",
-                message="If the project and email match, a verification message will be sent.",
+                message="If you are authorized to connect this project, a verification message will be sent to the email you entered.",
             )
+
     try:
-        send_project_claim_invitation(project_id, language=request.form.get("language", "en"))
+        send_project_claim_invitation(
+            project_id,
+            recipient_email=email,
+            language=request.form.get("language", "en"),
+        )
     except EmailDeliveryUnavailable:
-        current_app.logger.warning("Project claim email could not be delivered")
+        current_app.logger.warning("Agent verification email could not be delivered")
         return _localized_oauth_message(
             title_key="aiConnections.emailSentTitle", title="Check your email",
             message_key="aiConnections.claimEmailUnavailable",
-            message="Email delivery is temporarily unavailable. Please contact KNOWME Studio.", status=503,
+            message="Email delivery is temporarily unavailable. Please try again later.", status=503,
         )
+    except ClaimError:
+        return _localized_oauth_message(
+            title_key="aiConnections.emailSentTitle", title="Check your email",
+            message_key="aiConnections.claimRequestGeneric",
+            message="If you are authorized to connect this project, a verification message will be sent to the email you entered.",
+        )
+
     return _localized_oauth_message(
         title_key="aiConnections.emailSentTitle", title="Check your email",
         message_key="aiConnections.claimRequestGeneric",
-        message="If the project and email match, a verification message will be sent.",
+        message="A verification message has been sent to the email address you entered, if the project connection request is eligible.",
     )
 
 
@@ -1503,7 +1591,11 @@ def request_project_claims_by_email():
             ).all()
         for project_id in project_ids:
             try:
-                send_project_claim_invitation(int(project_id), language=request.form.get("language", "en"))
+                send_project_claim_invitation(
+                    int(project_id),
+                    recipient_email=email,
+                    language=request.form.get("language", "en"),
+                )
             except EmailDeliveryUnavailable:
                 current_app.logger.warning("A project ownership email could not be delivered")
                 break
@@ -1517,8 +1609,8 @@ def request_project_claims_by_email():
     flash({
         "key": "aiConnections.flashClaimSent",
         "fallback": (
-            "If this email belongs to one or more KNOWME project requests, "
-            "a project verification message will be sent. Check your inbox and spam folder."
+            "If this is the original contact email for one or more KNOWME project requests, "
+            "the Agent verification link will be sent to this address. Check your inbox and spam folder."
         ),
     }, "success")
     selected_client = request.form.get("client", "").strip().lower()
@@ -1548,6 +1640,7 @@ def integrations_home():
             "ai_connections_setup.html",
             identity=None,
             agent_enabled=True,
+            claimable_projects=_session_claimable_projects(),
             projects=[],
             connections=[],
             mcp_url=settings.mcp_resource_url,
@@ -1776,6 +1869,7 @@ def integrations_home():
         "ai_connections_setup.html",
         identity=identity,
         agent_enabled=True,
+        claimable_projects=_session_claimable_projects(),
         projects=projects,
         connections=connections,
         mcp_url=settings.mcp_resource_url,
@@ -2426,6 +2520,10 @@ def revoke_project_grant(project_id: int):
         if grant is None:
             abort(404)
         grant.revoked_at = now
+        _cancel_internal_agent_jobs(
+            db, identity_id=identity["id"], project_id=project_id,
+            reason="PERMISSION_REVOKED",
+        )
         db.execute(update(OAuthAccessToken).where(
             OAuthAccessToken.identity_id == identity["id"],
             OAuthAccessToken.project_request_id == project_id,

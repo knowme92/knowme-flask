@@ -3,10 +3,16 @@
 from __future__ import annotations
 
 import os
+import sys
 import ipaddress
 from urllib.parse import urlsplit
 
 from dotenv import load_dotenv
+
+if os.getenv("KNOWME_TESTING") == "1" or any(
+    module_name in sys.modules for module_name in ("pytest", "unittest")
+):
+    os.environ["PYTHON_DOTENV_DISABLED"] = "1"
 
 load_dotenv()
 
@@ -94,6 +100,36 @@ def _allowed_origins() -> tuple[str, ...]:
 
 
 KNOWME_MCP_ALLOWED_ORIGINS = _allowed_origins()
+
+# Keep this value aligned with KNOWME_AGENT_SCOPES on the Flask OAuth service.
+# The initial OAuth challenge must advertise every scope needed by the tools,
+# otherwise a client can connect successfully but receive read-only tokens.
+_MCP_OAUTH_SCOPE_ALLOWLIST = {
+    "projects:read", "sites:read", "sites:write", "assets:read",
+    "assets:write", "preview:read", "publish:request", "offline_access",
+}
+KNOWME_MCP_OAUTH_SCOPES = tuple(dict.fromkeys(
+    item.strip()
+    for item in os.getenv(
+        "KNOWME_AGENT_SCOPES",
+        "projects:read,sites:read,sites:write,assets:read,assets:write,publish:request,offline_access",
+    ).split(",")
+    if item.strip()
+))
+_REQUIRED_MCP_TOOL_SCOPES = {
+    "projects:read", "sites:read", "sites:write", "assets:read",
+    "assets:write", "publish:request", "offline_access",
+}
+if (
+    not KNOWME_MCP_OAUTH_SCOPES
+    or not _REQUIRED_MCP_TOOL_SCOPES.issubset(KNOWME_MCP_OAUTH_SCOPES)
+    or not set(KNOWME_MCP_OAUTH_SCOPES).issubset(_MCP_OAUTH_SCOPE_ALLOWLIST)
+):
+    raise RuntimeError(
+        "KNOWME_AGENT_SCOPES must include the scopes used by the published MCP tools "
+        "(projects:read, sites:read, sites:write, assets:read, assets:write, "
+        "publish:request, offline_access) and contain only supported MCP scopes"
+    )
 
 if len(KNOWME_INTERNAL_API_SECRET) < 32 and (os.getenv("APP_ENV", "").lower() == "production" or os.getenv("RENDER", "").lower() == "true"):
     raise RuntimeError("KNOWME_INTERNAL_API_SECRET must contain at least 32 characters")

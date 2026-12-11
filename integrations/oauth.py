@@ -40,19 +40,93 @@ bp = Blueprint("integrations", __name__)
 _CIMD_CACHE: dict[str, tuple[float, dict]] = {}
 _CIMD_CACHE_LOCK = threading.Lock()
 
-LOGIN_TEMPLATE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><title data-i18n="aiConnections.oauthLoginTitle">Connect your AI to KNOWME</title><style>body{font-family:Arial,sans-serif;background:#0b1220;color:#eaf1fb;display:grid;min-height:100vh;place-items:center;margin:0}.card{width:min(92vw,520px);background:#151f30;border:1px solid #30415a;border-radius:18px;padding:28px;box-sizing:border-box}input,button{width:100%;box-sizing:border-box;padding:13px;border-radius:9px;margin-top:12px}input{background:#0d1727;border:1px solid #40536d;color:white}button{border:0;background:#367fd0;color:white;font-weight:700;cursor:pointer}.muted{color:#adbdcf;font-size:13px;line-height:1.6}.error{color:#ffb5b5}.language-switcher{position:fixed;top:16px;right:16px;display:flex;gap:6px}.lang-btn{width:auto;margin:0;padding:8px 10px;background:#24364f}</style></head><body><nav class="language-switcher" aria-label="Language selection" data-i18n-aria-label="aiConnections.languageSelection"><button type="button" class="lang-btn" data-lang="en">EN</button><button type="button" class="lang-btn" data-lang="ru">RU</button><button type="button" class="lang-btn" data-lang="hy">HY</button></nav><main class="card"><h1 data-i18n="aiConnections.oauthLoginTitle">Connect your AI to KNOWME</h1><p class="muted" data-i18n="aiConnections.oauthLoginLead">Enter the verified email address used for your KNOWME project. We will send a one-time sign-in link. No password is required.</p>{% if message %}<p class="error" data-i18n="{{ message_key }}">{{ message }}</p>{% endif %}<form method="post" action="{{ url_for('integrations.oauth_login_link') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="language" value="en" data-language-field><label for="email" data-i18n="aiConnections.projectEmail">Project email</label><input id="email" name="email" type="email" maxlength="254" autocomplete="email" required placeholder="you@example.com" data-i18n-placeholder="aiConnections.emailPlaceholder" data-ai-validation="email"><button type="submit" data-i18n="aiConnections.oauthSendLogin">Send sign-in link</button></form><p class="muted" data-i18n="aiConnections.verifyEmailFirst">You must first verify the email sent after submitting your Start Project request.</p></main><script src="{{ url_for('static', filename='script.js') }}?v=20261207-ai-connections-i18n-1"></script></body></html>"""
+LOGIN_TEMPLATE = """<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title data-i18n="aiConnections.oauthLoginTitle">Connect your AI to KNOWME</title>
+  <style>
+    body{font-family:Arial,sans-serif;background:#0b1220;color:#eaf1fb;display:grid;min-height:100vh;place-items:center;margin:0;padding:24px;box-sizing:border-box}
+    .card{width:min(94vw,620px);background:#151f30;border:1px solid #30415a;border-radius:18px;padding:28px;box-sizing:border-box}
+    input,button,select{width:100%;box-sizing:border-box;padding:13px;border-radius:9px;margin-top:12px}
+    input,select{background:#0d1727;border:1px solid #40536d;color:white}
+    button{border:0;background:#367fd0;color:white;font-weight:700;cursor:pointer}
+    .muted{color:#adbdcf;font-size:13px;line-height:1.6}.error{color:#ffb5b5}
+    .section{border-top:1px solid #30415a;margin-top:24px;padding-top:20px}
+    .language-switcher{position:fixed;top:16px;right:16px;display:flex;gap:6px}
+    .lang-btn{width:auto;margin:0;padding:8px 10px;background:#24364f}
+  </style>
+</head>
+<body>
+  <nav class="language-switcher" aria-label="Language selection" data-i18n-aria-label="aiConnections.languageSelection">
+    <button type="button" class="lang-btn" data-lang="en">EN</button>
+    <button type="button" class="lang-btn" data-lang="ru">RU</button>
+    <button type="button" class="lang-btn" data-lang="hy">HY</button>
+  </nav>
+  <main class="card">
+    <h1 data-i18n="aiConnections.oauthLoginTitle">Connect your AI to KNOWME</h1>
+    {% if message %}<p class="error" data-i18n="{{ message_key }}">{{ message }}</p>{% endif %}
 
-LOGIN_VERIFY_TEMPLATE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><title data-i18n="aiConnections.oauthVerifyTitle">Confirm KNOWME sign-in</title><style>body{font-family:Arial;background:#0b1220;color:#eaf1fb;padding:40px;line-height:1.6}.card{max-width:620px;margin:auto;background:#151f30;padding:28px;border-radius:16px;border:1px solid #30415a}button{padding:12px 18px;background:#367fd0;color:#fff;border:0;border-radius:8px;font-weight:700;cursor:pointer}.language-switcher{position:fixed;top:16px;right:16px;display:flex;gap:6px}.lang-btn{width:auto;margin:0;padding:8px 10px;background:#24364f}</style></head><body><nav class="language-switcher" aria-label="Language selection" data-i18n-aria-label="aiConnections.languageSelection"><button type="button" class="lang-btn" data-lang="en">EN</button><button type="button" class="lang-btn" data-lang="ru">RU</button><button type="button" class="lang-btn" data-lang="hy">HY</button></nav><main class="card"><h1 data-i18n="aiConnections.oauthVerifyTitle">Confirm sign-in</h1><p data-i18n="aiConnections.oauthVerifyLead">Click below to finish signing in to KNOWME Studio. This step prevents link scanners from consuming your one-time sign-in link.</p><form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" data-i18n="aiConnections.continueKnowme">Continue to KNOWME</button></form></main><script src="{{ url_for('static', filename='script.js') }}?v=20261207-ai-connections-i18n-1"></script></body></html>"""
+    {% if claimable_projects %}
+    <section class="section">
+      <h2 data-i18n="aiConnections.newProjectClaimHeading">Connect a project with a separate Agent email</h2>
+      <p class="muted" data-i18n="aiConnections.newProjectClaimLead">Choose the project you just submitted and enter the email where you want to receive the verification link. This can be different from the project's contact email.</p>
+      <form method="post" action="{{ url_for('integrations.request_project_claim') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="language" value="en" data-language-field>
+        <label for="claim-project" data-i18n="aiConnections.claimProjectLabel">Project</label>
+        <select id="claim-project" name="project_request_id" required>
+          {% for item in claimable_projects %}
+            <option value="{{ item.id }}">Project #{{ item.id }} — {{ item.website_type }} / {{ item.design_style }}</option>
+          {% endfor %}
+        </select>
+        <label for="agent-email" data-i18n="aiConnections.agentAccountEmail">Agent account email</label>
+        <input id="agent-email" name="email" type="email" maxlength="254" autocomplete="email" required placeholder="you@example.com" data-i18n-placeholder="aiConnections.emailPlaceholder" data-ai-validation="email">
+        <button type="submit" data-i18n="aiConnections.sendAgentVerification">Send verification to this email</button>
+      </form>
+    </section>
+    {% endif %}
 
-CONSENT_TEMPLATE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><title data-i18n="aiConnections.oauthConsentTitle">Authorize AI Agent — KNOWME</title><style>body{font-family:Arial,sans-serif;background:#0b1220;color:#eaf1fb;display:grid;min-height:100vh;place-items:center;margin:0}.card{width:min(94vw,640px);background:#151f30;border:1px solid #30415a;border-radius:18px;padding:28px;box-sizing:border-box}select,button{width:100%;box-sizing:border-box;padding:12px;border-radius:9px;margin:8px 0 16px}select{background:#0d1727;color:white;border:1px solid #40536d}button{border:0;background:#367fd0;color:white;font-weight:700;cursor:pointer}.scope{display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-bottom:1px solid #29394f}.muted{color:#adbdcf;font-size:13px;line-height:1.6}.warning{color:#fbd38d}.language-switcher{position:fixed;top:16px;right:16px;display:flex;gap:6px}.lang-btn{width:auto;margin:0;padding:8px 10px;background:#24364f}</style></head><body><nav class="language-switcher" aria-label="Language selection" data-i18n-aria-label="aiConnections.languageSelection"><button type="button" class="lang-btn" data-lang="en">EN</button><button type="button" class="lang-btn" data-lang="ru">RU</button><button type="button" class="lang-btn" data-lang="hy">HY</button></nav><main class="card"><h1 data-i18n="aiConnections.authorizeClient" data-i18n-params='{ "client": "{{ client.client_name }}" }'>Authorize {{ client.client_name }}</h1><p class="muted" data-i18n="aiConnections.authorizeLead">This external AI client is requesting access to one KNOWME project. Choose the project and approve only the permissions you want to grant.</p><form method="post" action="{{ url_for('integrations.oauth_authorize_decision') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><label for="project_id" data-i18n="aiConnections.chooseProject">Project</label><select name="project_id" id="project_id" required>{% for item in projects %}<option value="{{ item.project_request_id }}" data-i18n="aiConnections.projectOption" data-i18n-params='{ "id": {{ item.project_request_id }}, "type": "{{ item.website_type }}", "style": "{{ item.design_style }}" }'>Project request #{{ item.project_request_id }} — {{ item.website_type }} / {{ item.design_style }}</option>{% endfor %}</select><h3 data-i18n="aiConnections.requestedPermissions">Requested permissions</h3>{% for scope in requested_scopes %}<label class="scope"><input type="checkbox" name="scope" value="{{ scope }}" checked> <span><strong>{{ scope }}</strong> <span data-i18n="aiConnections.scopes.{{ scope }}"></span></span></label>{% endfor %}<p class="muted warning" data-i18n="aiConnections.permissionWarning">Do not approve permissions you do not understand. You can revoke the connection later from KNOWME Integrations.</p><button type="submit" data-i18n="aiConnections.approvePermissions">Approve selected permissions</button></form></main><script src="{{ url_for('static', filename='script.js') }}?v=20261207-ai-connections-i18n-1"></script></body></html>"""
+    <section class="section">
+      <h2 data-i18n="aiConnections.existingAgentHeading">Already have a KNOWME Agent account?</h2>
+      <p class="muted" data-i18n="aiConnections.oauthLoginLead">Enter the email address for your KNOWME Agent account. It can be different from your project's contact email.</p>
+      <form method="post" action="{{ url_for('integrations.oauth_login_link') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="language" value="en" data-language-field>
+        <label for="login-email" data-i18n="aiConnections.agentAccountEmail">Agent account email</label>
+        <input id="login-email" name="email" type="email" maxlength="254" autocomplete="email" required placeholder="you@example.com" data-i18n-placeholder="aiConnections.emailPlaceholder" data-ai-validation="email">
+        <button type="submit" data-i18n="aiConnections.oauthSendLogin">Send sign-in link</button>
+      </form>
+    </section>
+
+    <section class="section">
+      <h2 data-i18n="aiConnections.legacyClaimHeading">Already submitted a project earlier?</h2>
+      <p class="muted" data-i18n="aiConnections.legacyClaimLead">For older project requests that were not submitted in this browser session, enter the original project contact email. After ownership is verified, you can use that email as your Agent account address.</p>
+      <form method="post" action="{{ url_for('integrations.request_project_claims_by_email') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="language" value="en" data-language-field>
+        <label for="legacy-project-email" data-i18n="aiConnections.claimEmailLabel">Original project contact email</label>
+        <input id="legacy-project-email" name="email" type="email" maxlength="254" autocomplete="email" required placeholder="you@example.com" data-i18n-placeholder="aiConnections.emailPlaceholder" data-ai-validation="email">
+        <button type="submit" data-i18n="aiConnections.sendClaimLink">Send project verification link</button>
+      </form>
+    </section>
+  </main>
+  <script src="{{ url_for('static', filename='script.js') }}?v=20261210-agent-email-decoupled-1"></script>
+</body>
+</html>"""
+
+LOGIN_VERIFY_TEMPLATE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><title data-i18n="aiConnections.oauthVerifyTitle">Confirm KNOWME sign-in</title><style>body{font-family:Arial;background:#0b1220;color:#eaf1fb;padding:40px;line-height:1.6}.card{max-width:620px;margin:auto;background:#151f30;padding:28px;border-radius:16px;border:1px solid #30415a}button{padding:12px 18px;background:#367fd0;color:#fff;border:0;border-radius:8px;font-weight:700;cursor:pointer}.language-switcher{position:fixed;top:16px;right:16px;display:flex;gap:6px}.lang-btn{width:auto;margin:0;padding:8px 10px;background:#24364f}</style></head><body><nav class="language-switcher" aria-label="Language selection" data-i18n-aria-label="aiConnections.languageSelection"><button type="button" class="lang-btn" data-lang="en">EN</button><button type="button" class="lang-btn" data-lang="ru">RU</button><button type="button" class="lang-btn" data-lang="hy">HY</button></nav><main class="card"><h1 data-i18n="aiConnections.oauthVerifyTitle">Confirm sign-in</h1><p data-i18n="aiConnections.oauthVerifyLead">Click below to finish signing in to KNOWME Studio. This step prevents link scanners from consuming your one-time sign-in link.</p><form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" data-i18n="aiConnections.continueKnowme">Continue to KNOWME</button></form></main><script src="{{ url_for('static', filename='script.js') }}?v=20261210-agent-email-decoupled-2"></script></body></html>"""
+
+CONSENT_TEMPLATE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><title data-i18n="aiConnections.oauthConsentTitle">Authorize AI Agent — KNOWME</title><style>body{font-family:Arial,sans-serif;background:#0b1220;color:#eaf1fb;display:grid;min-height:100vh;place-items:center;margin:0}.card{width:min(94vw,640px);background:#151f30;border:1px solid #30415a;border-radius:18px;padding:28px;box-sizing:border-box}select,button{width:100%;box-sizing:border-box;padding:12px;border-radius:9px;margin:8px 0 16px}select{background:#0d1727;color:white;border:1px solid #40536d}button{border:0;background:#367fd0;color:white;font-weight:700;cursor:pointer}.scope{display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-bottom:1px solid #29394f}.muted{color:#adbdcf;font-size:13px;line-height:1.6}.warning{color:#fbd38d}.language-switcher{position:fixed;top:16px;right:16px;display:flex;gap:6px}.lang-btn{width:auto;margin:0;padding:8px 10px;background:#24364f}</style></head><body><nav class="language-switcher" aria-label="Language selection" data-i18n-aria-label="aiConnections.languageSelection"><button type="button" class="lang-btn" data-lang="en">EN</button><button type="button" class="lang-btn" data-lang="ru">RU</button><button type="button" class="lang-btn" data-lang="hy">HY</button></nav><main class="card"><h1 data-i18n="aiConnections.authorizeClient" data-i18n-params='{ "client": "{{ client.client_name }}" }'>Authorize {{ client.client_name }}</h1><p class="muted" data-i18n="aiConnections.authorizeLead">This external AI client is requesting access to one KNOWME project. Choose the project and approve only the permissions you want to grant.</p><form method="post" action="{{ url_for('integrations.oauth_authorize_decision') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><label for="project_id" data-i18n="aiConnections.chooseProject">Project</label><select name="project_id" id="project_id" required>{% for item in projects %}<option value="{{ item.project_request_id }}" data-i18n="aiConnections.projectOption" data-i18n-params='{ "id": {{ item.project_request_id }}, "type": "{{ item.website_type }}", "style": "{{ item.design_style }}" }'>Project request #{{ item.project_request_id }} — {{ item.website_type }} / {{ item.design_style }}</option>{% endfor %}</select><h3 data-i18n="aiConnections.requestedPermissions">Requested permissions</h3>{% for scope in requested_scopes %}<label class="scope"><input type="checkbox" name="scope" value="{{ scope }}" checked> <span><strong>{{ scope }}</strong> <span data-i18n="aiConnections.scopes.{{ scope }}"></span></span></label>{% endfor %}<p class="muted warning" data-i18n="aiConnections.permissionWarning">Do not approve permissions you do not understand. You can revoke the connection later from KNOWME Integrations.</p><button type="submit" data-i18n="aiConnections.approvePermissions">Approve selected permissions</button></form></main><script src="{{ url_for('static', filename='script.js') }}?v=20261210-agent-email-decoupled-2"></script></body></html>"""
 
 
-OAUTH_MESSAGE_TEMPLATE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><title data-i18n="{{ title_key }}">{{ title }}</title><style>body{font-family:Arial,sans-serif;background:#0b1220;color:#eaf1fb;display:grid;min-height:100vh;place-items:center;margin:0}.card{width:min(92vw,620px);background:#151f30;border:1px solid #30415a;border-radius:18px;padding:28px;box-sizing:border-box}.muted{color:#adbdcf;font-size:15px;line-height:1.6}.language-switcher{position:fixed;top:16px;right:16px;display:flex;gap:6px}.lang-btn{width:auto;margin:0;padding:8px 10px;background:#24364f;color:white;border:0;border-radius:8px}</style></head><body><nav class="language-switcher" aria-label="Language selection" data-i18n-aria-label="aiConnections.languageSelection"><button type="button" class="lang-btn" data-lang="en">EN</button><button type="button" class="lang-btn" data-lang="ru">RU</button><button type="button" class="lang-btn" data-lang="hy">HY</button></nav><main class="card"><h1 data-i18n="{{ title_key }}">{{ title }}</h1><p class="muted" data-i18n="{{ message_key }}">{{ message }}</p>{% if detail_key %}<p class="muted" data-i18n="{{ detail_key }}">{{ detail }}</p>{% endif %}{% if link_url %}<a href="{{ link_url }}" data-i18n="{{ link_key }}">{{ link_label }}</a>{% endif %}</main><script src="{{ url_for('static', filename='script.js') }}?v=20261207-ai-connections-i18n-1"></script></body></html>"""
+OAUTH_MESSAGE_TEMPLATE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><title data-i18n="{{ title_key }}">{{ title }}</title><style>body{font-family:Arial,sans-serif;background:#0b1220;color:#eaf1fb;display:grid;min-height:100vh;place-items:center;margin:0}.card{width:min(92vw,620px);background:#151f30;border:1px solid #30415a;border-radius:18px;padding:28px;box-sizing:border-box}.muted{color:#adbdcf;font-size:15px;line-height:1.6}.language-switcher{position:fixed;top:16px;right:16px;display:flex;gap:6px}.lang-btn{width:auto;margin:0;padding:8px 10px;background:#24364f;color:white;border:0;border-radius:8px}</style></head><body><nav class="language-switcher" aria-label="Language selection" data-i18n-aria-label="aiConnections.languageSelection"><button type="button" class="lang-btn" data-lang="en">EN</button><button type="button" class="lang-btn" data-lang="ru">RU</button><button type="button" class="lang-btn" data-lang="hy">HY</button></nav><main class="card"><h1 data-i18n="{{ title_key }}">{{ title }}</h1><p class="muted" data-i18n="{{ message_key }}">{{ message }}</p>{% if detail_key %}<p class="muted" data-i18n="{{ detail_key }}">{{ detail }}</p>{% endif %}{% if link_url %}<a href="{{ link_url }}" data-i18n="{{ link_key }}">{{ link_label }}</a>{% endif %}</main><script src="{{ url_for('static', filename='script.js') }}?v=20261210-agent-email-decoupled-2"></script></body></html>"""
 
 
 CONSENT_TEMPLATE = CONSENT_TEMPLATE.replace(
     "</title><style>",
-    "</title><link rel=\"stylesheet\" href=\"{{ url_for('static', filename='start-project-ai-builder.css') }}?v=20261209-agent-wizard-1\"><style>",
+    "</title><link rel=\"stylesheet\" href=\"{{ url_for('static', filename='start-project-ai-builder.css') }}?v=20261210-agent-email-decoupled-2\"><style>",
     1,
 ).replace('<main class="card">', '<main class="card kn-oauth-consent">', 1)
 CONSENT_TEMPLATE = CONSENT_TEMPLATE.replace(
@@ -71,7 +145,7 @@ CONSENT_TEMPLATE = CONSENT_TEMPLATE.replace(
     '<button type="submit" data-i18n="aiConnections.approvePermissions">Approve selected permissions</button>',
     '<div class="kn-oauth-actions"><button type="submit" name="decision" value="deny" class="kn-oauth-deny" data-i18n="aiConnections.denyPermissions">Deny request</button><button type="submit" name="decision" value="approve" data-i18n="aiConnections.approvePermissions">Approve selected permissions</button></div>',
     1,
-).replace('?v=20261207-ai-connections-i18n-1', '?v=20261209-agent-wizard-1', 1)
+).replace('?v=20261210-agent-email-decoupled-2', '?v=20261210-agent-email-decoupled-2', 1)
 
 
 def _oauth_error(error: str, description: str = "", status: int = 400):
@@ -104,6 +178,48 @@ def _localized_oauth_message(*, title_key: str, title: str, message_key: str, me
     response.headers["Cache-Control"] = "no-store"
     response.headers["Referrer-Policy"] = "no-referrer"
     return response
+
+
+
+def _session_claimable_project_ids() -> list[int]:
+    """Return unexpired project IDs signed into the current browser session."""
+    raw_projects = session.get("agent_claimable_project_ids", {})
+    if not isinstance(raw_projects, dict):
+        return []
+    now_epoch = int(time.time())
+    result = []
+    for raw_id, raw_issued_at in raw_projects.items():
+        try:
+            project_id = int(raw_id)
+            issued_at = int(raw_issued_at)
+        except (TypeError, ValueError):
+            continue
+        age_seconds = now_epoch - issued_at
+        if project_id > 0 and 0 <= age_seconds <= 24 * 60 * 60 and project_id not in result:
+            result.append(project_id)
+    return result[-10:]
+
+
+def _session_claimable_projects() -> list[dict]:
+    """Load minimal display details for projects owned by this browser session."""
+    project_ids = _session_claimable_project_ids()
+    if not project_ids:
+        return []
+    from models import ProjectRequest
+
+    with SessionLocal() as db:
+        rows = db.scalars(
+            select(ProjectRequest).where(ProjectRequest.id.in_(project_ids))
+        ).all()
+    by_id = {row.id: row for row in rows}
+    return [
+        {
+            "id": project_id,
+            "website_type": by_id[project_id].website_type,
+            "design_style": by_id[project_id].design_style,
+        }
+        for project_id in project_ids if project_id in by_id
+    ]
 
 
 def _get_identity():
@@ -468,7 +584,12 @@ def oauth_authorize():
     session["agent_pending_oauth"] = pending
     identity = _get_identity()
     if identity is None:
-        return render_template_string(LOGIN_TEMPLATE, message=None, message_key="")
+        return render_template_string(
+            LOGIN_TEMPLATE,
+            message=None,
+            message_key="",
+            claimable_projects=_session_claimable_projects(),
+        )
 
     with SessionLocal() as db:
         grants = db.scalars(
@@ -490,9 +611,9 @@ def oauth_authorize():
     if not project_rows:
         return _localized_oauth_message(
             title_key="aiConnections.noVerifiedProject",
-            title="No verified project is connected to this email.",
+            title="No KNOWME project is connected to this Agent account.",
             message_key="aiConnections.verifyThenStart",
-            message="Submit a Start Project request and verify its email first.",
+            message="Submit a Start Project request, then verify the Agent email you want to use for that project.",
             status=403,
             link_url=f"{settings.site_url}/start-project",
             link_key="aiConnections.startProject",
@@ -533,13 +654,14 @@ def oauth_login_link():
             LOGIN_TEMPLATE,
             message="Email delivery is temporarily unavailable. Please try again later.",
             message_key="aiConnections.oauthLoginDeliveryError",
+            claimable_projects=_session_claimable_projects(),
         ), 503
     # Generic response prevents account/email enumeration.
     return _localized_oauth_message(
         title_key="aiConnections.emailSentTitle",
         title="Check your email",
         message_key="aiConnections.emailSentBody",
-        message="If this email belongs to a verified KNOWME project, a one-time sign-in link has been sent.",
+        message="If this email belongs to a verified KNOWME Agent account, a one-time sign-in link has been sent.",
     )
 
 
@@ -585,7 +707,7 @@ def oauth_authorize_decision():
     pending = _pending_oauth_args()
     identity = _get_identity()
     if pending is None or identity is None:
-        return _oauth_error("access_denied", "Please verify your project email again", 403)
+        return _oauth_error("access_denied", "Please verify your KNOWME Agent account again", 403)
     try:
         client, requested_scopes = _validate_authorize_request(pending)
     except ValueError as exc:

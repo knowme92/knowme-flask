@@ -27,21 +27,34 @@ class ClaimError(ValueError):
     pass
 
 
-def send_project_claim_invitation(project_request_id: int, language: str = "en") -> bool:
-    """Create and email a one-time claim link for a newly submitted project.
+def send_project_claim_invitation(
+    project_request_id: int,
+    recipient_email: str,
+    language: str = "en",
+) -> bool:
+    """Send a project-scoped Agent verification link to the email the user entered.
 
-    Call this after the ProjectRequest transaction commits. A delivery failure
-    must not roll back the user's existing Start Project submission.
+    The destination address is deliberately independent of ``ProjectRequest.email``.
+    The caller must prove project ownership either with the signed browser-session
+    proof issued immediately after a successful Start Project submission, or by
+    matching the legacy project's original contact email.
     """
     if os.getenv("KNOWME_EXTERNAL_AGENTS_ENABLED", "false").strip().lower() not in {"1", "true", "yes", "on"}:
         return False
+    try:
+        email = normalize_email(recipient_email)
+        project_id = int(project_request_id)
+    except (TypeError, ValueError):
+        raise ClaimError("A valid project and Agent email address are required") from None
+    if project_id < 1:
+        raise ClaimError("A valid project and Agent email address are required")
+
     raw_token = random_token(40)
     now = utcnow()
     with SessionLocal() as db:
-        project = db.get(ProjectRequest, int(project_request_id))
+        project = db.get(ProjectRequest, project_id)
         if project is None:
             raise ClaimError("Project request was not found")
-        email = normalize_email(project.email)
         claim = ProjectEmailClaim(
             project_request_id=project.id,
             email_normalized=email,
@@ -52,7 +65,7 @@ def send_project_claim_invitation(project_request_id: int, language: str = "en")
         db.commit()
 
     try:
-        send_project_claim_email(email, raw_token, int(project_request_id), language=language)
+        send_project_claim_email(email, raw_token, project_id, language=language)
     except Exception:
         with SessionLocal() as db:
             row = db.scalar(select(ProjectEmailClaim).where(ProjectEmailClaim.token_hash == token_digest(raw_token)))
@@ -77,15 +90,18 @@ def consume_project_claim(raw_token: str) -> AgentIdentity:
         if claim is None or claim.consumed_at is not None or as_utc(claim.expires_at) <= now:
             raise ClaimError("The verification link is invalid or expired")
         project = db.get(ProjectRequest, claim.project_request_id)
-        if project is None or normalize_email(project.email) != claim.email_normalized:
-            raise ClaimError("The project email no longer matches this verification link")
+        if project is None:
+            raise ClaimError("The linked project is no longer available")
 
+        # ``claim.email_normalized`` is the separately verified Agent account
+        # address chosen by the user. It is intentionally not compared with
+        # ProjectRequest.email, which remains only the project's contact email.
         identity = db.scalar(
             select(AgentIdentity).where(AgentIdentity.email_normalized == claim.email_normalized)
         )
         if identity is None:
             identity = AgentIdentity(
-                email=project.email.strip(),
+                email=claim.email_normalized,
                 email_normalized=claim.email_normalized,
                 email_verified_at=now,
             )

@@ -6089,3 +6089,208 @@ body.kn-ai-menu-is-open { overflow: hidden; overscroll-behavior: none; }
     .kn-agent-wizard::backdrop { backdrop-filter: none; -webkit-backdrop-filter: none; }
     .kn-agent-manager .kn-agent-hub { box-shadow: none; }
 }
+
+
+/* KNOWME Agent Manager — refined glass surfaces, accessible controls and a
+   restrained 3D hub treatment. The existing Three.js canvas remains the scene. */
+.kn-agent-manager {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    background:
+        radial-gradient(ellipse at 4% 100%, rgba(40, 102, 158, .12), transparent 34%),
+        radial-gradient(ellipse at 88% 2%, rgba(105, 91, 194, .16), transparent 38%),
+        linear-gradient(145deg, rgba(8, 18, 32, .985), rgba(13, 25, 43, .97) 54%, rgba(15, 24, 42, .985));
+    border-color: rgba(130, 183, 231, .24);
+    box-shadow: 0 28px 84px rgba(1, 7, 18, .4), inset 0 1px rgba(255,255,255,.055);
+}
+.kn-agent-manager::before {
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    border-radius: inherit;
+    background-image: linear-gradient(rgba(168, 202, 232, .025) 1px, transparent 1px), linear-gradient(90deg, rgba(168, 202, 232, .025) 1px, transparent 1px);
+    background-size: 34px 34px;
+    content: "";
+    mask-image: linear-gradient(135deg, black, transparent 78%);
+    pointer-events: none;
+}
+.kn-agent-manager-head { position: relative; }
+.kn-agent-manager-head h2 {
+    max-width: 18ch;
+    text-wrap: balance;
+    background: linear-gradient(100deg, #fff 4%, #d9edff 54%, #a9c9f3 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+}
+.kn-agent-manager-head p:last-child { max-width: 68ch; }
+.kn-agent-hub {
+    isolation: isolate;
+    border-color: rgba(133, 191, 245, .3);
+    background: radial-gradient(circle at 50% 45%, rgba(65, 135, 208, .2), rgba(11, 24, 43, .16) 58%, rgba(8, 17, 31, .04) 74%);
+    box-shadow: 0 0 0 8px rgba(86, 153, 213, .035), 0 0 42px rgba(66, 138, 205, .12), inset 0 0 32px rgba(102, 165, 222, .09);
+}
+.kn-agent-hub::before,
+.kn-agent-hub::after {
+    position: absolute;
+    z-index: 0;
+    inset: 8%;
+    border: 1px solid rgba(155, 203, 244, .2);
+    border-radius: 50%;
+    content: "";
+    pointer-events: none;
+}
+.kn-agent-hub::before { transform: rotateX(64deg) rotate(-24deg); }
+.kn-agent-hub::after { inset: 1%; border-style: dashed; border-color: rgba(122, 179, 231, .13); transform: rotateX(64deg) rotate(31deg); }
+.kn-agent-hub canvas { z-index: 1; }
+.kn-agent-hub > span { position: relative; z-index: 2; box-shadow: 0 0 24px rgba(92, 167, 233, .38), inset 0 1px rgba(255,255,255,.28); }
+.kn-agent-hub[data-agent-state="connected"] {
+    border-color: rgba(91, 222, 180, .55);
+    box-shadow: 0 0 0 8px rgba(67, 195, 154, .045), 0 0 46px rgba(55, 202, 156, .18), inset 0 0 30px rgba(55, 202, 156, .09);
+}
+.kn-agent-hub[data-agent-state="connection_error"] {
+    border-color: rgba(247, 126, 145, .56);
+    box-shadow: 0 0 0 8px rgba(228, 76, 107, .04), 0 0 42px rgba(228, 76, 107, .16);
+}
+.kn-agent-overview article,
+.kn-agent-manager-card,
+.kn-agent-profile-card,
+.kn-agent-external,
+.kn-agent-activity-panel {
+    border-color: rgba(139, 184, 224, .2);
+    background: linear-gradient(145deg, rgba(20, 36, 57, .82), rgba(12, 25, 43, .78));
+    box-shadow: inset 0 1px rgba(255,255,255,.035);
+}
+.kn-agent-overview article {
+    position: relative;
+    overflow: hidden;
+    transition: border-color .2s ease, background .2s ease, transform .2s ease;
+}
+.kn-agent-overview article::after {
+    position: absolute;
+    right: -18px;
+    bottom: -30px;
+    width: 72px;
+    height: 72px;
+    border: 1px solid rgba(130, 190, 237, .12);
+    border-radius: 50%;
+    content: "";
+    box-shadow: 0 0 0 8px rgba(130, 190, 237, .025), 0 0 0 17px rgba(130, 190, 237, .018);
+    pointer-events: none;
+}
+.kn-agent-overview strong { font-variant-numeric: tabular-nums; letter-spacing: -.04em; }
+.kn-agent-overview span { position: relative; z-index: 1; }
+.kn-agent-manager-card,
+.kn-agent-external,
+.kn-agent-activity-panel { backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+.kn-agent-profile-card { transition: border-color .2s ease, box-shadow .2s ease, transform .2s ease; }
+.kn-agent-profile-card:hover,
+.kn-agent-profile-card[open] {
+    border-color: rgba(126, 190, 239, .34);
+    box-shadow: 0 12px 28px rgba(1, 8, 18, .2), inset 0 1px rgba(255,255,255,.045);
+}
+.kn-agent-profile-card > summary { transition: background .2s ease; }
+.kn-agent-profile-card > summary:hover { background: rgba(93, 148, 198, .07); }
+.kn-agent-provider-grid article {
+    position: relative;
+    overflow: hidden;
+    border-color: rgba(138, 184, 224, .2);
+    background: linear-gradient(148deg, rgba(27, 47, 73, .84), rgba(13, 26, 45, .88));
+    transition: transform .2s ease, border-color .2s ease, box-shadow .2s ease, background .2s ease;
+}
+.kn-agent-provider-grid article::before {
+    position: absolute;
+    top: -42px;
+    right: -34px;
+    width: 100px;
+    height: 100px;
+    border: 1px solid rgba(156, 203, 243, .1);
+    border-radius: 50%;
+    content: "";
+    box-shadow: 0 0 0 10px rgba(156, 203, 243, .018), 0 0 0 21px rgba(156, 203, 243, .014);
+    pointer-events: none;
+}
+.kn-agent-provider-grid article > * { position: relative; z-index: 1; }
+.kn-agent-provider-grid article:hover {
+    transform: translateY(-2px);
+    border-color: rgba(135, 198, 245, .38);
+    background: linear-gradient(148deg, rgba(33, 58, 88, .92), rgba(15, 31, 53, .92));
+    box-shadow: 0 12px 26px rgba(0, 7, 18, .24), inset 0 1px rgba(255,255,255,.045);
+}
+.kn-agent-provider-grid article:focus-within,
+.kn-agent-manager button:focus-visible,
+.kn-agent-manager a:focus-visible,
+.kn-agent-config-form input:focus-visible,
+.kn-agent-config-form textarea:focus-visible,
+.kn-agent-config-form select:focus-visible,
+.kn-agent-profile-card > summary:focus-visible {
+    outline: 2px solid #9bd7ff;
+    outline-offset: 3px;
+}
+.kn-agent-provider-grid article > span[data-provider-current="connected"] {
+    box-shadow: 0 0 16px rgba(67, 195, 154, .12);
+}
+.kn-agent-endpoint-bar {
+    border-color: rgba(112, 181, 231, .28);
+    background: linear-gradient(110deg, rgba(7, 18, 33, .82), rgba(19, 35, 56, .74));
+    box-shadow: inset 0 1px rgba(255,255,255,.035);
+}
+.kn-agent-endpoint-bar code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+.kn-agent-manager .kn-agent-add-entry,
+.kn-agent-wizard-actions [data-agent-wizard-next] {
+    box-shadow: 0 8px 22px rgba(39, 112, 176, .16), inset 0 1px rgba(255,255,255,.1);
+    transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease;
+}
+.kn-agent-manager .kn-agent-add-entry:hover,
+.kn-agent-wizard-actions [data-agent-wizard-next]:hover {
+    transform: translateY(-1px);
+    border-color: rgba(166, 220, 255, .68);
+    box-shadow: 0 12px 26px rgba(39, 112, 176, .22), inset 0 1px rgba(255,255,255,.14);
+}
+.kn-agent-wizard,
+.kn-oauth-consent {
+    border-color: rgba(135, 190, 238, .28);
+    background: radial-gradient(ellipse at 90% 0%, rgba(59, 115, 177, .14), transparent 40%), linear-gradient(145deg, #101e31, #0c1728);
+    box-shadow: 0 30px 100px rgba(0, 0, 0, .52), inset 0 1px rgba(255,255,255,.06);
+}
+.kn-agent-wizard .kn-agent-server-state { overflow-wrap: anywhere; }
+.kn-agent-wizard .kn-agent-provider-guide pre { tab-size: 2; }
+@media (max-width: 900px) {
+    .kn-agent-overview { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (max-width: 700px) {
+    .kn-agent-manager { gap: 14px; }
+    .kn-agent-manager-head { min-height: 86px; }
+    .kn-agent-manager-head h2 { font-size: clamp(22px, 6vw, 30px); }
+    .kn-agent-hub { flex-basis: 78px; width: 78px; height: 78px; }
+    .kn-agent-overview { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .kn-agent-provider-grid article { min-height: 150px; }
+    .kn-agent-manager-card,
+    .kn-agent-profile-card,
+    .kn-agent-external,
+    .kn-agent-activity-panel { backdrop-filter: none; -webkit-backdrop-filter: none; }
+}
+@media (max-width: 420px) {
+    .kn-agent-manager-head { align-items: center; gap: 8px; }
+    .kn-agent-manager-head h2 { max-width: 14ch; }
+    .kn-agent-hub { flex-basis: 66px; width: 66px; height: 66px; }
+    .kn-agent-overview article { padding: 10px; }
+    .kn-agent-overview strong { font-size: 20px; }
+}
+@media (hover: none) {
+    .kn-agent-profile-card:hover,
+    .kn-agent-provider-grid article:hover,
+    .kn-agent-overview article:hover { transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .kn-agent-overview article,
+    .kn-agent-profile-card,
+    .kn-agent-profile-card > summary,
+    .kn-agent-provider-grid article,
+    .kn-agent-manager .kn-agent-add-entry,
+    .kn-agent-wizard-actions [data-agent-wizard-next] {
+        transition: none !important;
+        transform: none !important;
+    }
+}

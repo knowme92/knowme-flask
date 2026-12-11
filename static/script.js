@@ -326,6 +326,7 @@ const translations = {
             placeholder: "Ask KNOWME AI anything...",
             send: "Send message",
             hint: "AI can make mistakes. Avoid sharing passwords or sensitive information.",
+            providerNotice: "Messages are sent through OpenRouter to the selected model provider. Avoid sensitive information.",
             you: "YOU",
             thinking: "KNOWME AI is thinking...",
             error: "I couldn't get a response. Please try again.",
@@ -710,6 +711,7 @@ const translations = {
             placeholder: "Задайте вопрос KNOWME AI...",
             send: "Отправить сообщение",
             hint: "ИИ может ошибаться. Не отправляйте пароли и конфиденциальную информацию.",
+            providerNotice: "Сообщения через OpenRouter отправляются выбранному поставщику модели. Не отправляйте конфиденциальные данные.",
             you: "ВЫ",
             thinking: "KNOWME AI обрабатывает запрос...",
             error: "Не удалось получить ответ. Попробуйте ещё раз.",
@@ -1089,6 +1091,7 @@ const translations = {
             placeholder: "Հարցրեք KNOWME AI-ին...",
             send: "Ուղարկել հաղորդագրությունը",
             hint: "AI-ն կարող է սխալվել։ Մի ուղարկեք գաղտնաբառեր կամ գաղտնի տվյալներ։",
+            providerNotice: "Հաղորդագրությունները OpenRouter-ի միջոցով ուղարկվում են ընտրված մոդելի մատակարարին։ Մի ուղարկեք գաղտնի տվյալներ։",
             you: "ԴՈՒՔ",
             thinking: "KNOWME AI-ն մշակում է հարցումը...",
             error: "Չհաջողվեց ստանալ պատասխան։ Փորձեք կրկին։",
@@ -1716,8 +1719,8 @@ translations.en.aiConnections = {
         writeApproval: "Write approval policy", approvalRequired: "Ask before each write", approvalOptional: "Allow reversible draft writes", maxCalls: "Maximum tool calls per task", maxDuration: "Maximum task duration (seconds)", dailyTokens: "Daily token limit", projectContext: "Project context", conversationContext: "Conversation context", enabled: "Enabled", disabled: "Disabled", createButton: "Create agent",
         yourAgents: "Your agents", cardHint: "Edit access, permissions and agent instructions.", active: "Active", agentStatus: "Agent status", save: "Save settings", delete: "Delete agent", lastActivity: "Last activity:", noActivity: "No activity yet", empty: "No internal agents yet. Create one to enable authorized tool execution in Start Project chat.",
         externalTitle: "External MCP clients", externalLead: "Clients connect to KNOWME. Authorization alone is not shown as connected; a successful authenticated MCP request is required.", notConnected: "Not connected", statuses: { not_configured: "Not configured", authorized: "Authorized · waiting for first MCP request", connected: "Connected", connection_error: "Connection error", revoked: "Revoked" },
-        chatgptSteps: "In ChatGPT, add a custom remote MCP app from Apps/Connectors using the endpoint below, then authorize it with your verified KNOWME project email.", claudeSteps: "In Claude, add a remote MCP connector in Integrations, enter the KNOWME endpoint and complete OAuth in the browser.", cursorSteps: "In Cursor, add KNOWME under Settings → Tools & MCP. Use its remote server URL and finish OAuth if requested.", otherSteps: "Use the MCP Streamable HTTP endpoint with OAuth 2.1 Authorization Code + PKCE. Discover scopes and endpoints from KNOWME OAuth metadata.",
-        connectionGuide: "Connection guide", copyConfig: "Copy Cursor configuration", mcpEndpoint: "KNOWME MCP endpoint", endpointNote: "The endpoint address is public; access still requires a user grant and scoped token.", copyEndpoint: "Copy endpoint", lastSuccess: "Last successful MCP call", connectionError: "Connection error", recentActivity: "Recent agent activity", copied: "Copied to clipboard.", copyFailed: "Could not copy. Select and copy the endpoint manually."
+        chatgptSteps: "In ChatGPT, add a custom remote MCP app from Apps/Connectors using the endpoint below, then authorize it with the email you verified for your KNOWME Agent account. It can differ from the project contact email.", claudeSteps: "In Claude, add a remote MCP connector in Integrations, enter the KNOWME endpoint and complete OAuth in the browser.", cursorSteps: "In Grok Build, open Customize > MCPs and add KNOWME as a remote MCP server, or merge the JSON below into the supported mcp.json configuration. Keep existing entries, save, and restart Grok Build if you edited mcp.json. Complete OAuth when prompted.", otherSteps: "Use the MCP Streamable HTTP endpoint with OAuth 2.1 Authorization Code + PKCE. Discover scopes and endpoints from KNOWME OAuth metadata.",
+        connectionGuide: "Connection guide", copyConfig: "Copy Grok Build configuration", mcpEndpoint: "KNOWME MCP endpoint", endpointNote: "The endpoint address is public; access still requires a user grant and scoped token.", copyEndpoint: "Copy endpoint", lastSuccess: "Last successful MCP call", connectionError: "Connection error", recentActivity: "Recent agent activity", copied: "Copied to clipboard.", copyFailed: "Could not copy. Select and copy the endpoint manually."
     },
     metaDescription: "Connect an external AI agent to a verified KNOWME website project with project-scoped permissions.",
     eyebrow: "KNOWME STUDIO · EXTERNAL AI",
@@ -1726,8 +1729,15 @@ translations.en.aiConnections = {
     titleGuest: "Connect an AI agent to your project",
     selectedBefore: "Selected AI workspace:",
     selectedAfter: "You can change this choice before connecting.",
-    clientLabels: { chatgpt: "ChatGPT", claude: "Claude", cursor: "Cursor", other: "Other AI agent" },
-    verifiedEmail: "Verified email:",
+    clientLabels: { chatgpt: "ChatGPT", claude: "Claude", cursor: "Grok Build", other: "Other AI agent" },
+    verifiedEmail: "Verified Agent account email:",
+    agentAccountEmail: "Agent account email:",
+    newProjectClaimHeading: "Connect a project with a separate Agent email",
+    newProjectClaimLead: "Choose the project you just submitted and enter the email where you want to receive the verification link. This can be different from the project's contact email.",
+    claimProjectLabel: "Project",
+    sendAgentVerification: "Send verification to this email →",
+    legacyClaimHeading: "Already submitted a project earlier?",
+    legacyClaimLead: "For older project requests that were not submitted in this browser session, enter the original project contact email. After ownership is verified, you can use that email as your Agent account address.",
     identityLead: ". Connect your preferred AI assistant to the website projects you choose and review its work inside KNOWME.",
     unavailable: "External AI connections are temporarily disabled by KNOWME Studio. Your verified project remains saved.",
     projectsHeading: "Your verified projects",
@@ -1750,13 +1760,13 @@ translations.en.aiConnections = {
     connectSketchfab: "Connect Sketchfab →",
     sketchfabNotConfigured: "Sketchfab OAuth is not configured yet. The public model picker is available, but importing requires KNOWME's registered Sketchfab app.",
     revokeProject: "Revoke all AI access to this project",
-    noProjects: "No verified project is connected yet. Submit a website brief with the same email address, then open the verification link.",
+    noProjects: "No KNOWME project is connected to this Agent account yet. Submit a website brief, choose your Agent email and verify it to link the project.",
     startProject: "Start a website project",
     connectWorkspaceHeading: "Connect your AI workspace",
     connectWorkspaceLead: "Open the external tools or MCP connection settings in the AI app you selected. Add the KNOWME connection address below, complete sign-in, then choose your project and approve the actions you want to allow. The exact setup steps depend on the AI app.",
     endpointLabel: "KNOWME MCP endpoint",
     stepAdd: "Add the KNOWME connection address in your AI app's external-tools settings.",
-    stepSignIn: "Sign in with the email address you verified for your KNOWME project.",
+    stepSignIn: "Sign in with the email address you verified for your KNOWME Agent account. It can differ from the project contact email.",
     stepAuthorize: "Choose the project and approve the actions you want to allow, then ask your agent to build the website.",
     agentCapabilities: "A connected agent can read the project brief, create website drafts, find approved 3D assets and return the result to your private KNOWME workspace. Public publishing runs only after your approval and only for validated static websites on the configured production host.",
     clientsHeading: "Connected AI clients",
@@ -1778,16 +1788,16 @@ translations.en.aiConnections = {
     step2Text: "Open the one-time link sent after submission.",
     step3Title: "Connect your AI",
     step3Text: "Authorize the client and select the project and scopes.",
-    loginEmailLabel: "Email used for your verified KNOWME project",
+    loginEmailLabel: "Email for your existing KNOWME Agent account",
     emailPlaceholder: "you@example.com",
     sendLoginLink: "Email me a sign-in link →",
     claimHeading: "Already submitted a project?",
-    claimLead: "If you submitted your KNOWME brief before external Agent access was enabled, enter the same email address here. We will send an ownership-verification link for matching project requests, so you do not need to submit the brief again.",
-    claimEmailLabel: "Email used when you submitted your project",
+    claimLead: "For older project requests that were not submitted in this browser session, enter the original project contact email. After ownership is verified, you can use that email as your Agent account address.",
+    claimEmailLabel: "Original project contact email",
     sendClaimLink: "Send project verification link →",
     securityNote: "You choose which project to connect and can disconnect an AI workspace whenever you need.",
-    flashLoginSent: "If this address belongs to a verified KNOWME project, a one-time sign-in link has been sent.",
-    flashClaimSent: "If this email belongs to one or more KNOWME project requests, a project verification message will be sent. Check your inbox and spam folder.",
+    flashLoginSent: "If this email belongs to a verified KNOWME Agent account, a one-time sign-in link has been sent.",
+    flashClaimSent: "If this is the original contact email for one or more older KNOWME project requests, an Agent verification link will be sent to this address. Check your inbox and spam folder.",
     flashSignedOut: "You have signed out of this browser.",
     flashClientDisconnected: "The AI connection has been disconnected.",
     flashProjectRevoked: "All AI access to this project has been revoked.",
@@ -1801,27 +1811,28 @@ translations.en.aiConnections = {
     flashSketchfabDisconnected: "Sketchfab has been disconnected from this KNOWME project. Previously imported assets remain with their license attribution.",
     oauthLoginTitle: "Connect your AI to KNOWME",
     oauthConsentTitle: "Authorize AI Agent — KNOWME",
-    oauthLoginLead: "Enter the verified email address used for your KNOWME project. We will send a one-time sign-in link. No password is required.",
-    projectEmail: "Project email",
+    oauthLoginLead: "Enter the email address for your KNOWME Agent account. It can be different from your project's contact email.",
+    existingAgentHeading: "Already have a KNOWME Agent account?",
+    projectEmail: "Agent account email",
     oauthSendLogin: "Send sign-in link",
-    verifyEmailFirst: "You must first verify the email sent after submitting your Start Project request.",
+    verifyEmailFirst: "Verify the email address you selected for your Agent account. It does not have to be your project contact email.",
     oauthLoginDeliveryError: "Email delivery is temporarily unavailable. Please try again later.",
     oauthVerifyTitle: "Confirm sign-in",
     verifyProjectTitle: "Confirm your email",
-    verifyProjectLead: "Click below to verify the email address for KNOWME project #{id}. This confirmation prevents email security scanners from consuming the one-time link automatically.",
-    verifyProjectButton: "Verify email and connect project",
+    verifyProjectLead: "Confirm the email address you chose for your KNOWME Agent account linked to project #{id}. This does not change the project contact email. The confirmation prevents email security scanners from consuming the one-time link automatically.",
+    verifyProjectButton: "Verify Agent email and connect project",
     oauthVerifyLead: "Click below to finish signing in to KNOWME Studio. This step prevents link scanners from consuming your one-time sign-in link.",
     continueKnowme: "Continue to KNOWME",
     emailSentTitle: "Check your email",
-    emailSentBody: "If this email belongs to a verified KNOWME project, a one-time sign-in link has been sent.",
+    emailSentBody: "If this email belongs to a verified KNOWME Agent account, a one-time sign-in link has been sent.",
     invalidLoginLink: "This sign-in link is invalid, expired or already used.",
     invalidVerifyLink: "This verification link is invalid, expired or already used.",
     invalidProjectClaim: "Enter a valid project request and email address.",
-    claimRequestGeneric: "If the project and email match, a verification message will be sent.",
+    claimRequestGeneric: "If you are authorized to connect this project, a verification message will be sent to the email address you entered.",
     claimEmailUnavailable: "Email delivery is temporarily unavailable. Please contact KNOWME Studio.",
     identityUnavailable: "This KNOWME identity is unavailable.",
-    noVerifiedProject: "No verified project is connected to this email.",
-    verifyThenStart: "Submit a Start Project request and verify its email first.",
+    noVerifiedProject: "No KNOWME project is connected to this Agent account.",
+    verifyThenStart: "Submit a Start Project request, then verify the Agent email you want to use for that project.",
     authorizeTitle: "Authorize",
     authorizeClient: "Authorize {client}",
     authorizeLead: "This external AI client is requesting access to one KNOWME project. Choose the project and approve only the permissions you want to grant.",
@@ -1856,8 +1867,8 @@ translations.hy.aiConnections = {
         writeApproval: "Գրելու հաստատման կանոն", approvalRequired: "Հարցնել յուրաքանչյուր փոփոխությունից առաջ", approvalOptional: "Թույլատրել հետարկվող սևագրերի փոփոխությունները", maxCalls: "Գործիքների առավելագույն կանչերը առաջադրանքում", maxDuration: "Առաջադրանքի առավելագույն տևողությունը (վայրկյան)", dailyTokens: "Օրական token սահմանաչափ", projectContext: "Նախագծի համատեքստ", conversationContext: "Զրույցի համատեքստ", enabled: "Միացված է", disabled: "Անջատված է", createButton: "Ստեղծել գործակալ",
         yourAgents: "Ձեր գործակալները", cardHint: "Փոխեք հասանելիությունը, թույլտվությունները և հրահանգները։", active: "Ակտիվ է", agentStatus: "Գործակալի կարգավիճակ", save: "Պահպանել կարգավորումները", delete: "Ջնջել գործակալը", lastActivity: "Վերջին գործողություն՝", noActivity: "Գործողություններ դեռ չկան", empty: "Ներքին գործակալներ չկան։ Ստեղծեք գործակալ՝ Start Project զրույցում թույլատրված գործիքներով աշխատելու համար։",
         externalTitle: "Արտաքին MCP հաճախորդներ", externalLead: "Հաճախորդները միանում են KNOWME-ին։ Միայն թույլտվությունը կապ չի համարվում․ պետք է հաջողվի նույնականացված MCP հարցումը։", notConnected: "Միացված չէ", statuses: { not_configured: "Կարգավորված չէ", authorized: "Թույլատրված է · սպասում է առաջին MCP հարցմանը", connected: "Միացված է", connection_error: "Կապի սխալ", revoked: "Չեղարկված է" },
-        chatgptSteps: "ChatGPT-ում Apps/Connectors բաժնից ավելացրեք անհատական հեռակա MCP հավելվածը՝ ստորև նշված հասցեով, ապա հաստատեք այն KNOWME նախագծի հաստատված էլ․ փոստով։", claudeSteps: "Claude-ում Integrations բաժնում ավելացրեք հեռակա MCP միակցիչը, մուտքագրեք KNOWME հասցեն և ավարտեք OAuth թույլտվությունը։", cursorSteps: "Cursor-ում Settings → Tools & MCP բաժնում ավելացրեք KNOWME-ը։ Օգտագործեք հեռակա սերվերի հասցեն և, եթե պահանջվի, ավարտեք OAuth-ը։", otherSteps: "Օգտագործեք MCP Streamable HTTP հասցեն և OAuth 2.1 Authorization Code + PKCE։ Շրջանակներն ու հասցեները հասանելի են KNOWME OAuth մետատվյալներում։",
-        connectionGuide: "Միացման ուղեցույց", copyConfig: "Պատճենել Cursor կազմաձևը", mcpEndpoint: "KNOWME MCP հասցե", endpointNote: "Հասցեն հանրային է․ մուտքի համար միևնույն է պահանջվում է օգտվողի թույլտվություն և սահմանափակ token։", copyEndpoint: "Պատճենել հասցեն", lastSuccess: "Վերջին հաջող MCP հարցումը", connectionError: "Կապի սխալ", recentActivity: "Գործակալների վերջին գործողությունները", copied: "Պատճենվեց։", copyFailed: "Չհաջողվեց պատճենել։ Ընտրեք և պատճենեք հասցեն ձեռքով։"
+        chatgptSteps: "ChatGPT-ում Apps/Connectors բաժնից ավելացրեք անհատական հեռակա MCP հավելվածը՝ ստորև նշված հասցեով, ապա մուտք գործեք KNOWME Agent հաշվի հաստատված էլ․ փոստով։ Այն կարող է տարբերվել նախագծի կապի էլ․ փոստից։", claudeSteps: "Claude-ում Integrations բաժնում ավելացրեք հեռակա MCP միակցիչը, մուտքագրեք KNOWME հասցեն և ավարտեք OAuth թույլտվությունը։", cursorSteps: "Grok Build-ում բացեք Customize > MCPs բաժինը և ավելացրեք KNOWME-ը որպես հեռակա MCP սերվեր կամ ստորևի JSON գրառումը միավորեք աջակցվող mcp.json կազմաձևի հետ։ Պահպանեք առկա գրառումները, պահեք ֆայլը և անհրաժեշտության դեպքում վերագործարկեք Grok Build-ը։ Ավարտեք OAuth մուտքը, եթե պահանջվի։", otherSteps: "Օգտագործեք MCP Streamable HTTP հասցեն և OAuth 2.1 Authorization Code + PKCE։ Շրջանակներն ու հասցեները հասանելի են KNOWME OAuth մետատվյալներում։",
+        connectionGuide: "Միացման ուղեցույց", copyConfig: "Պատճենել Grok Build կազմաձևը", mcpEndpoint: "KNOWME MCP հասցե", endpointNote: "Հասցեն հանրային է․ մուտքի համար միևնույն է պահանջվում է օգտվողի թույլտվություն և սահմանափակ token։", copyEndpoint: "Պատճենել հասցեն", lastSuccess: "Վերջին հաջող MCP հարցումը", connectionError: "Կապի սխալ", recentActivity: "Գործակալների վերջին գործողությունները", copied: "Պատճենվեց։", copyFailed: "Չհաջողվեց պատճենել։ Ընտրեք և պատճենեք հասցեն ձեռքով։"
     },
     metaDescription: "Միացրեք արտաքին AI գործակալը KNOWME-ի հաստատված կայքի նախագծին՝ նախագծի շրջանակով սահմանափակված թույլտվություններով։",
     eyebrow: "KNOWME STUDIO · ԱՐՏԱՔԻՆ AI",
@@ -1866,8 +1877,15 @@ translations.hy.aiConnections = {
     titleGuest: "Միացրեք AI գործակալը ձեր նախագծին",
     selectedBefore: "Ընտրված AI միջավայր՝",
     selectedAfter: "Միանալուց առաջ կարող եք փոխել այս ընտրությունը։",
-    clientLabels: { chatgpt: "ChatGPT", claude: "Claude", cursor: "Cursor", other: "Այլ AI գործակալ" },
-    verifiedEmail: "Հաստատված էլ․ փոստ՝",
+    clientLabels: { chatgpt: "ChatGPT", claude: "Claude", cursor: "Grok Build", other: "Այլ AI գործակալ" },
+    verifiedEmail: "Հաստատված Agent հաշվի էլ․ փոստ՝",
+    agentAccountEmail: "Agent հաշվի էլ․ փոստ",
+    newProjectClaimHeading: "Նախագիծը կապել առանձին Agent էլ․ փոստի հետ",
+    newProjectClaimLead: "Ընտրեք հենց նոր ուղարկած նախագիծը և մուտքագրեք այն էլ․ փոստը, ուր ցանկանում եք ստանալ հաստատման հղումը։ Այն կարող է տարբերվել նախագծի կապի էլ․ փոստից։",
+    claimProjectLabel: "Նախագիծ",
+    sendAgentVerification: "Հաստատման հղումն ուղարկել այս հասցեին →",
+    legacyClaimHeading: "Ավելի վաղ արդեն նախագի՞ծ եք ուղարկել",
+    legacyClaimLead: "Այն հին հայտերի համար, որոնք չեն ուղարկվել այս դիտարկչի ընթացիկ աշխատաշրջանում, մուտքագրեք նախագծի սկզբնական կապի էլ․ փոստը։ Սեփականությունը հաստատելուց հետո այդ հասցեն կօգտագործվի որպես Agent հաշվի հասցե։",
     identityLead: "։ Միացրեք ձեր նախընտրած AI օգնականը ձեր ընտրած կայքի նախագծերին և ստուգեք դրա աշխատանքը KNOWME-ում։",
     unavailable: "KNOWME Studio-ն ժամանակավորապես անջատել է արտաքին AI կապերը։ Ձեր հաստատված նախագիծը պահպանված է։",
     projectsHeading: "Ձեր հաստատված նախագծերը",
@@ -1890,13 +1908,13 @@ translations.hy.aiConnections = {
     connectSketchfab: "Միացնել Sketchfab-ը →",
     sketchfabNotConfigured: "Sketchfab OAuth-ը դեռ կարգավորված չէ։ Հանրային մոդելների ընտրիչը հասանելի է, սակայն ներմուծման համար պահանջվում է KNOWME-ում գրանցված Sketchfab հավելված։",
     revokeProject: "Չեղարկել այս նախագծի AI-ի բոլոր հասանելիությունները",
-    noProjects: "Դեռ հաստատված նախագիծ միացված չէ։ Ուղարկեք կայքի հայտը նույն էլ․ փոստի հասցեով, ապա բացեք հաստատման հղումը։",
+    noProjects: "Այս Agent հաշվին դեռ KNOWME նախագիծ միացված չէ։ Ուղարկեք կայքի հայտը, ընտրեք Agent էլ․ փոստը և հաստատեք այն՝ նախագիծը կապելու համար։",
     startProject: "Սկսել կայքի նախագիծ",
     connectWorkspaceHeading: "Միացրեք ձեր AI միջավայրը",
     connectWorkspaceLead: "Ձեր ընտրած AI հավելվածում բացեք արտաքին գործիքների կամ MCP կապի կարգավորումները։ Ավելացրեք ստորև նշված KNOWME հասցեն, մուտք գործեք, ապա ընտրեք նախագիծն ու հաստատեք թույլատրելի գործողությունները։ Կարգավորման ճշգրիտ քայլերը կախված են AI հավելվածից։",
     endpointLabel: "KNOWME MCP հասցե",
     stepAdd: "AI հավելվածի արտաքին գործիքների կարգավորումներում ավելացրեք KNOWME կապի հասցեն։",
-    stepSignIn: "Մուտք գործեք այն էլ․ փոստով, որը հաստատել եք KNOWME նախագծի համար։",
+    stepSignIn: "Մուտք գործեք KNOWME Agent հաշվի հաստատված էլ․ փոստով։ Այն կարող է տարբերվել նախագծի կապի հասցեից։",
     stepAuthorize: "Ընտրեք նախագիծը և թույլատրելի գործողությունները, ապա խնդրեք գործակալին կառուցել կայքը։",
     agentCapabilities: "Միացված գործակալը կարող է կարդալ նախագծի հայտը, ստեղծել կայքի սևագրեր, գտնել հաստատված 3D նյութեր և արդյունքը վերադարձնել ձեր անձնական KNOWME միջավայր։ Հանրային հրապարակումը կատարվում է միայն ձեր հաստատումից հետո և միայն կարգավորված արտադրական հոսթում՝ ստուգված ստատիկ կայքերի համար։",
     clientsHeading: "Միացված AI հաճախորդներ",
@@ -1918,16 +1936,16 @@ translations.hy.aiConnections = {
     step2Text: "Բացեք հայտից հետո ստացված մեկանգամյա հղումը։",
     step3Title: "Միացրեք AI-ն",
     step3Text: "Լիազորեք հաճախորդին և ընտրեք նախագիծն ու թույլտվությունների շրջանակը։",
-    loginEmailLabel: "Ձեր հաստատված KNOWME նախագծի էլ․ փոստի հասցեն",
+    loginEmailLabel: "Ձեր առկա KNOWME Agent հաշվի էլ․ փոստը",
     emailPlaceholder: "you@example.com",
     sendLoginLink: "Ուղարկել մուտքի հղումն իմ էլ․ փոստին →",
     claimHeading: "Արդեն նախագի՞ծ եք ուղարկել։",
-    claimLead: "Եթե KNOWME հայտը ուղարկել եք մինչև արտաքին Agent հասանելիության միացումը, այստեղ մուտքագրեք նույն էլ․ փոստի հասցեն։ Համապատասխան հայտերի համար կուղարկենք սեփականության հաստատման հղում, և հայտը կրկին ուղարկելու կարիք չի լինի։",
-    claimEmailLabel: "Նախագիծն ուղարկելիս օգտագործած էլ․ փոստի հասցեն",
+    claimLead: "Այն հին հայտերի համար, որոնք չեն ուղարկվել այս դիտարկչի ընթացիկ աշխատաշրջանում, մուտքագրեք նախագծի սկզբնական կապի էլ․ փոստը։ Սեփականությունը հաստատելուց հետո այդ հասցեն կօգտագործվի որպես Agent հաշվի հասցե։",
+    claimEmailLabel: "Նախագծի սկզբնական կապի էլ․ փոստը",
     sendClaimLink: "Ուղարկել նախագծի հաստատման հղումը →",
     securityNote: "Դուք եք ընտրում միացվող նախագիծը և ցանկացած պահի կարող եք անջատել AI միջավայրը։",
-    flashLoginSent: "Եթե այս հասցեն պատկանում է հաստատված KNOWME նախագծի, մեկանգամյա մուտքի հղումն ուղարկվել է։",
-    flashClaimSent: "Եթե այս էլ․ փոստի հասցեն կապված է KNOWME նախագծի հայտերից մեկի հետ, կուղարկվի հաստատման հաղորդագրություն։ Ստուգեք մուտքային նամակներն ու սպամը։",
+    flashLoginSent: "Եթե այս հասցեն պատկանում է հաստատված KNOWME Agent հաշվի, մեկանգամյա մուտքի հղումն ուղարկվել է։",
+    flashClaimSent: "Եթե սա հին KNOWME հայտերից մեկի սկզբնական կապի հասցեն է, Agent հաստատման հղումը կուղարկվի հենց այս հասցեին։ Ստուգեք մուտքային նամակներն ու սպամը։",
     flashSignedOut: "Դուք դուրս եք եկել այս դիտարկիչից։",
     flashClientDisconnected: "AI կապն անջատվել է։",
     flashProjectRevoked: "Այս նախագծի AI հասանելիության բոլոր թույլտվությունները չեղարկվել են։",
@@ -1941,27 +1959,28 @@ translations.hy.aiConnections = {
     flashSketchfabDisconnected: "Sketchfab-ն անջատվել է այս KNOWME նախագծից։ Նախկինում ներմուծված նյութերն ու դրանց լիցենզիայի նշումները պահպանվել են։",
     oauthLoginTitle: "Միացրեք ձեր AI-ն KNOWME-ին",
     oauthConsentTitle: "Լիազորել AI գործակալին — KNOWME",
-    oauthLoginLead: "Մուտքագրեք ձեր KNOWME նախագծի հաստատված էլ․ փոստի հասցեն։ Մենք կուղարկենք մեկանգամյա մուտքի հղում։ Գաղտնաբառ պետք չէ։",
-    projectEmail: "Նախագծի էլ․ փոստ",
+    oauthLoginLead: "Մուտքագրեք ձեր KNOWME Agent հաշվի էլ․ փոստը։ Այն կարող է տարբերվել նախագծի կապի էլ․ փոստից։",
+    existingAgentHeading: "Արդեն ունե՞ք KNOWME Agent հաշիվ։",
+    projectEmail: "Agent հաշվի էլ․ փոստ",
     oauthSendLogin: "Ուղարկել մուտքի հղումը",
-    verifyEmailFirst: "Նախ պետք է հաստատեք «Սկսել նախագիծը» հայտից հետո ստացված էլ․ փոստը։",
+    verifyEmailFirst: "Հաստատեք ձեր Agent հաշվի համար ընտրած էլ․ փոստը։ Այն պարտադիր չէ, որ լինի նախագծի կապի հասցեն։",
     oauthLoginDeliveryError: "Էլ․ նամակն առայժմ հնարավոր չէ ուղարկել։ Խնդրում ենք ավելի ուշ փորձել։",
     oauthVerifyTitle: "Հաստատել մուտքը",
     verifyProjectTitle: "Հաստատեք ձեր էլ․ փոստը",
-    verifyProjectLead: "Սեղմեք ստորև՝ KNOWME նախագծի №{id} համար էլ․ փոստի հասցեն հաստատելու համար։ Այս քայլը թույլ չի տալիս էլ․ փոստի անվտանգության ավտոմատ համակարգերին օգտագործել մեկանգամյա հղումը։",
-    verifyProjectButton: "Հաստատել էլ․ փոստը և միացնել նախագիծը",
+    verifyProjectLead: "Հաստատեք այն հասցեն, որն ընտրել եք KNOWME №{id} նախագծի Agent հաշվի համար։ Նախագծի կապի էլ․ փոստը չի փոխվում։ Այս քայլը թույլ չի տալիս անվտանգության համակարգերին ինքնաբերաբար օգտագործել մեկանգամյա հղումը։",
+    verifyProjectButton: "Հաստատել Agent էլ․ փոստը և միացնել նախագիծը",
     oauthVerifyLead: "Սեղմեք ստորև՝ KNOWME Studio մուտքն ավարտելու համար։ Այս քայլը թույլ չի տալիս հղումները ստուգող ավտոմատ համակարգերին օգտագործել մեկանգամյա հղումը։",
     continueKnowme: "Շարունակել դեպի KNOWME",
     emailSentTitle: "Ստուգեք ձեր էլ․ փոստը",
-    emailSentBody: "Եթե այս հասցեն պատկանում է հաստատված KNOWME նախագծի, մեկանգամյա մուտքի հղումն ուղարկվել է։",
+    emailSentBody: "Եթե այս հասցեն պատկանում է հաստատված KNOWME Agent հաշվի, մեկանգամյա մուտքի հղումն ուղարկվել է։",
     invalidLoginLink: "Մուտքի հղումն անվավեր է, ժամկետանց է կամ արդեն օգտագործվել է։",
     invalidVerifyLink: "Հաստատման հղումն անվավեր է, ժամկետանց է կամ արդեն օգտագործվել է։",
     invalidProjectClaim: "Մուտքագրեք նախագծի հայտի վավեր համարը և էլ․ փոստի հասցեն։",
-    claimRequestGeneric: "Եթե նախագծի հայտը և էլ․ փոստի հասցեն համընկնում են, կուղարկվի հաստատման հաղորդագրություն։",
+    claimRequestGeneric: "Եթե դուք իրավասու եք միացնել այս նախագիծը, հաստատման հղումը կուղարկվի ձեր մուտքագրած էլ․ փոստի հասցեին։",
     claimEmailUnavailable: "Էլ․ նամակն առայժմ հնարավոր չէ ուղարկել։ Խնդրում ենք կապվել KNOWME Studio-ի հետ։",
     identityUnavailable: "Այս KNOWME հաշիվն անհասանելի է։",
-    noVerifiedProject: "Այս էլ․ փոստի հասցեին հաստատված նախագիծ միացված չէ։",
-    verifyThenStart: "Նախ ուղարկեք «Սկսել նախագիծը» հայտը և հաստատեք դրա էլ․ փոստի հասցեն։",
+    noVerifiedProject: "Այս Agent հաշվին KNOWME նախագիծ միացված չէ։",
+    verifyThenStart: "Ուղարկեք «Սկսել նախագիծը» հայտը, ապա հաստատեք այն Agent էլ․ փոստը, որն ուզում եք օգտագործել այդ նախագծի համար։",
     authorizeTitle: "Լիազորել",
     authorizeClient: "Լիազորել՝ {client}",
     authorizeLead: "Այս արտաքին AI հաճախորդը մուտք է խնդրում մեկ KNOWME նախագծի համար։ Ընտրեք նախագիծը և հաստատեք միայն այն թույլտվությունները, որոնք ցանկանում եք տրամադրել։",
@@ -1996,8 +2015,8 @@ translations.ru.aiConnections = {
         writeApproval: "Правило подтверждения изменений", approvalRequired: "Спрашивать перед каждой записью", approvalOptional: "Разрешить обратимые изменения черновика", maxCalls: "Максимум вызовов инструментов за задачу", maxDuration: "Максимальная длительность задачи (секунды)", dailyTokens: "Дневной лимит токенов", projectContext: "Контекст проекта", conversationContext: "Контекст разговора", enabled: "Включён", disabled: "Отключён", createButton: "Создать агента",
         yourAgents: "Ваши агенты", cardHint: "Настраивайте доступ, разрешения и инструкции.", active: "Активен", agentStatus: "Статус агента", save: "Сохранить настройки", delete: "Удалить агента", lastActivity: "Последнее действие:", noActivity: "Действий пока нет", empty: "Внутренних агентов пока нет. Создайте агента, чтобы запускать разрешённые инструменты в чате Start Project.",
         externalTitle: "Внешние MCP-клиенты", externalLead: "Клиенты подключаются к KNOWME. Одной авторизации недостаточно: требуется успешный аутентифицированный MCP-запрос.", notConnected: "Не подключён", statuses: { not_configured: "Не настроен", authorized: "Авторизован · ожидается первый MCP-запрос", connected: "Подключён", connection_error: "Ошибка подключения", revoked: "Отозван" },
-        chatgptSteps: "В ChatGPT добавьте пользовательское удалённое MCP-приложение через Apps/Connectors, указав адрес ниже, затем авторизуйте его подтверждённой почтой проекта KNOWME.", claudeSteps: "В Claude добавьте удалённый MCP-коннектор в Integrations, укажите адрес KNOWME и завершите OAuth в браузере.", cursorSteps: "В Cursor добавьте KNOWME в Settings → Tools & MCP. Укажите URL удалённого сервера и завершите OAuth, если появится запрос.", otherSteps: "Используйте MCP Streamable HTTP endpoint с OAuth 2.1 Authorization Code + PKCE. Области и адреса можно получить из метаданных OAuth KNOWME.",
-        connectionGuide: "Инструкция по подключению", copyConfig: "Скопировать конфигурацию Cursor", mcpEndpoint: "MCP endpoint KNOWME", endpointNote: "Адрес endpoint открыт; доступ всё равно требует разрешения пользователя и токена с ограниченной областью.", copyEndpoint: "Скопировать endpoint", lastSuccess: "Последний успешный MCP-запрос", connectionError: "Ошибка подключения", recentActivity: "Последние действия агентов", copied: "Скопировано.", copyFailed: "Не удалось скопировать. Выделите и скопируйте адрес вручную."
+        chatgptSteps: "В ChatGPT добавьте пользовательское удалённое MCP-приложение через Apps/Connectors, указав адрес ниже, затем войдите с подтверждённой почтой аккаунта Agent KNOWME. Она может отличаться от контактной почты проекта.", claudeSteps: "В Claude добавьте удалённый MCP-коннектор в Integrations, укажите адрес KNOWME и завершите OAuth в браузере.", cursorSteps: "В Grok Build откройте Customize > MCPs и добавьте KNOWME как удалённый MCP-сервер либо объедините приведённую ниже JSON-запись с поддерживаемой конфигурацией mcp.json. Сохраните существующие записи и перезапустите Grok Build, если редактировали mcp.json. Завершите OAuth, если появится запрос.", otherSteps: "Используйте MCP Streamable HTTP endpoint с OAuth 2.1 Authorization Code + PKCE. Области и адреса можно получить из метаданных OAuth KNOWME.",
+        connectionGuide: "Инструкция по подключению", copyConfig: "Скопировать конфигурацию Grok Build", mcpEndpoint: "MCP endpoint KNOWME", endpointNote: "Адрес endpoint открыт; доступ всё равно требует разрешения пользователя и токена с ограниченной областью.", copyEndpoint: "Скопировать endpoint", lastSuccess: "Последний успешный MCP-запрос", connectionError: "Ошибка подключения", recentActivity: "Последние действия агентов", copied: "Скопировано.", copyFailed: "Не удалось скопировать. Выделите и скопируйте адрес вручную."
     },
     metaDescription: "Подключите внешнего ИИ-агента к подтверждённому проекту сайта KNOWME с разрешениями, ограниченными проектом.",
     eyebrow: "KNOWME STUDIO · ВНЕШНИЙ ИИ",
@@ -2006,8 +2025,15 @@ translations.ru.aiConnections = {
     titleGuest: "Подключите ИИ-агента к проекту",
     selectedBefore: "Выбранная среда ИИ:",
     selectedAfter: "До подключения выбор можно изменить.",
-    clientLabels: { chatgpt: "ChatGPT", claude: "Claude", cursor: "Cursor", other: "Другой ИИ-агент" },
-    verifiedEmail: "Подтверждённая почта:",
+    clientLabels: { chatgpt: "ChatGPT", claude: "Claude", cursor: "Grok Build", other: "Другой ИИ-агент" },
+    verifiedEmail: "Подтверждённая почта аккаунта Agent:",
+    agentAccountEmail: "Почта аккаунта Agent",
+    newProjectClaimHeading: "Подключить проект с отдельной почтой Agent",
+    newProjectClaimLead: "Выберите только что отправленный проект и укажите адрес, на который хотите получить ссылку подтверждения. Он может отличаться от контактной почты проекта.",
+    claimProjectLabel: "Проект",
+    sendAgentVerification: "Отправить подтверждение на эту почту →",
+    legacyClaimHeading: "Вы отправляли проект ранее?",
+    legacyClaimLead: "Для старых заявок, отправленных не в текущем сеансе браузера, укажите исходную контактную почту проекта. После подтверждения она будет использоваться как адрес аккаунта Agent.",
     identityLead: ". Подключите выбранного ИИ-помощника к нужным проектам сайтов и проверяйте его работу в KNOWME.",
     unavailable: "KNOWME Studio временно отключила внешние подключения ИИ. Ваш подтверждённый проект сохранён.",
     projectsHeading: "Ваши подтверждённые проекты",
@@ -2030,13 +2056,13 @@ translations.ru.aiConnections = {
     connectSketchfab: "Подключить Sketchfab →",
     sketchfabNotConfigured: "OAuth для Sketchfab ещё не настроен. Публичный выбор моделей доступен, но для импорта требуется зарегистрированное приложение KNOWME в Sketchfab.",
     revokeProject: "Отозвать весь доступ ИИ к проекту",
-    noProjects: "Подтверждённый проект ещё не подключён. Отправьте описание сайта с тем же адресом почты и откройте ссылку подтверждения.",
+    noProjects: "К этому аккаунту Agent ещё не подключён проект KNOWME. Отправьте заявку, выберите почту Agent и подтвердите её, чтобы связать проект.",
     startProject: "Начать проект сайта",
     connectWorkspaceHeading: "Подключите среду ИИ",
     connectWorkspaceLead: "Откройте настройки внешних инструментов или MCP-подключения в выбранном приложении ИИ. Добавьте адрес KNOWME ниже, войдите в систему, затем выберите проект и разрешите нужные действия. Точные шаги зависят от приложения ИИ.",
     endpointLabel: "Адрес MCP-сервера KNOWME",
     stepAdd: "Добавьте адрес подключения KNOWME в настройках внешних инструментов приложения ИИ.",
-    stepSignIn: "Войдите с адресом почты, подтверждённым для вашего проекта KNOWME.",
+    stepSignIn: "Войдите с подтверждённой почтой аккаунта Agent KNOWME. Она может отличаться от контактной почты проекта.",
     stepAuthorize: "Выберите проект и разрешённые действия, затем попросите агента создать сайт.",
     agentCapabilities: "Подключённый агент может читать описание проекта, создавать черновики сайта, находить одобренные 3D-материалы и возвращать результат в вашу закрытую среду KNOWME. Публичная публикация выполняется только после вашего подтверждения и только для проверенных статических сайтов на настроенном производственном хосте.",
     clientsHeading: "Подключённые клиенты ИИ",
@@ -2058,16 +2084,16 @@ translations.ru.aiConnections = {
     step2Text: "Откройте одноразовую ссылку, отправленную после заявки.",
     step3Title: "Подключите ИИ",
     step3Text: "Авторизуйте клиент, выберите проект и разрешения.",
-    loginEmailLabel: "Почта, подтверждённая для вашего проекта KNOWME",
+    loginEmailLabel: "Почта существующего аккаунта Agent KNOWME",
     emailPlaceholder: "you@example.com",
     sendLoginLink: "Отправить мне ссылку для входа →",
     claimHeading: "Уже отправили заявку на проект?",
-    claimLead: "Если вы отправили описание проекта KNOWME до включения доступа внешних агентов, укажите здесь тот же адрес почты. Для найденных заявок мы отправим ссылку подтверждения владения, поэтому повторно отправлять описание не нужно.",
-    claimEmailLabel: "Почта, указанная при отправке проекта",
+    claimLead: "Для старых заявок, отправленных не в текущем сеансе браузера, укажите исходную контактную почту проекта. После подтверждения она будет использоваться как адрес аккаунта Agent.",
+    claimEmailLabel: "Исходная контактная почта проекта",
     sendClaimLink: "Отправить ссылку подтверждения проекта →",
     securityNote: "Вы выбираете подключаемый проект и можете отключить среду ИИ в любое время.",
-    flashLoginSent: "Если этот адрес относится к подтверждённому проекту KNOWME, одноразовая ссылка для входа отправлена.",
-    flashClaimSent: "Если этот адрес связан с одной или несколькими заявками KNOWME, будет отправлено письмо для подтверждения проекта. Проверьте входящие и папку со спамом.",
+    flashLoginSent: "Если этот адрес принадлежит подтверждённому аккаунту Agent KNOWME, одноразовая ссылка для входа отправлена.",
+    flashClaimSent: "Если это исходная контактная почта старой заявки KNOWME, ссылка подтверждения Agent будет отправлена на этот адрес. Проверьте входящие и папку со спамом.",
     flashSignedOut: "Вы вышли из этого браузера.",
     flashClientDisconnected: "Подключение ИИ отключено.",
     flashProjectRevoked: "Все разрешения ИИ для этого проекта отозваны.",
@@ -2081,27 +2107,28 @@ translations.ru.aiConnections = {
     flashSketchfabDisconnected: "Sketchfab отключён от проекта KNOWME. Ранее импортированные материалы и сведения об их лицензиях сохранены.",
     oauthLoginTitle: "Подключите ИИ к KNOWME",
     oauthConsentTitle: "Авторизация ИИ-агента — KNOWME",
-    oauthLoginLead: "Укажите подтверждённый адрес почты проекта KNOWME. Мы отправим одноразовую ссылку для входа. Пароль не требуется.",
-    projectEmail: "Почта проекта",
+    oauthLoginLead: "Укажите адрес почты аккаунта Agent KNOWME. Он может отличаться от контактной почты проекта.",
+    existingAgentHeading: "Уже есть аккаунт Agent KNOWME?",
+    projectEmail: "Почта аккаунта Agent",
     oauthSendLogin: "Отправить ссылку для входа",
-    verifyEmailFirst: "Сначала подтвердите письмо, отправленное после заявки «Начать проект».",
+    verifyEmailFirst: "Подтвердите адрес, выбранный для аккаунта Agent. Он не обязательно должен совпадать с контактной почтой проекта.",
     oauthLoginDeliveryError: "Письмо временно не удаётся отправить. Повторите попытку позже.",
     oauthVerifyTitle: "Подтвердите вход",
     verifyProjectTitle: "Подтвердите адрес почты",
-    verifyProjectLead: "Нажмите ниже, чтобы подтвердить адрес почты для проекта KNOWME №{id}. Это не позволяет почтовым сканерам автоматически использовать одноразовую ссылку.",
-    verifyProjectButton: "Подтвердить почту и подключить проект",
+    verifyProjectLead: "Подтвердите адрес, выбранный для аккаунта Agent, связанного с проектом KNOWME №{id}. Контактная почта проекта не изменится. Подтверждение не позволяет почтовым сканерам автоматически использовать одноразовую ссылку.",
+    verifyProjectButton: "Подтвердить почту Agent и подключить проект",
     oauthVerifyLead: "Нажмите ниже, чтобы завершить вход в KNOWME Studio. Этот шаг не позволяет сканерам ссылок использовать одноразовую ссылку для входа.",
     continueKnowme: "Продолжить в KNOWME",
     emailSentTitle: "Проверьте почту",
-    emailSentBody: "Если этот адрес относится к подтверждённому проекту KNOWME, одноразовая ссылка для входа отправлена.",
+    emailSentBody: "Если этот адрес принадлежит подтверждённому аккаунту Agent KNOWME, одноразовая ссылка для входа отправлена.",
     invalidLoginLink: "Ссылка для входа недействительна, срок её действия истёк или она уже использована.",
     invalidVerifyLink: "Ссылка подтверждения недействительна, срок её действия истёк или она уже использована.",
     invalidProjectClaim: "Укажите корректный номер заявки на проект и адрес почты.",
-    claimRequestGeneric: "Если заявка и адрес почты совпадают, будет отправлено письмо для подтверждения.",
+    claimRequestGeneric: "Если у вас есть право подключить этот проект, ссылка подтверждения будет отправлена на введённый вами адрес.",
     claimEmailUnavailable: "Письмо временно не удаётся отправить. Обратитесь в KNOWME Studio.",
     identityUnavailable: "Этот профиль KNOWME недоступен.",
-    noVerifiedProject: "К этому адресу почты не привязан подтверждённый проект.",
-    verifyThenStart: "Сначала отправьте заявку «Начать проект» и подтвердите её адрес почты.",
+    noVerifiedProject: "К этому аккаунту Agent не подключён проект KNOWME.",
+    verifyThenStart: "Отправьте заявку «Начать проект», затем подтвердите почту Agent, которую хотите использовать для этого проекта.",
     authorizeTitle: "Авторизация",
     authorizeClient: "Авторизовать: {client}",
     authorizeLead: "Внешний клиент ИИ запрашивает доступ к одному проекту KNOWME. Выберите проект и разрешите только нужные права.",
@@ -2128,18 +2155,18 @@ translations.ru.aiConnections = {
 translations.en.aiConnections.agentManager.concurrentTasks = "Maximum concurrent tasks (1–4)";
 translations.en.aiConnections.agentManager.scopeSummary = "Granted permissions:";
 translations.en.aiConnections.agentManager.chatgptSteps = "For write tools, use ChatGPT Business or Enterprise/Edu on the web; workspace permissions may require an owner or admin to add the custom MCP app. Pro custom MCP access is limited to read/fetch. Create the app in Plugins, enter this endpoint, complete OAuth, and test a tool. ChatGPT mobile is not supported.";
-translations.en.aiConnections.agentManager.claudeSteps = "In Claude, open Customize > Connectors > Add > Add custom connector, enter this endpoint, choose OAuth, and connect with your verified KNOWME project email. For Team or Enterprise, an owner may need to add the connector in Organization settings first.";
-translations.en.aiConnections.agentManager.cursorSteps = "In Cursor, add this remote URL under Settings > Tools & MCP, or merge it into mcp.json. Keep existing entries; Cursor opens OAuth when connecting.";
+translations.en.aiConnections.agentManager.claudeSteps = "In Claude, open Customize > Connectors > Add > Add custom connector, enter this endpoint, choose OAuth, and sign in with your verified KNOWME Agent account email. For Team or Enterprise, an owner may need to add the connector in Organization settings first.";
+translations.en.aiConnections.agentManager.cursorSteps = "In Grok Build, open Customize > MCPs and add KNOWME as a remote MCP server, or merge the JSON below into mcp.json. Preserve existing entries, save, and restart Grok Build after editing mcp.json. Complete OAuth when prompted.";
 translations.hy.aiConnections.agentManager.concurrentTasks = "Առավելագույն զուգահեռ առաջադրանքներ (1–4)";
 translations.hy.aiConnections.agentManager.scopeSummary = "Տրված թույլտվություններ․";
 translations.hy.aiConnections.agentManager.chatgptSteps = "Գրելու գործիքների համար օգտագործեք ChatGPT Business կամ Enterprise/Edu վեբ տարբերակը․ աշխատանքային տարածքի ադմինիստրատորը կարող է ավելացնել custom MCP հավելվածը։ Pro-ի custom MCP հասանելիությունը սահմանափակ է դիտմամբ և ստացմամբ։ Plugins բաժնում ստեղծեք հավելվածը, մուտքագրեք այս հասցեն, ավարտեք OAuth-ը և փորձարկեք գործիքը։ ChatGPT բջջային տարբերակը չի աջակցվում։";
-translations.hy.aiConnections.agentManager.claudeSteps = "Claude-ում բացեք Customize > Connectors > Add > Add custom connector, մուտքագրեք այս հասցեն, ընտրեք OAuth-ը և միացեք KNOWME նախագծի հաստատված էլփոստով։ Team կամ Enterprise-ում սեփականատերը կարող է նախ ավելացնել կապը Organization settings-ում։";
-translations.hy.aiConnections.agentManager.cursorSteps = "Cursor-ում ավելացրեք այս հեռակա հասցեն Settings > Tools & MCP բաժնում կամ միավորեք mcp.json-ի հետ։ Պահպանեք առկա կարգավորումները․ Cursor-ը միանալիս կբացի OAuth-ը։";
+translations.hy.aiConnections.agentManager.claudeSteps = "Claude-ում բացեք Customize > Connectors > Add > Add custom connector, մուտքագրեք այս հասցեն, ընտրեք OAuth-ը և մուտք գործեք KNOWME Agent հաշվի հաստատված էլ․ փոստով։ Team կամ Enterprise-ում սեփականատերը կարող է նախ ավելացնել կապը Organization settings-ում։";
+translations.hy.aiConnections.agentManager.cursorSteps = "Grok Build-ում բացեք Customize > MCPs բաժինը և ավելացրեք KNOWME-ը որպես հեռակա MCP սերվեր կամ JSON գրառումը միավորեք mcp.json-ի հետ։ Պահպանեք առկա գրառումները, պահեք ֆայլը և խմբագրումից հետո վերագործարկեք Grok Build-ը։ Ավարտեք OAuth մուտքը, եթե պահանջվի։";
 translations.ru.aiConnections.agentManager.concurrentTasks = "Максимум одновременных задач (1–4)";
 translations.ru.aiConnections.agentManager.scopeSummary = "Выданные разрешения:";
 translations.ru.aiConnections.agentManager.chatgptSteps = "Для инструментов записи используйте ChatGPT Business или Enterprise/Edu в веб-версии; для добавления пользовательского MCP-приложения могут потребоваться права администратора рабочей области. В Pro доступны только чтение и получение данных. Создайте приложение в Plugins, укажите этот адрес, завершите OAuth и проверьте инструмент. В мобильном ChatGPT это не поддерживается.";
-translations.ru.aiConnections.agentManager.claudeSteps = "В Claude откройте Customize > Connectors > Add > Add custom connector, укажите этот адрес, выберите OAuth и войдите с подтверждённой почтой проекта KNOWME. В планах Team и Enterprise владелец может сначала добавить connector в Organization settings.";
-translations.ru.aiConnections.agentManager.cursorSteps = "В Cursor добавьте этот удалённый URL в Settings > Tools & MCP или объедините конфигурацию с mcp.json. Сохраните существующие записи; при подключении Cursor откроет OAuth.";
+translations.ru.aiConnections.agentManager.claudeSteps = "В Claude откройте Customize > Connectors > Add > Add custom connector, укажите этот адрес, выберите OAuth и войдите с подтверждённой почтой аккаунта Agent KNOWME. В планах Team и Enterprise владелец может сначала добавить connector в Organization settings.";
+translations.ru.aiConnections.agentManager.cursorSteps = "В Grok Build откройте Customize > MCPs и добавьте KNOWME как удалённый MCP-сервер либо объедините JSON-запись с mcp.json. Сохраните существующие записи, сохраните файл и перезапустите Grok Build после его изменения. При запросе завершите OAuth.";
 
 /* =========================================================
    ACTIVE SITE LANGUAGE
@@ -2228,7 +2255,7 @@ const agentWizardTranslations = {
         transportLabel: "Transport", transportValue: "Streamable HTTP", authLabel: "Authentication", authValue: "OAuth 2.1 Authorization Code with PKCE", protocolLabel: "Protocol", protocolValue: "Current SDK revision plus supported legacy clients",
         chatgptWizard: "In ChatGPT web, open Plugins, select + → Add custom MCP server, enter this public HTTPS endpoint, configure OAuth, review the risk notice and discovered tools, create it as a plugin, install it, then invoke KNOWME in a new chat. Business: admins/owners create and publish. Enterprise/Edu: admins control creation through RBAC; only admins/owners publish. Pro supports read/fetch only. Custom MCP is web only, not mobile.",
         claudeWizard: "Claude web, Cowork and Desktop support remote MCP connectors. Add one through Customize → Connectors → Add custom connector and complete OAuth. The server must be publicly reachable over HTTPS on port 443 from Anthropic cloud. Team/Enterprise owners may need to add the connector for the workspace. Claude Code can use: claude mcp add --transport http knowme ENDPOINT, then verify with /mcp.",
-        cursorWizard: "In Cursor settings, open MCP and add the remote HTTP server. The JSON below uses Streamable HTTP; merge its server entry with your existing configuration. Complete OAuth in Cursor if prompted. This does not install or enable an app in your account.",
+        cursorWizard: "In Grok Build, open Customize > MCPs and add KNOWME as a remote MCP server. Alternatively, merge the JSON entry below into your existing mcp.json file. Keep existing entries, save, and restart Grok Build if you edited mcp.json. Complete OAuth when prompted. This page documents the desktop Agents Window; the Grok Build Terminal UI uses a separate config.toml or grok mcp add workflow.",
         codexWizard: "In Codex CLI or its IDE extension, run `codex mcp add knowme --url ENDPOINT`, replace ENDPOINT with this URL, then run `codex mcp list` and complete OAuth if prompted. Workspace-managed Codex surfaces may use a different setup path, so use a client that explicitly supports remote MCP and OAuth.",
         otherWizard: "Configure your MCP-compatible client for Streamable HTTP at this endpoint. Use OAuth Authorization Code with PKCE and resource discovery. Do not put bearer tokens in project files. Complete OAuth, select one KNOWME project, review permissions, discover tools and test get_project.",
         openOfficialGuide: "Open official setup guide", serverCheckIdle: "Server availability has not been checked.", serverChecking: "Checking the configured server…", serverAvailable: "MCP health endpoint responded. This confirms availability only; it does not verify a client grant or connection.", serverUnavailable: "MCP health check failed. Check the public service, HTTPS and KNOWME_MCP_ALLOWED_ORIGINS; no connection was created.",
@@ -2240,7 +2267,7 @@ const agentWizardTranslations = {
         transportLabel: "Փոխանցում", transportValue: "Streamable HTTP", authLabel: "Նույնականացում", authValue: "OAuth 2.1 Authorization Code՝ PKCE-ով", protocolLabel: "Արձանագրություն", protocolValue: "Ընթացիկ SDK և աջակցվող հին հաճախորդներ",
         chatgptWizard: "ChatGPT վեբում բացեք Plugins-ը, ընտրեք + → Add custom MCP server, մուտքագրեք այս հանրային HTTPS հասցեն, կարգավորեք OAuth-ը, վերանայեք ռիսկի ծանուցումն ու հայտնաբերված գործիքները, ստեղծեք որպես plugin, տեղադրեք այն և նոր զրույցում գործարկեք KNOWME-ը։ Business-ում ստեղծումն ու հրապարակումը կատարում են ադմինիստրատորները/սեփականատերերը։ Enterprise/Edu-ում ադմինները RBAC-ով են որոշում՝ ով կարող է ստեղծել, և միայն ադմինները/սեփականատերերն են հրապարակում։ Pro-ն աջակցում է միայն ընթերցման/ստացման գործողություններին։ Անհատական MCP-ն հասանելի է միայն վեբում։",
         claudeWizard: "Claude web-ը, Cowork-ը և Desktop-ը աջակցում են հեռակա MCP միակցիչներ։ Ավելացրեք Customize → Connectors → Add custom connector բաժնից և ավարտեք OAuth-ը։ Սերվերը պետք է Anthropic-ի ամպից հասանելի լինի հանրային HTTPS 443 պորտով։ Team/Enterprise owner-ին կարող է անհրաժեշտ լինել միակցիչն ավելացնել workspace-ի համար։ Claude Code-ում՝ claude mcp add --transport http knowme ENDPOINT, ապա ստուգեք /mcp-ով։",
-        cursorWizard: "Cursor-ի կարգավորումներում բացեք MCP բաժինը և ավելացրեք հեռակա HTTP սերվերը։ Ստորևի JSON-ը օգտագործում է Streamable HTTP։ Միավորեք գրառումը գոյություն ունեցող կարգավորումների հետ և ավարտեք OAuth-ը, եթե պահանջվի։ Սա ձեր հաշվին հավելված չի տեղադրում կամ միացնում։",
+        cursorWizard: "Grok Build-ում բացեք Customize > MCPs բաժինը և ավելացրեք KNOWME-ը որպես հեռակա MCP սերվեր։ Այլընտրանքով՝ ստորևի JSON գրառումը միավորեք ձեր գործող mcp.json ֆայլի հետ։ Պահպանեք առկա գրառումները, պահեք ֆայլը և վերագործարկեք Grok Build-ը, եթե խմբագրել եք mcp.json-ը։ Անհրաժեշտության դեպքում ավարտեք OAuth մուտքը։ Այս ուղեցույցը վերաբերում է desktop Agents Window-ին․ Grok Build Terminal UI-ն օգտագործում է առանձին config.toml կամ grok mcp add հրամանը։",
         codexWizard: "Codex CLI-ում կամ դրա IDE ընդլայնման մեջ գործարկեք `codex mcp add knowme --url ENDPOINT`, փոխարինեք ENDPOINT-ը այս հասցեով, ապա ստուգեք `codex mcp list` հրամանով և ավարտեք OAuth-ը, եթե պահանջվի։ Կառավարվող Codex միջավայրերում քայլերը կարող են տարբերվել, ուստի օգտագործեք միայն հեռակա MCP և OAuth հստակ աջակցող միջավայր։",
         otherWizard: "Կարգավորեք Streamable HTTP և OAuth Authorization Code՝ PKCE-ով։ Մի պահեք bearer token-ը նախագծի ֆայլում։ OAuth-ից հետո ընտրեք մեկ KNOWME նախագիծ, ստուգեք իրավունքները, հայտնաբերեք գործիքները և փորձարկեք get_project-ը։",
         openOfficialGuide: "Բացել պաշտոնական ուղեցույցը", serverCheckIdle: "Սերվերի հասանելիությունը դեռ չի ստուգվել։", serverChecking: "Ստուգվում է կարգավորված սերվերը…", serverAvailable: "MCP health հասցեն պատասխանեց։ Սա հաստատում է միայն հասանելիությունը, ոչ թե հաճախորդի թույլտվությունը կամ կապը։", serverUnavailable: "MCP ստուգումը ձախողվեց։ Ստուգեք հանրային ծառայությունը, HTTPS-ը և KNOWME_MCP_ALLOWED_ORIGINS-ը. կապ չի ստեղծվել։",
@@ -2252,16 +2279,16 @@ const agentWizardTranslations = {
         transportLabel: "Транспорт", transportValue: "Streamable HTTP", authLabel: "Аутентификация", authValue: "OAuth 2.1 Authorization Code с PKCE", protocolLabel: "Протокол", protocolValue: "Текущая версия SDK и поддерживаемые старые клиенты",
         chatgptWizard: "В веб-версии ChatGPT откройте Plugins, выберите + → Add custom MCP server, укажите этот публичный HTTPS-адрес, настройте OAuth, проверьте предупреждение о рисках и обнаруженные инструменты, создайте plugin, установите его и вызовите KNOWME в новом чате. В Business создавать и публиковать могут администраторы/владельцы. В Enterprise/Edu администраторы через RBAC определяют, кто может создавать подключения; публиковать могут только администраторы/владельцы. Pro поддерживает только чтение/получение. Пользовательский MCP доступен только в веб-версии.",
         claudeWizard: "Claude web, Cowork и Desktop поддерживают удалённые MCP-коннекторы. Добавьте его через Customize → Connectors → Add custom connector и завершите OAuth. Сервер должен быть доступен из облака Anthropic по публичному HTTPS на порту 443. Владельцу Team/Enterprise может потребоваться добавить коннектор для workspace. Для Claude Code: claude mcp add --transport http knowme ENDPOINT, затем проверьте командой /mcp.",
-        cursorWizard: "В настройках Cursor откройте раздел MCP и добавьте удалённый HTTP-сервер. JSON ниже использует Streamable HTTP. Объедините запись с текущей конфигурацией и завершите OAuth, если появится запрос. Это не устанавливает и не включает приложение в вашей учётной записи.",
+        cursorWizard: "В Grok Build откройте Customize > MCPs и добавьте KNOWME как удалённый MCP-сервер. Либо объедините приведённую ниже JSON-запись с существующим файлом mcp.json. Сохраните текущие записи, сохраните файл и перезапустите Grok Build, если редактировали mcp.json. При запросе завершите OAuth. Эта инструкция относится к desktop Agents Window; Grok Build Terminal UI использует отдельный config.toml или команду grok mcp add.",
         codexWizard: "В Codex CLI или его IDE-расширении выполните `codex mcp add knowme --url ENDPOINT`, замените ENDPOINT этим адресом, затем проверьте настройку командой `codex mcp list` и завершите OAuth, если появится запрос. В управляемых средах Codex способ настройки может отличаться; используйте клиент с явной поддержкой удалённого MCP и OAuth.",
         otherWizard: "Настройте Streamable HTTP и OAuth Authorization Code с PKCE. Не помещайте bearer-токен в файл проекта. После OAuth выберите один проект KNOWME, проверьте разрешения, найдите инструменты и протестируйте get_project.",
         openOfficialGuide: "Открыть официальную инструкцию", serverCheckIdle: "Доступность сервера ещё не проверена.", serverChecking: "Проверяем настроенный сервер…", serverAvailable: "Ответил MCP health endpoint. Это подтверждает доступность, но не разрешение клиента или активное соединение.", serverUnavailable: "Проверка MCP не прошла. Проверьте публичный сервис, HTTPS и KNOWME_MCP_ALLOWED_ORIGINS; соединение не создано.",
         endpointNotConfigured: "Используется стандартный адрес MCP. Перед подключением задайте KNOWME_MCP_PUBLIC_URL и KNOWME_MCP_RESOURCE_URL для опубликованного сервиса.", serviceReviewTitle: "Доступные сервисы KNOWME", serviceReviewHint: "Показаны только инструменты текущего MCP gateway. Перед подтверждением проверьте проект и разрешения на экране KNOWME.", readAccess: "Только чтение", writeAccess: "Запись · может потребоваться подтверждение", wizardCompleteHint: "Завершите настройку во внешнем клиенте. Статус «Подключено» появится только после OAuth и успешного аутентифицированного вызова MCP-инструмента.", wizardSelectProvider: "Сначала выберите провайдера.", wizardInternalFocus: "Создайте внутреннего агента ниже.", wizardNoExternalInstall: "KNOWME не может установить или включить приложение во внешней учётной записи. Завершите настройку в клиенте."
     }
 };
-Object.assign(agentWizardTranslations.en, { openCursorSetup: "Open in Cursor" });
-Object.assign(agentWizardTranslations.hy, { openCursorSetup: "Բացել Cursor-ում" });
-Object.assign(agentWizardTranslations.ru, { openCursorSetup: "Открыть в Cursor" });
+Object.assign(agentWizardTranslations.en, { openGrokBuildGuide: "Open Grok Build MCP guide" });
+Object.assign(agentWizardTranslations.hy, { openGrokBuildGuide: "Բացել Grok Build MCP ուղեցույցը" });
+Object.assign(agentWizardTranslations.ru, { openGrokBuildGuide: "Открыть руководство Grok Build MCP" });
 for (const language of ["en", "hy", "ru"]) {
     const agentManager = translations[language].aiConnections.agentManager;
     Object.assign(agentManager, agentWizardTranslations[language]);
@@ -2274,9 +2301,9 @@ for (const language of ["en", "hy", "ru"]) {
 Object.assign(translations.en.aiConnections, { oauthClientIdentity: "The client name is supplied through external OAuth metadata and may not prove the provider's brand identity. Confirm that you started authorization from the intended app." });
 Object.assign(translations.hy.aiConnections, { oauthClientIdentity: "Արտաքին OAuth մետատվյալներում նշված հաճախորդի անունը պարտադիր չէ, որ հաստատի ապրանքանիշը։ Համոզվեք, որ թույլտվությունը սկսել եք ճիշտ հավելվածից։" });
 Object.assign(translations.ru.aiConnections, { oauthClientIdentity: "Имя клиента из внешних метаданных OAuth само по себе не подтверждает бренд. Убедитесь, что авторизацию вы начали в нужном приложении." });
-Object.assign(translations.en.aiConnections.agentManager, { internalLoginRequired: "Sign in with your verified KNOWME project email to create an internal agent." });
-Object.assign(translations.hy.aiConnections.agentManager, { internalLoginRequired: "Ներքին գործակալ ստեղծելու համար մուտք գործեք ձեր հաստատված KNOWME նախագծի էլ․ փոստով։" });
-Object.assign(translations.ru.aiConnections.agentManager, { internalLoginRequired: "Войдите с подтверждённой почтой проекта KNOWME, чтобы создать внутреннего агента." });
+Object.assign(translations.en.aiConnections.agentManager, { internalLoginRequired: "Sign in with your verified KNOWME Agent account email to create an internal agent." });
+Object.assign(translations.hy.aiConnections.agentManager, { internalLoginRequired: "Ներքին գործակալ ստեղծելու համար մուտք գործեք ձեր հաստատված KNOWME Agent հաշվի էլ․ փոստով։" });
+Object.assign(translations.ru.aiConnections.agentManager, { internalLoginRequired: "Войдите с подтверждённой почтой аккаунта Agent KNOWME, чтобы создать внутреннего агента." });
 Object.assign(translations.en.aiConnections.agentManager, { managePermissions: "Manage permissions", clientPermissions: "Client permissions", externalClientLabel: "Client-reported name:", permissionRevokeHint: "Uncheck a permission to remove it from this client immediately. To add permissions, reconnect and authorize them again.", reauthorizeToManage: "This grant has no active scope token. Reconnect in the external client before editing permissions.", savePermissions: "Save permissions" });
 Object.assign(translations.hy.aiConnections.agentManager, { managePermissions: "Կառավարել թույլտվությունները", clientPermissions: "Հաճախորդի թույլտվություններ", externalClientLabel: "Հաճախորդի փոխանցած անունը․", permissionRevokeHint: "Անջատեք նշումը՝ այս հաճախորդից թույլտվությունն անմիջապես հանելու համար։ Նոր թույլտվություններ ավելացնելու համար կրկին միացեք և հաստատեք դրանք։", reauthorizeToManage: "Այս թույլտվության համար ակտիվ token չկա։ Թույլտվությունները փոխելուց առաջ կրկին միացեք արտաքին հաճախորդից։", savePermissions: "Պահպանել թույլտվությունները" });
 Object.assign(translations.ru.aiConnections.agentManager, { managePermissions: "Управление разрешениями", clientPermissions: "Разрешения клиента", externalClientLabel: "Имя, указанное клиентом:", permissionRevokeHint: "Снимите отметку, чтобы немедленно отозвать разрешение у этого клиента. Чтобы добавить разрешения, подключитесь повторно и подтвердите их.", reauthorizeToManage: "Для этого разрешения нет активного токена. Подключитесь повторно из внешнего клиента, прежде чем менять права.", savePermissions: "Сохранить разрешения" });
@@ -4086,11 +4113,11 @@ function initKnowmeAgentMenu() {
             examples: "Compatible clients",
             chatgpt: "ChatGPT",
             claude: "Claude",
-            cursor: "Cursor",
+            cursor: "Grok Build",
             other: "Another agent",
             chatgptNote: "OpenAI assistant",
             claudeNote: "Anthropic assistant",
-            cursorNote: "AI coding workspace",
+            cursorNote: "Grok Build coding app",
             otherNote: "Other compatible client",
             chooseHint: "Select the AI tool you want to connect.",
             selectedHint: "Selected: {name}. Continue to see the connection steps for your project.",
@@ -4110,11 +4137,11 @@ function initKnowmeAgentMenu() {
             examples: "Համատեղելի հաճախորդներ",
             chatgpt: "ChatGPT",
             claude: "Claude",
-            cursor: "Cursor",
+            cursor: "Grok Build",
             other: "Այլ Agent",
             chatgptNote: "OpenAI օգնական",
             claudeNote: "Anthropic օգնական",
-            cursorNote: "AI ծրագրավորման միջավայր",
+            cursorNote: "Grok Build ծրագրավորման միջավայր",
             otherNote: "Այլ համատեղելի հաճախորդ",
             chooseHint: "Ընտրիր այն AI գործիքը, որը ցանկանում ես միացնել։",
             selectedHint: "Ընտրված է՝ {name}։ Շարունակիր՝ նախագծիդ միացման քայլերը տեսնելու համար։",
@@ -4134,11 +4161,11 @@ function initKnowmeAgentMenu() {
             examples: "Совместимые клиенты",
             chatgpt: "ChatGPT",
             claude: "Claude",
-            cursor: "Cursor",
+            cursor: "Grok Build",
             other: "Другой Agent",
             chatgptNote: "Помощник OpenAI",
             claudeNote: "Помощник Anthropic",
-            cursorNote: "AI-среда разработки",
+            cursorNote: "Среда разработки Grok Build",
             otherNote: "Другой совместимый клиент",
             chooseHint: "Выберите AI-инструмент для подключения.",
             selectedHint: "Выбрано: {name}. Продолжите, чтобы увидеть шаги подключения к проекту.",
@@ -4183,11 +4210,11 @@ function initKnowmeAgentMenu() {
         <h2 class="kn-agent-dialog-title" id="knAgentTitle"></h2>
         <p class="kn-agent-dialog-copy" id="knAgentCopy"></p>
         <div class="kn-agent-provider-heading"><strong class="kn-agent-provider-label"></strong><span class="kn-agent-provider-caption"></span></div>
-        <!-- Brand marks are used only to identify the selected service: OpenAI mark (Microsoft Codicons, CC BY 4.0), Claude mark (Anthropic official platform docs), Cursor mark (Simple Icons, CC0). -->
+        <!-- Brand marks are used only to identify the selected service: OpenAI mark (Microsoft Codicons, CC BY 4.0), Claude mark (Anthropic official platform docs), Grok Build GB monogram. -->
         <div class="kn-agent-providers" role="group" aria-label="Choose an AI client">
           <button type="button" class="kn-agent-provider" data-agent-client="chatgpt" aria-pressed="false"><span class="kn-agent-provider-top"><span class="kn-agent-provider-mark" aria-hidden="true"><svg viewBox="0 0 16 16" width="23" height="23" xmlns="http://www.w3.org/2000/svg" focusable="false"><path fill="#F7FBFF" d="M13.67 6.1c.31-.89.24-1.87-.23-2.68c-.86-1.49-2.72-2.02-4.24-1.28A3.22 3.22 0 0 0 6.76 1C5.04 1 3.64 2.35 3.53 4.04c-.92.18-1.73.73-2.21 1.55C.46 7.08.93 8.96 2.34 9.9c-.31.89-.24 1.87.23 2.68c.6 1.04 1.7 1.62 2.82 1.62c.48 0 .97-.12 1.43-.34a3.21 3.21 0 0 0 2.44 1.13c1.72 0 3.12-1.35 3.23-3.04c.92-.18 1.73-.73 2.21-1.55c.86-1.49.39-3.37-1.02-4.31zm-1.1-2.18c.29.51.36 1.1.23 1.66l-2.55-1.47a.5.5 0 0 0-.5 0L6.5 5.99V4.84l3-1.73c1.07-.62 2.45-.25 3.07.82zM9.5 8.87L8 9.74l-1.5-.87V7.14L8 6.27l1.5.87zm-5-4.62C4.5 3.01 5.51 2 6.75 2c.58 0 1.13.23 1.55.63L5.75 4.1c-.15.09-.25.25-.25.43v3.75l-1-.58V4.24zM2.18 6.08c.29-.51.77-.86 1.32-1.03v2.94c0 .18.1.34.25.43L7 10.3l-1 .58l-3-1.73c-1.07-.62-1.44-2-.82-3.07m1.25 6c-.29-.51-.36-1.1-.23-1.66l2.55 1.47c.08.04.16.07.25.07s.17-.02.25-.07l3.25-1.88v1.15l-3 1.73c-1.07.62-2.45.25-3.07-.82zm8.07-.33c0 1.24-1.01 2.25-2.25 2.25c-.58 0-1.13-.23-1.55-.63l2.55-1.47c.15-.09.25-.25.25-.43V7.72l1 .58v3.46zm2.32-1.83c-.29-.51-.77-.86-1.32-1.03V8.01c0 .18-.1.34-.25.43L9 5.7l1-.58l3 1.73c1.07.62 1.44 2 .82 3.07"/></svg></span><span class="kn-agent-provider-check" aria-hidden="true">✓</span></span><span><span class="kn-agent-provider-name">ChatGPT</span><small class="kn-agent-provider-note"></small></span></button>
           <button type="button" class="kn-agent-provider" data-agent-client="claude" aria-pressed="false"><span class="kn-agent-provider-top"><span class="kn-agent-provider-mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="23" height="23" xmlns="http://www.w3.org/2000/svg" focusable="false"><path fill="#D97757" d="M11.376 24L10.776 23.544L10.44 22.8L10.776 21.312L11.16 19.392L11.472 17.856L11.76 15.96L11.928 15.336L11.904 15.288L11.784 15.312L10.344 17.28L8.16 20.232L6.432 22.056L6.024 22.224L5.304 21.864L5.376 21.192L5.784 20.616L8.16 17.568L9.6 15.672L10.536 14.592L10.512 14.448H10.464L4.128 18.576L3 18.72L2.496 18.264L2.568 17.52L2.808 17.28L4.704 15.96L9.432 13.32L9.504 13.08L9.432 12.96H9.192L8.4 12.912L5.712 12.84L3.384 12.744L1.104 12.624L0.528 12.504L0 11.784L0.048 11.424L0.528 11.112L1.224 11.16L2.736 11.28L5.016 11.424L6.672 11.52L9.12 11.784H9.504L9.552 11.616L9.432 11.52L9.336 11.424L6.96 9.84L4.416 8.16L3.072 7.176L2.352 6.672L1.992 6.216L1.848 5.208L2.496 4.488L3.384 4.56L3.6 4.608L4.488 5.304L6.384 6.768L8.88 8.616L9.24 8.904L9.408 8.808V8.736L9.24 8.472L7.896 6.024L6.456 3.528L5.808 2.496L5.64 1.872C5.576 1.656 5.544 1.416 5.544 1.152L6.288 0.144001L6.696 0L7.704 0.144001L8.112 0.504001L8.736 1.92L9.72 4.152L11.28 7.176L11.736 8.088L11.976 8.904L12.072 9.168H12.24V9.024L12.36 7.296L12.6 5.208L12.84 2.52L12.912 1.752L13.296 0.840001L14.04 0.360001L14.616 0.624001L15.096 1.32L15.024 1.752L14.76 3.6L14.184 6.504L13.824 8.472H14.04L14.28 8.208L15.264 6.912L16.92 4.848L17.64 4.032L18.504 3.12L19.056 2.688H20.088L20.832 3.816L20.496 4.992L19.44 6.336L18.552 7.464L17.28 9.168L16.512 10.536L16.584 10.632H16.752L19.608 10.008L21.168 9.744L22.992 9.432L23.832 9.816L23.928 10.2L23.592 11.016L21.624 11.496L19.32 11.952L15.888 12.768L15.84 12.792L15.888 12.864L17.424 13.008L18.096 13.056H19.728L22.752 13.272L23.544 13.8L24 14.424L23.928 14.928L22.704 15.528L21.072 15.144L17.232 14.232L15.936 13.92H15.744V14.016L16.848 15.096L18.84 16.896L21.36 19.224L21.48 19.8L21.168 20.28L20.832 20.232L18.624 18.552L17.76 17.808L15.84 16.2H15.72V16.368L16.152 17.016L18.504 20.544L18.624 21.624L18.456 21.96L17.832 22.176L17.184 22.056L15.792 20.136L14.376 17.952L13.224 16.008L13.104 16.104L12.408 23.352L12.096 23.712L11.376 24Z"/></svg></span><span class="kn-agent-provider-check" aria-hidden="true">✓</span></span><span><span class="kn-agent-provider-name">Claude</span><small class="kn-agent-provider-note"></small></span></button>
-          <button type="button" class="kn-agent-provider" data-agent-client="cursor" aria-pressed="false"><span class="kn-agent-provider-top"><span class="kn-agent-provider-mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="23" height="23" xmlns="http://www.w3.org/2000/svg" focusable="false"><path fill="#F7FBFF" d="M11.503.131 1.891 5.678a.84.84 0 0 0-.42.726v11.188c0 .3.162.575.42.724l9.609 5.55a1 1 0 0 0 .998 0l9.61-5.55a.84.84 0 0 0 .42-.724V6.404a.84.84 0 0 0-.42-.726L12.497.131a1.01 1.01 0 0 0-.996 0M2.657 6.338h18.55c.263 0 .43.287.297.515L12.23 22.918c-.062.107-.229.064-.229-.06V12.335a.59.59 0 0 0-.295-.51l-9.11-5.257c-.109-.063-.064-.23.061-.23"/></svg></span><span class="kn-agent-provider-check" aria-hidden="true">✓</span></span><span><span class="kn-agent-provider-name">Cursor</span><small class="kn-agent-provider-note"></small></span></button>
+          <button type="button" class="kn-agent-provider" data-agent-client="cursor" aria-pressed="false"><span class="kn-agent-provider-top"><span class="kn-agent-provider-mark" aria-hidden="true">GB</span><span class="kn-agent-provider-check" aria-hidden="true">✓</span></span><span><span class="kn-agent-provider-name">Grok Build</span><small class="kn-agent-provider-note"></small></span></button>
           <button type="button" class="kn-agent-provider" data-agent-client="other" aria-pressed="false"><span class="kn-agent-provider-top"><span class="kn-agent-provider-mark" aria-hidden="true">＋</span><span class="kn-agent-provider-check" aria-hidden="true">✓</span></span><span><span class="kn-agent-provider-name"></span><small class="kn-agent-provider-note"></small></span></button>
         </div>
         <p class="kn-agent-selection-note" role="status" aria-live="polite"></p>
@@ -4229,7 +4256,8 @@ function initKnowmeAgentMenu() {
     }
     const t = (key) => translations[language][key] || translations.en[key] || key;
 
-    const clientNames = { chatgpt: "ChatGPT", claude: "Claude", cursor: "Cursor", other: "Other AI Agent" };
+    // `cursor` is a legacy internal provider key retained for existing grants/status data; the displayed product is Grok Build.
+    const clientNames = { chatgpt: "ChatGPT", claude: "Claude", cursor: "Grok Build", other: "Other AI Agent" };
     const clientDisplayName = (client) => client === "other" ? t("other") : (clientNames[client] || t("other"));
 
     function renderText() {
@@ -5135,7 +5163,8 @@ function initAgentManagerWizard() {
     const next = dialog.querySelector("[data-agent-wizard-next]");
     const finish = dialog.querySelector("[data-agent-wizard-finish]");
     const status = dialog.querySelector("[data-agent-wizard-status]");
-    const nameByProvider = { chatgpt: "ChatGPT / OpenAI", claude: "Claude / Anthropic", cursor: "Cursor", codex: "Codex", other: "Other MCP client" };
+    // Keep the legacy `cursor` key stable so existing provider records remain compatible.
+    const nameByProvider = { chatgpt: "ChatGPT / OpenAI", claude: "Claude / Anthropic", cursor: "Grok Build", codex: "Codex", other: "Other MCP client" };
     const guideByProvider = { chatgpt: "chatgpt", claude: "claude", cursor: "cursor", codex: "codex", other: "other" };
     let stage = "type";
     let provider = "";
@@ -5163,25 +5192,17 @@ function initAgentManagerWizard() {
         const name = dialog.querySelector("[data-agent-wizard-provider-name]");
         const mark = dialog.querySelector("[data-agent-wizard-mark]");
         if (name) name.textContent = nameByProvider[provider];
-        if (mark) mark.textContent = provider === "chatgpt" ? "GPT" : provider === "claude" ? "C" : provider.toUpperCase();
-        const cursorSetup = dialog.querySelector("[data-agent-cursor-install]");
-        if (cursorSetup) {
-            cursorSetup.hidden = provider !== "cursor" || dialog.dataset.endpointConfigured !== "true";
-            cursorSetup.removeAttribute("href");
-            if (provider === "cursor" && dialog.dataset.endpointConfigured === "true") {
-                try {
-                    const serverUrl = new URL(dialog.dataset.mcpUrl || "");
-                    if (serverUrl.protocol !== "https:") throw new Error("Public HTTPS is required");
-                    const config = JSON.stringify({ url: serverUrl.href, transport: "streamable-http" });
-                    const bytes = new TextEncoder().encode(config);
-                    const binary = Array.from(bytes, (byte) => String.fromCharCode(byte)).join("");
-                    const link = new URL("https://cursor.com/install-mcp");
-                    link.searchParams.set("config", btoa(binary));
-                    link.searchParams.set("name", "KNOWME");
-                    cursorSetup.href = link.href;
-                } catch {
-                    cursorSetup.hidden = true;
-                }
+        if (mark) mark.textContent = provider === "chatgpt" ? "GPT" : provider === "claude" ? "C" : provider === "cursor" ? "GB" : provider.toUpperCase();
+        // The legacy provider key `cursor` is retained for saved provider/status compatibility.
+        // Grok Build currently documents manual MCP setup through Customize > MCPs or mcp.json;
+        // do not construct the former vendor install-mcp deep link.
+        const grokBuildGuide = dialog.querySelector("[data-agent-grok-build-guide]");
+        if (grokBuildGuide) {
+            grokBuildGuide.hidden = provider !== "cursor" || dialog.dataset.endpointConfigured !== "true";
+            if (grokBuildGuide.hidden) {
+                grokBuildGuide.removeAttribute("href");
+            } else {
+                grokBuildGuide.href = "https://docs.grok.com/build/agents-window/mcp";
             }
         }
         if (status) status.textContent = t("wizardNoExternalInstall");

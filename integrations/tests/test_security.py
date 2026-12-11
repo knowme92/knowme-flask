@@ -4,6 +4,7 @@ import json
 import os
 import unittest
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from types import SimpleNamespace
 from urllib.parse import parse_qs, urlsplit
 from unittest.mock import patch
@@ -97,6 +98,20 @@ class OAuthSecurityTests(unittest.TestCase):
         self.assertTrue(pkce_s256_matches(verifier, challenge))
         self.assertFalse(pkce_s256_matches(verifier, "b" * 43))
 
+    def test_ai_provider_recipient_notice_is_present_in_chat_and_builder_copy(self):
+        repository_root = Path(__file__).resolve().parents[2]
+        base_template = (repository_root / "templates" / "base.html").read_text(encoding="utf-8")
+        home_template = (repository_root / "templates" / "home.html").read_text(encoding="utf-8")
+        chat_translations = (repository_root / "static" / "script.js").read_text(encoding="utf-8")
+        builder_translations = (repository_root / "static" / "js" / "start_project_3d.js").read_text(encoding="utf-8")
+
+        self.assertIn("chat.providerNotice", base_template)
+        self.assertIn("chat.providerNotice", home_template)
+        self.assertEqual(chat_translations.count("providerNotice:"), 3)
+        self.assertEqual(builder_translations.count("privacyNote:"), 3)
+        self.assertGreaterEqual(chat_translations.count("OpenRouter"), 1)
+        self.assertGreaterEqual(builder_translations.count("OpenRouter"), 1)
+
 
 @unittest.skipIf(flask is None, "Requires Flask app dependencies; unavailable in this minimal test environment")
 class OAuthEndToEndTests(unittest.TestCase):
@@ -110,15 +125,30 @@ class OAuthEndToEndTests(unittest.TestCase):
         from sqlalchemy.pool import StaticPool
 
         from database import Base
-        from integrations import oauth, routes
+        from integrations import claims, oauth, routes
         from integrations.config import settings
         from integrations.services import project_service, token_service
+        # Import the app header hook with synthetic local-only configuration;
+        # importing it must not consult a developer or production dotenv file.
+        with patch.dict(os.environ, {
+            "APP_ENV": "test",
+            "RENDER": "false",
+            "SECRET_KEY": "synthetic-security-test-session-key",
+            "ADMIN_USERNAME": "synthetic-test-admin",
+            "ADMIN_PASSWORD_HASH": "synthetic-test-password-hash",
+            "AI_QUOTA_HMAC_SECRET": "synthetic-security-test-quota-key",
+            "RATELIMIT_STORAGE_URI": "memory://",
+            "AI_TRUSTED_PROXY_COUNT": "0",
+        }, clear=False):
+            from app import add_security_headers
         import models as knowme_models
 
         cls.Flask = Flask
         cls.Base = Base
         cls.oauth = oauth
         cls.routes = routes
+        cls.add_security_headers = add_security_headers
+        cls.claims = claims
         cls.settings = settings
         cls.project_service = project_service
         cls.token_service = token_service
@@ -141,6 +171,8 @@ class OAuthEndToEndTests(unittest.TestCase):
             token_pepper="test-token-pepper-independent-and-over-32-chars",
             access_token_seconds=3600,
             refresh_token_days=30,
+            claim_token_minutes=15,
+            login_token_minutes=15,
             oauth_code_seconds=180,
             allowed_scopes=scopes,
             asset_catalog=({
@@ -152,6 +184,7 @@ class OAuthEndToEndTests(unittest.TestCase):
         cls.patches = [
             patch.object(oauth, "SessionLocal", cls.session_factory),
             patch.object(routes, "SessionLocal", cls.session_factory),
+            patch.object(claims, "SessionLocal", cls.session_factory),
             patch.object(project_service, "SessionLocal", cls.session_factory),
             patch.object(token_service, "SessionLocal", cls.session_factory),
         ]
@@ -172,6 +205,7 @@ class OAuthEndToEndTests(unittest.TestCase):
         self.app.config.update(TESTING=True, SECRET_KEY="test-session-secret-not-for-production")
         self.app.config["KNOWME_AGENT_MODELS"] = [{"id": "test/tool-model", "label": "Test tool model"}]
         self.app.jinja_env.globals["csrf_token"] = lambda: "test-csrf-token"
+        self.app.after_request(type(self).add_security_headers)
         self.app.register_blueprint(self.oauth.bp)
         self.client = self.app.test_client()
         self.scopes = list(self.settings.allowed_scopes)
@@ -197,6 +231,195 @@ class OAuthEndToEndTests(unittest.TestCase):
             ))
             db.commit()
             return identity.id, project.id
+
+
+    def test_internal_agent_runtime_permission_recheck_observes_scope_reduction(self):
+        from app import _internal_agent_permissions_live
+        from integrations.models import AgentProjectGrant, InternalAgentProfile
+        from sqlalchemy import select
+
+        with self.session_factory() as db:
+            grant = db.scalar(select(AgentProjectGrant).where(
+                AgentProjectGrant.identity_id == self.identity_id,
+                AgentProjectGrant.project_request_id == self.project_id,
+            ))
+            profile = InternalAgentProfile(
+                owner_identity_id=self.identity_id,
+                name="Permission recheck fixture",
+                tool_permissions=["get_project"],
+                execution_policy={},
+                context_policy={},
+                project_ids=[self.project_id],
+                is_active=True,
+            )
+            db.add(profile)
+            db.commit()
+            profile_id = profile.id
+            initial_scopes = set(grant.allowed_scopes)
+            self.assertTrue(_internal_agent_permissions_live(
+                db, identity_id=self.identity_id, project_id=self.project_id,
+                agent_id=profile_id, initial_scopes=initial_scopes,
+                tool_names=["get_project"],
+            ))
+
+            grant.allowed_scopes = [scope for scope in initial_scopes if scope != "sites:write"]
+            db.commit()
+            self.assertFalse(_internal_agent_permissions_live(
+                db, identity_id=self.identity_id, project_id=self.project_id,
+                agent_id=profile_id, initial_scopes=initial_scopes,
+                tool_names=["get_project"],
+            ))
+
+
+    def test_project_revocation_cancels_internal_jobs_and_erases_approval_context(self):
+        from integrations.models import AgentJob
+
+        identity_b, project_b = self._create_owner("revocation-owner-b@example.test", "Second project")
+        with self.session_factory() as db:
+            active_task = AgentJob(
+                project_request_id=self.project_id, identity_id=self.identity_id,
+                client_id="internal:test-agent", job_type="internal_task",
+                status="running", result={"stage": "thinking", "operations": []},
+            )
+            waiting_approval = AgentJob(
+                project_request_id=self.project_id, identity_id=self.identity_id,
+                client_id="internal:test-agent", job_type="internal_tool_approval",
+                status="waiting_approval",
+                result={"history_tail": [{"content": "synthetic prompt"}], "pending_calls": [{"name": "write"}]},
+            )
+            other_owner_task = AgentJob(
+                project_request_id=project_b, identity_id=identity_b,
+                client_id="internal:other-agent", job_type="internal_task",
+                status="running", result={"stage": "thinking", "operations": []},
+            )
+            db.add_all([active_task, waiting_approval, other_owner_task])
+            db.flush()
+            active_task_id = active_task.id
+            approval_job_id = waiting_approval.id
+            other_owner_task_id = other_owner_task.id
+            db.commit()
+
+        with self.client.session_transaction() as browser_session:
+            browser_session["agent_identity_id"] = self.identity_id
+        response = self.client.post(f"/integrations/projects/{self.project_id}/revoke")
+        self.assertEqual(response.status_code, 302)
+
+        with self.session_factory() as db:
+            stopped_task = db.get(AgentJob, active_task_id)
+            stopped_approval = db.get(AgentJob, approval_job_id)
+            untouched_task = db.get(AgentJob, other_owner_task_id)
+            self.assertEqual(stopped_task.status, "cancelled")
+            self.assertEqual(stopped_task.error_code, "PERMISSION_REVOKED")
+            self.assertTrue(stopped_task.result["cancel_requested"])
+            self.assertEqual(stopped_approval.status, "revoked")
+            self.assertEqual(stopped_approval.result, {})
+            self.assertEqual(untouched_task.status, "running")
+
+
+    def test_agent_preview_document_is_csp_sandboxed_even_when_opened_directly(self):
+        from integrations.models import AgentWebsiteDraft
+
+        with self.session_factory() as db:
+            draft = AgentWebsiteDraft(
+                project_request_id=self.project_id,
+                created_by_identity_id=self.identity_id,
+                revision=1,
+                html="<main><h1>Private preview</h1></main>",
+                css="",
+                js="document.title = 'synthetic preview';",
+                checksum="a" * 64,
+            )
+            db.add(draft)
+            db.commit()
+            draft_id = draft.id
+        with self.client.session_transaction() as browser_session:
+            browser_session["agent_identity_id"] = self.identity_id
+
+        response = self.client.get(
+            f"/integrations/projects/{self.project_id}/drafts/{draft_id}/preview"
+        )
+        self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+        policy = response.headers.get("Content-Security-Policy", "")
+        self.assertIn("sandbox allow-scripts", policy)
+        self.assertNotIn("allow-same-origin", policy)
+        self.assertIn(b"document.title", response.data)
+
+
+    def test_project_claim_creates_agent_identity_from_user_selected_email(self):
+        from integrations.models import AgentIdentity, AgentProjectGrant, ProjectEmailClaim
+        from integrations.security import token_digest
+        from sqlalchemy import select
+
+        project_contact_email = "project-contact@example.test"
+        selected_agent_email = "agent-login@example.test"
+        raw_token = "independent-agent-email-claim-token-123456789"
+        with self.session_factory() as db:
+            project = self.ProjectRequest(
+                full_name="Project Owner", email=project_contact_email,
+                website_type="portfolio", website_goal="promote",
+                design_style="modern", pages_scope="single",
+                budget="test", deadline="test", description="Separate account email test",
+            )
+            db.add(project)
+            db.flush()
+            project_id = project.id
+            db.add(ProjectEmailClaim(
+                project_request_id=project_id,
+                email_normalized=selected_agent_email,
+                token_hash=token_digest(raw_token),
+                expires_at=datetime.now(timezone.utc) + timedelta(minutes=10),
+            ))
+            db.commit()
+
+        identity = self.claims.consume_project_claim(raw_token)
+        self.assertEqual(identity.email, selected_agent_email)
+        self.assertNotEqual(identity.email, project_contact_email)
+        with self.session_factory() as db:
+            persisted_identity = db.get(AgentIdentity, identity.id)
+            grant = db.scalar(select(AgentProjectGrant).where(
+                AgentProjectGrant.identity_id == identity.id,
+                AgentProjectGrant.project_request_id == project_id,
+            ))
+            self.assertEqual(persisted_identity.email_normalized, selected_agent_email)
+            self.assertIsNotNone(grant)
+
+    def test_new_project_claim_sends_to_user_selected_agent_email(self):
+        """A same-browser project owner may choose an Agent email unrelated to the brief email."""
+        import os
+        import time
+        from unittest.mock import patch
+
+        project_contact_email = "project-contact@example.test"
+        selected_agent_email = "agent-selected@example.test"
+        with self.session_factory() as db:
+            project = self.ProjectRequest(
+                full_name="Project Owner", email=project_contact_email,
+                website_type="portfolio", website_goal="promote",
+                design_style="modern", pages_scope="single",
+                budget="test", deadline="test", description="Independent Agent address",
+            )
+            db.add(project)
+            db.commit()
+            project_id = project.id
+
+        with self.client.session_transaction() as browser_session:
+            browser_session["agent_claimable_project_ids"] = {str(project_id): int(time.time())}
+
+        with patch.dict(os.environ, {"KNOWME_EXTERNAL_AGENTS_ENABLED": "true"}), \
+             patch.object(self.claims, "send_project_claim_email") as send_email:
+            response = self.client.post(
+                "/integrations/request-project-claim",
+                data={
+                    "project_request_id": str(project_id),
+                    "email": selected_agent_email,
+                    "language": "en",
+                },
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIsNotNone(send_email.call_args)
+        self.assertEqual(send_email.call_args.args[0], selected_agent_email)
+        self.assertNotEqual(send_email.call_args.args[0], project_contact_email)
 
     def _internal_agent_payload(self, name, project_id):
         return {
