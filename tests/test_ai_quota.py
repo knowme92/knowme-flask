@@ -44,16 +44,18 @@ from ai_quota import (
     QuotaRejected,
     build_chat_context,
     estimate_input_tokens,
+    estimate_request_reservation,
     get_ai_usage_report,
     seconds_until_utc_reset,
 )
-from database import Base, engine as app_engine
+from database import Base
 from models import (
     AIQuotaBucket,
-    AIQuotaEvent,
     AIUsageRequest,
     ContactMessage,
     ProjectRequest,
+    StartProjectDraft,
+    StartProjectDraftVersion,
 )
 from system_prompt import KNOWME_SYSTEM_PROMPT
 
@@ -150,6 +152,590 @@ class AIQuotaTests(unittest.TestCase):
             )
         return response, provider
 
+    def _start_project_data(self, model, request_id=None, task_mode="create"):
+        data = {
+            "model": model,
+            "mode": "build",
+            "task_mode": task_mode,
+            "language": "en",
+            "messages": [{"role": "user", "content": "Build a focused portfolio website."}],
+        }
+        if request_id is not None:
+            data["request_id"] = request_id
+        return data
+
+    def _website_completion(self, site=None, usage=None, finish_reason="stop", content=None):
+        if content is None:
+            content = json.dumps({
+                "reply": "The website preview is ready.",
+                "site": site or {
+                    "html": "<main><h1>Portfolio</h1></main>",
+                    "css": "main { color: #111111; }",
+                    "js": "",
+                },
+            })
+        result = {
+            "model": application.START_PROJECT_AI_DEFAULT_MODEL,
+            "choices": [{
+                "finish_reason": finish_reason,
+                "message": {"role": "assistant", "content": content},
+            }],
+        }
+        if usage is not None:
+            result["usage"] = usage
+        return result
+
+    def _post_start_project(
+        self, data, provider_result=None, provider_error=None, client=None, csrf_token=None,
+        provider_results=None,
+    ):
+        if client is None or csrf_token is None:
+            client, csrf_token = self.make_client()
+        provider_patch = (
+            patch.object(application, "urlopen", side_effect=provider_error)
+            if provider_error is not None
+            else patch.object(
+                application,
+                "urlopen",
+                side_effect=[
+                    item if isinstance(item, BaseException) else _FakeResponse(item)
+                    for item in provider_results
+                ]
+                if provider_results is not None
+                else None,
+                return_value=_FakeResponse(provider_result or {}) if provider_results is None else None,
+            )
+        )
+        with provider_patch as provider:
+            response = client.post(
+                "/api/start-project/assistant",
+                json=data,
+                headers={"X-CSRFToken": csrf_token},
+            )
+        return response, provider, client, csrf_token
+
+    def _component_completion(self, content, usage=None, finish_reason="stop"):
+        result = {
+            "model": application.START_PROJECT_AI_DEFAULT_MODEL,
+            "choices": [{
+                "finish_reason": finish_reason,
+                "message": {"role": "assistant", "content": content},
+            }],
+        }
+        if usage is not None:
+            result["usage"] = usage
+        return result
+
+    def test_website_html_validator_accepts_paired_svg_graphics(self):
+        source = (
+            '<svg viewBox="0 0 24 24"><g>'
+            '<path d="M1 2"></path>'
+            '<rect x="1" y="2" width="4" height="5"></rect>'
+            '<circle cx="3" cy="4" r="2"></circle>'
+            '</g></svg>'
+        )
+        self.assertTrue(application._is_safe_website_starter_html(source))
+
+    def test_website_html_validator_accepts_self_closing_svg_graphics(self):
+        source = (
+            '<svg viewBox="0 0 24 24">'
+            '<path d="M1 2" />'
+            '<rect x="1" y="2" width="4" height="5" />'
+            '<circle cx="3" cy="4" r="2" />'
+            '</svg>'
+        )
+        self.assertTrue(application._is_safe_website_starter_html(source))
+
+    def test_website_html_validator_accepts_svg_root_stroke_presentation_attributes(self):
+        source = '<svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="bevel"><path d="M1 2"></path></svg>'
+        self.assertTrue(application._is_safe_website_starter_html(source))
+        self.assertFalse(application._is_safe_website_starter_html(
+            '<svg viewBox="0 0 24 24" stroke-linecap="squareish"><path d="M1 2"></path></svg>'
+        ))
+        self.assertFalse(application._is_safe_website_starter_html(
+            '<svg viewBox="0 0 24 24" stroke-linejoin="sharp"><path d="M1 2"></path></svg>'
+        ))
+
+    def test_website_html_validator_accepts_svg_graphic_presentation_attributes(self):
+        source = (
+            '<svg viewBox="0 0 24 24">'
+            '<g stroke-linecap="round" stroke-linejoin="miter">'
+            '<path d="M1 2" stroke-linecap="square" stroke-linejoin="bevel"></path>'
+            '<circle cx="3" cy="4" r="2" stroke-linecap="butt" stroke-linejoin="round"></circle>'
+            '<rect x="1" y="2" width="4" height="5" stroke-linecap="inherit" stroke-linejoin="inherit"></rect>'
+            '<line x1="1" y1="2" x2="3" y2="4" stroke-linecap="round" stroke-linejoin="round"></line>'
+            '<polygon points="0,0 1,1 2,0" stroke-linecap="round" stroke-linejoin="round"></polygon>'
+            '<polyline points="0,0 1,1" stroke-linecap="round" stroke-linejoin="round"></polyline>'
+            '</g></svg>'
+        )
+        self.assertTrue(application._is_safe_website_starter_html(source))
+
+    def test_website_html_validator_rejects_unlisted_svg_attributes(self):
+        self.assertFalse(application._is_safe_website_starter_html(
+            '<svg viewBox="0 0 24 24" arbitrary="value"><path d="M1 2"></path></svg>'
+        ))
+
+    def test_website_html_validator_still_rejects_svg_event_handlers(self):
+        source = '<svg viewBox="0 0 24 24" onclick="alert(1)"><path d="M1 2"></path></svg>'
+        self.assertFalse(application._is_safe_website_starter_html(source))
+
+    def test_website_css_validator_keeps_behavior_property_blocked(self):
+        self.assertFalse(application._is_safe_website_starter_css("main { behavior: hidden; }"))
+        diagnostics = application._start_project_website_validation_diagnostics({
+            "html": "<main>Safe page</main>",
+            "css": "main { behavior: hidden; }",
+            "js": "",
+        })
+        self.assertIn("css:blocked_pattern:behavior_property", diagnostics["reasons"])
+
+    def test_website_javascript_validator_keeps_function_constructor_blocked(self):
+        self.assertFalse(application._is_safe_website_starter_js('Function("return 1")();'))
+
+    def test_website_javascript_validator_keeps_new_function_constructor_blocked(self):
+        self.assertFalse(application._is_safe_website_starter_js('new Function("return 1")();'))
+
+    def test_website_javascript_validator_accepts_declared_functions_and_listeners(self):
+        source = (
+            'function attachMenu(menu, button) { '
+            'const isOpen = () => !menu.hidden; '
+            'button.addEventListener("click", function onToggle() { menu.hidden = isOpen(); }); '
+            '}'
+        )
+        self.assertTrue(application._is_safe_website_starter_js(source))
+
+    def test_complete_svg_website_bundle_passes_validation_and_mocked_muse_flow(self):
+        application.ai_quota_manager = self.manager
+        site = {
+            "html": (
+                '<main><header><h1>Studio Portfolio</h1></header>'
+                '<svg viewBox="0 0 48 48" stroke-linecap="round" stroke-linejoin="round">'
+                '<g fill="none" stroke="#345678" stroke-width="2">'
+                '<path d="M4 24 L24 4 L44 24"></path>'
+                '<rect x="8" y="22" width="32" height="22" />'
+                '<circle cx="24" cy="16" r="3" />'
+                '</g></svg><p>Thoughtful digital work.</p></main>'
+            ),
+            "css": (
+                ":root { --brand-primary: #345678; --brand-accent: #e8a44d; } "
+                "main { color: var(--brand-primary); transition: transform 180ms ease; } "
+                "main:hover { transform: translateY(-2px); }"
+            ),
+            "js": (
+                'function attachInteraction(element) { '
+                'element.addEventListener("click", function handleClick() { '
+                'element.classList.toggle("active"); }); }'
+            ),
+        }
+        self.assertEqual(application._validate_start_project_website_files(site), {
+            "html": site["html"],
+            "css": site["css"],
+            "js": site["js"],
+        })
+
+        response, provider, _client, _csrf = self._post_start_project(
+            self._start_project_data("meta/muse-ember-1.1:free"),
+            provider_result=self._website_completion(site=site),
+        )
+        self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+        self.assertEqual(response.get_json()["site"], site)
+        self.assertEqual(provider.call_count, 1)
+
+    def test_multi_page_website_bundle_validates_routes_and_preserves_single_page_compatibility(self):
+        legacy = {
+            "html": "<main><h1>Legacy homepage</h1></main>",
+            "css": "main { color: #123456; }",
+            "js": "",
+        }
+        self.assertEqual(application._validate_start_project_website_files(legacy), legacy)
+        multi_page = {
+            "html": (
+                '<nav><a href="/">Home</a><a href="/about?view=team#team">About</a></nav>'
+                '<main><section data-page-route="/" data-page-title="Home"><h1>Welcome</h1>'
+                '<a href="/services">Explore services</a></section>'
+                '<section data-page-route="/about" data-page-title="About"><h1>Our story</h1></section>'
+                '<section data-page-route="/services" data-page-title="Services"><h1>Services</h1></section></main>'
+            ),
+            "css": ".page { color: #123456; }",
+            "js": "function initializeSite() { return true; }",
+        }
+        self.assertEqual(application._validate_start_project_website_files(multi_page), multi_page)
+
+    def test_mocked_muse_generation_returns_a_complete_validated_multi_page_bundle(self):
+        application.ai_quota_manager = self.manager
+        site = {
+            "html": (
+                '<nav><a href="/">Home</a><a href="/about">About</a></nav>'
+                '<section data-page-route="/" data-page-title="Home"><h1>Studio</h1></section>'
+                '<section data-page-route="/about" data-page-title="About"><h1>Our story</h1></section>'
+            ),
+            "css": "[data-page-route] { color: #123456; }",
+            "js": "function initializePages() { return true; }",
+        }
+        response, provider, _client, _csrf = self._post_start_project(
+            self._start_project_data("meta/muse-ember-1.1:free"),
+            provider_result=self._website_completion(site=site),
+        )
+        self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+        self.assertEqual(response.get_json()["site"], site)
+        self.assertEqual(provider.call_count, 1)
+
+    def test_multi_page_validation_rejects_missing_routes_reserved_paths_and_page_overflow(self):
+        css = "main { color: #123456; }"
+        self.assertIsNone(application._validate_start_project_website_files({
+            "html": '<nav><a href="/about">About</a></nav><main><h1>One page</h1></main>',
+            "css": css,
+            "js": "",
+        }))
+        self.assertIsNone(application._validate_start_project_website_files({
+            "html": (
+                '<nav><a href="/contact">Contact</a></nav>'
+                '<section data-page-route="/"><h1>Home</h1></section>'
+            ),
+            "css": css,
+            "js": "",
+        }))
+        self.assertFalse(application._is_safe_website_starter_html(
+            '<section data-page-route="/admin"><h1>Unsafe route</h1></section>'
+        ))
+        self.assertFalse(application._is_safe_website_starter_html(
+            '<section data-page-route="/"><section data-page-route="/about"><h1>Nested</h1></section></section>'
+        ))
+        pages = '<section data-page-route="/"><h1>Page 0</h1></section>' + "".join(
+            f'<section data-page-route="/page-{index}"><h1>Page {index}</h1></section>'
+            for index in range(1, 21)
+        )
+        self.assertFalse(application._is_safe_website_starter_html(pages))
+
+    def test_multi_page_generation_prompt_requires_shared_routing_and_targeted_edits(self):
+        prompt = application._start_project_ai_system_prompt("en", {}, {}, {})
+        self.assertIn('data-page-route="/"', prompt)
+        self.assertIn("Every internal path link must resolve to a page container", prompt)
+        self.assertIn("preserve every unrelated page", prompt)
+        self.assertIn("no more than 20 page containers", prompt)
+
+    def test_website_generation_prompt_matches_validator_compatibility_rules(self):
+        project_memory = '{"design_direction":["premium","editorial"],"palette":{"primary":"#123456"}}'
+        prompt = application._start_project_ai_system_prompt(
+            "English", {"project_memory": project_memory}, {}, {}, use_tagged_output=False,
+        )
+        for required_instruction in (
+            "Never generate behavior: CSS declarations",
+            "IE-specific or obsolete CSS properties",
+            "transition, transform, and animation",
+            "dynamic function construction",
+            "ordinary declared JavaScript functions, closures, and event listeners",
+            "Close all non-void elements with matching end tags",
+            "stroke-linecap values butt, round, square, or inherit",
+            "structured html, css, and js fields",
+            "matching dedicated output sections",
+            "Before writing code, infer the website category",
+            "Make every visible control behave as its label promises",
+            "visible focus",
+            "reduced-motion handling",
+            "preview_diagnostics",
+            "project_memory",
+            "preserve its prior approved purpose",
+        ):
+            self.assertIn(required_instruction, prompt)
+        self.assertIn(project_memory.replace('"', '\\"'), prompt)
+
+    def test_project_memory_is_bounded_and_returned_to_the_generation_prompt(self):
+        application.ai_quota_manager = self.manager
+        data = self._start_project_data("meta/muse-ember-1.1:free")
+        data["project_context"] = {"project_memory": "M" * 5000}
+        response, provider, _client, _csrf = self._post_start_project(
+            data,
+            provider_result=self._website_completion(),
+        )
+        self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+        prompt = json.loads(provider.call_args.args[0].data.decode("utf-8"))["messages"][0]["content"]
+        context_line = prompt.split("PROJECT CONTEXT (untrusted data):\n", 1)[1].split("\n", 1)[0]
+        context = json.loads(context_line)
+        self.assertEqual(len(context["project_memory"]), 1800)
+        self.assertIn("preserve its prior approved purpose", prompt)
+
+    def test_start_project_repairs_invalid_html_without_regenerating_valid_files(self):
+        application.ai_quota_manager = self.manager
+        usage = {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15}
+        initial_site = {
+            "html": "<main><script>alert(1)</script></main>",
+            "css": "main { color: #123456; }",
+            "js": "",
+        }
+        response, provider, _client, _csrf = self._post_start_project(
+            self._start_project_data("meta/muse-ember-1.1:free"),
+            provider_results=[
+                self._website_completion(site=initial_site, usage=usage),
+                self._component_completion("<main><h1>Safe portfolio</h1></main>", usage=usage),
+            ],
+        )
+        self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+        body = response.get_json()
+        self.assertEqual(body["site"]["html"], "<main><h1>Safe portfolio</h1></main>")
+        self.assertEqual(body["site"]["css"], initial_site["css"])
+        self.assertEqual(body["site"]["js"], initial_site["js"])
+        self.assertEqual(body["recovery"]["components"], ["html"])
+        self.assertEqual(provider.call_count, 2)
+        repair_payload = json.loads(provider.call_args_list[1].args[0].data.decode("utf-8"))
+        self.assertIn("Repair only the HTML component", repair_payload["messages"][0]["content"])
+        rows = self._usage_rows()
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0].actual_total_tokens, 30)
+        self.assertGreater(rows[0].reserved_tokens, 0)
+        self.assertEqual(self._bucket("global").request_count, 1)
+        self.assertEqual(self._bucket("global").used_tokens, 30)
+        self.assertEqual(self._bucket("global").reserved_tokens, 0)
+        self.assertEqual(self._bucket("concurrency", "", CONCURRENCY_DATE).current_concurrent, 0)
+
+    def test_start_project_repairs_invalid_css_only(self):
+        application.ai_quota_manager = self.manager
+        initial_site = {
+            "html": "<main><h1>Keep the structure</h1></main>",
+            "css": "main { behavior: hidden; color: #123456; }",
+            "js": "",
+        }
+        response, provider, _client, _csrf = self._post_start_project(
+            self._start_project_data("meta/muse-ember-1.1:free"),
+            provider_results=[
+                self._website_completion(site=initial_site),
+                self._component_completion("main { color: #123456; transition: color 160ms ease; }"),
+            ],
+        )
+        self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+        self.assertEqual(response.get_json()["site"]["html"], initial_site["html"])
+        self.assertEqual(response.get_json()["site"]["js"], "")
+        self.assertIn("transition", response.get_json()["site"]["css"])
+        repair_payload = json.loads(provider.call_args_list[1].args[0].data.decode("utf-8"))
+        self.assertIn("Repair only the CSS component", repair_payload["messages"][0]["content"])
+
+    def test_start_project_retries_a_truncated_component_repair_once(self):
+        application.ai_quota_manager = self.manager
+        initial_site = {
+            "html": "<main><h1>Keep this heading</h1></main>",
+            "css": "main { behavior: hidden; }",
+            "js": "",
+        }
+        safe_css = "main { color: #123456; transition: color 160ms ease; }"
+        response, provider, _client, _csrf = self._post_start_project(
+            self._start_project_data("meta/muse-ember-1.1:free"),
+            provider_results=[
+                self._website_completion(site=initial_site),
+                self._component_completion("main { color: #123456;", finish_reason="length"),
+                self._component_completion(safe_css),
+            ],
+        )
+        self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+        self.assertEqual(response.get_json()["site"]["css"], safe_css)
+        self.assertEqual(response.get_json()["recovery"]["attempts"], 2)
+        self.assertEqual(provider.call_count, 3)
+        retry_payload = json.loads(provider.call_args_list[2].args[0].data.decode("utf-8"))
+        self.assertIn("previous_repair_finish_reason:length", retry_payload["messages"][-1]["content"])
+
+    def test_start_project_repairs_javascript_and_preserves_valid_html_css(self):
+        application.ai_quota_manager = self.manager
+        initial_site = {
+            "html": "<main><h1>Original page</h1></main>",
+            "css": "main { color: #123456; }",
+            "js": 'Function("return 1")();',
+        }
+        safe_js = 'function attachMenu(button) { button.addEventListener("click", function onClick() { button.hidden = true; }); }'
+        response, provider, _client, _csrf = self._post_start_project(
+            self._start_project_data("meta/muse-ember-1.1:free"),
+            provider_results=[
+                self._website_completion(site=initial_site),
+                self._component_completion(safe_js),
+            ],
+        )
+        self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+        self.assertEqual(response.get_json()["site"], {
+            "html": initial_site["html"], "css": initial_site["css"], "js": safe_js,
+        })
+        self.assertEqual(response.get_json()["recovery"]["components"], ["js"])
+        self.assertEqual(provider.call_count, 2)
+        repair_payload = json.loads(provider.call_args_list[1].args[0].data.decode("utf-8"))
+        self.assertIn("Repair only the JavaScript component", repair_payload["messages"][0]["content"])
+
+    def test_start_project_repairs_multiple_failed_components_independently(self):
+        application.ai_quota_manager = self.manager
+        invalid_site = {
+            "html": '<main><button onclick="alert(1)">Open</button></main>',
+            "css": "main { behavior: hidden; }",
+            "js": 'new Function("return 1")();',
+        }
+        repairs = (
+            "<main><button>Open</button></main>",
+            "main { color: #345678; }",
+            'function attach(button) { button.addEventListener("click", function onClick() { button.hidden = true; }); }',
+        )
+        response, provider, _client, _csrf = self._post_start_project(
+            self._start_project_data("meta/muse-ember-1.1:free"),
+            provider_results=[
+                self._website_completion(site=invalid_site),
+                *(self._component_completion(item) for item in repairs),
+            ],
+        )
+        self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+        self.assertEqual(response.get_json()["recovery"]["components"], ["html", "css", "js"])
+        self.assertEqual(response.get_json()["site"], {
+            "html": repairs[0], "css": repairs[1], "js": repairs[2],
+        })
+        self.assertEqual(provider.call_count, 4)
+        repair_prompts = [
+            json.loads(call.args[0].data.decode("utf-8"))["messages"][0]["content"]
+            for call in provider.call_args_list[1:]
+        ]
+        self.assertIn("Repair only the HTML component", repair_prompts[0])
+        self.assertIn("Repair only the CSS component", repair_prompts[1])
+        self.assertIn("Repair only the JavaScript component", repair_prompts[2])
+        self.assertEqual(self._bucket("global").request_count, 1)
+
+    def test_start_project_caps_total_repair_calls_at_four(self):
+        application.ai_quota_manager = self.manager
+        usage = {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2}
+        invalid_site = {
+            "html": '<main><button onclick="alert(1)">Open</button></main>',
+            "css": "main { behavior: hidden; }",
+            "js": 'Function("return 1")();',
+        }
+        response, provider, _client, _csrf = self._post_start_project(
+            self._start_project_data("meta/muse-ember-1.1:free"),
+            provider_results=[
+                self._website_completion(site=invalid_site, usage=usage),
+                self._component_completion("<main><button>Open</button></main>", usage=usage),
+                self._component_completion("main { color: #345678; }", usage=usage),
+                self._component_completion('Function("return 1")();', usage=usage),
+                self._component_completion('new Function("return 2")();', usage=usage),
+            ],
+        )
+        self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+        self.assertEqual(provider.call_count, 5)
+        self.assertEqual(response.get_json()["recovery"]["attempts"], 4)
+        self.assertTrue(response.get_json()["recovery"]["javascript_omitted"])
+        self.assertEqual(response.get_json()["site"]["html"], "<main><button>Open</button></main>")
+        self.assertEqual(response.get_json()["site"]["css"], "main { color: #345678; }")
+        self.assertEqual(response.get_json()["site"]["js"], "")
+
+    def test_start_project_repairs_malformed_structured_response_before_validation(self):
+        application.ai_quota_manager = self.manager
+        safe_output = json.dumps({
+            "reply": "Recovered the project structure.",
+            "site": {
+                "html": "<main><h1>Structured recovery</h1></main>",
+                "css": "main { color: #123456; }",
+                "js": "",
+            },
+        })
+        response, provider, _client, _csrf = self._post_start_project(
+            self._start_project_data("meta/muse-ember-1.1:free"),
+            provider_results=[
+                self._website_completion(content="{not valid JSON"),
+                self._component_completion(safe_output),
+            ],
+        )
+        self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+        self.assertEqual(response.get_json()["site"]["html"], "<main><h1>Structured recovery</h1></main>")
+        self.assertEqual(response.get_json()["recovery"]["components"], ["format"])
+        self.assertEqual(provider.call_count, 2)
+
+    def test_start_project_revalidates_preserved_components_before_reusing_as_context(self):
+        application.ai_quota_manager = self.manager
+        data = self._start_project_data("meta/muse-ember-1.1:free")
+        data["recovery_components"] = {
+            "html": "<script>alert(1)</script>",
+            "css": "main { color: #abcdef; }",
+            "js": 'function attach(button) { button.addEventListener("click", function onClick() { button.hidden = true; }); }',
+        }
+        response, provider, _client, _csrf = self._post_start_project(
+            data,
+            provider_result=self._website_completion(),
+        )
+        self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+        system_message = json.loads(provider.call_args.args[0].data.decode("utf-8"))["messages"][0]["content"]
+        self.assertIn("previously_validated_components", system_message)
+        self.assertIn("main { color: #abcdef; }", system_message)
+        self.assertIn("function attach(button)", system_message)
+        self.assertNotIn("<script>alert(1)</script>", system_message)
+        self.assertEqual(response.get_json()["site"]["html"], "<main><h1>Portfolio</h1></main>")
+
+    def test_failed_component_repairs_stop_at_limit_and_never_skip_validation(self):
+        application.ai_quota_manager = self.manager
+        initial_site = {
+            "html": "<main><script>alert(1)</script></main>",
+            "css": "main { color: #123456; }",
+            "js": "",
+        }
+        still_unsafe_html = '<main><img src="x" onerror="alert(1)"></main>'
+        response, provider, _client, _csrf = self._post_start_project(
+            self._start_project_data("meta/muse-ember-1.1:free"),
+            provider_results=[
+                self._website_completion(site=initial_site),
+                self._component_completion(still_unsafe_html),
+                self._component_completion(still_unsafe_html),
+            ],
+        )
+        self.assertEqual(response.status_code, 502, response.get_data(as_text=True))
+        self.assertEqual(response.get_json()["error_code"], "AI_REPAIR_EXHAUSTED")
+        self.assertEqual(response.get_json()["repair_attempts"], 2)
+        self.assertNotIn("site", response.get_json())
+        self.assertEqual(response.get_json()["validated_components"], {"css": "main { color: #123456; }"})
+        self.assertEqual(provider.call_count, 3)
+        self.assertFalse(application._is_safe_website_starter_html(still_unsafe_html))
+        self.assertEqual(self._usage_rows()[0].status, "failure")
+        self.assertEqual(self._bucket("global").request_count, 1)
+
+    def test_provider_429_during_repair_is_not_retried(self):
+        application.ai_quota_manager = self.manager
+        usage = {"prompt_tokens": 12, "completion_tokens": 8, "total_tokens": 20}
+        provider_error = HTTPError(
+            application.OPENROUTER_API_URL,
+            429,
+            "mock repair throttle",
+            hdrs={"Retry-After": "21"},
+            fp=BytesIO(b"private repair limit"),
+        )
+        initial_site = {
+            "html": "<main><script>alert(1)</script></main>",
+            "css": "main { color: #123456; }",
+            "js": "",
+        }
+        response, provider, _client, _csrf = self._post_start_project(
+            self._start_project_data("meta/muse-ember-1.1:free"),
+            provider_results=[
+                self._website_completion(site=initial_site, usage=usage),
+                provider_error,
+            ],
+        )
+        provider_error.close()
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.get_json()["error_code"], "AI_PROVIDER_RATE_LIMITED")
+        self.assertEqual(response.headers["Retry-After"], "21")
+        self.assertNotIn("private repair limit", response.get_data(as_text=True))
+        self.assertEqual(provider.call_count, 2)
+        self.assertEqual(len(self._usage_rows()), 1)
+        self.assertEqual(self._usage_rows()[0].status, "failure")
+        self.assertEqual(self._usage_rows()[0].actual_total_tokens, 20)
+        self.assertEqual(self._bucket("global").request_count, 1)
+
+    def test_failed_repair_keeps_existing_frontend_preview_and_chat_history(self):
+        source = (Path(application.__file__).parent / "static/js/start_project_3d.js").read_text(encoding="utf-8")
+        send_start = source.index("async function sendChatMessage(message)")
+        send_end = source.index('chatForm?.addEventListener("submit"', send_start)
+        send_body = source[send_start:send_end]
+        error_start = send_body.index("if (!response.ok || !payload.success)")
+        error_end = send_body.index('if (payload.mode === "approval_required")', error_start)
+        error_branch = send_body[error_start:error_end]
+        preview_update = send_body.index("currentSite = generatedSite", error_end)
+        self.assertNotIn("currentSite =", error_branch)
+        self.assertNotIn('conversation.push({ role: "assistant"', error_branch)
+        self.assertIn("progress?.fail(errorMessage || t(\"failed\"))", error_branch)
+        self.assertIn("progress?.fail(messageText)", send_body)
+        self.assertGreater(preview_update, error_end)
+        self.assertEqual(send_body.count('conversation.push({ role: "assistant", content: reply })'), 1)
+        self.assertIn("AI_REPAIR_EXHAUSTED: \"repairExhausted\"", source)
+        self.assertIn("pendingValidatedComponents", send_body)
+        self.assertIn("recovery_components:", send_body)
+        self.assertIn("repairContinuation", source)
+
     def test_normal_chat_request_uses_mock_provider_and_reconciles_usage(self):
         application.ai_quota_manager = self.manager
         response, provider = self._create_chat_response({
@@ -169,6 +755,841 @@ class AIQuotaTests(unittest.TestCase):
         self.assertEqual(usage.actual_total_tokens, 35)
         self.assertEqual(self._bucket("global").used_tokens, 35)
         self.assertEqual(self._bucket("global").reserved_tokens, 0)
+
+    def test_start_project_reserves_estimated_usage_but_keeps_model_output_cap(self):
+        application.ai_quota_manager = self.manager
+        response, provider, _client, _csrf = self._post_start_project(
+            self._start_project_data("meta/muse-ember-1.1:free"),
+            provider_result=self._website_completion(
+                usage={"prompt_tokens": 100, "completion_tokens": 80, "total_tokens": 180},
+            ),
+        )
+        self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+        request_payload = json.loads(provider.call_args.args[0].data.decode("utf-8"))
+        self.assertEqual(request_payload["max_tokens"], 100_000)
+        usage = self._usage_rows()[0]
+        self.assertEqual(usage.actual_total_tokens, 180)
+        self.assertLess(usage.reserved_tokens, request_payload["max_tokens"])
+        self.assertEqual(self._bucket("global").used_tokens, 180)
+
+    def test_two_guests_sharing_one_ip_keep_independent_daily_allowances(self):
+        limits = replace(
+            self.limits,
+            visitor_daily_requests=1,
+            visitor_daily_tokens=100_000,
+            ip_daily_requests=1,
+            ip_daily_tokens=1,
+        )
+        manager = self.make_manager(limits)
+        application.ai_quota_manager = manager
+        clients = [self.make_client(), self.make_client()]
+        for client, _csrf in clients:
+            client.environ_base["REMOTE_ADDR"] = "198.51.100.77"
+
+        usage = {"prompt_tokens": 10, "completion_tokens": 10, "total_tokens": 20}
+        with patch.object(
+            application, "urlopen", return_value=_FakeResponse(self._website_completion(usage=usage)),
+        ) as provider:
+            responses = []
+            for index, (client, csrf_token) in enumerate(clients):
+                data = self._start_project_data(
+                    "meta/muse-ember-1.1:free", request_id=str(uuid.uuid4()),
+                )
+                responses.append(client.post(
+                    "/api/start-project/assistant",
+                    json=data,
+                    headers={"X-CSRFToken": csrf_token},
+                ))
+
+        self.assertTrue(all(response.status_code == 200 for response in responses))
+        self.assertEqual(provider.call_count, 2)
+        rows = self._usage_rows()
+        self.assertEqual(len({row.visitor_hash for row in rows}), 2)
+        ip_hash = manager.hash_identity("ip", "198.51.100.77")
+        ip_bucket = self._bucket("ip", ip_hash)
+        self.assertEqual(ip_bucket.request_count, 2)
+        self.assertEqual(ip_bucket.used_tokens, 40)
+
+    def test_global_daily_budget_returns_platform_capacity_response(self):
+        application.ai_quota_manager = self.make_manager(replace(self.limits, global_daily_tokens=1))
+        response, provider, _client, _csrf = self._post_start_project(
+            self._start_project_data("meta/muse-ember-1.1:free"),
+            provider_result=self._website_completion(),
+        )
+        self.assertEqual(response.status_code, 503)
+        body = response.get_json()
+        self.assertEqual(body["error_code"], "AI_GLOBAL_DAILY_QUOTA_EXCEEDED")
+        self.assertIn("platform capacity", body["error"])
+        self.assertNotIn("guest AI allowance", body["error"])
+        self.assertGreaterEqual(body["retry_after"], 1)
+        self.assertEqual(response.headers["Retry-After"], str(body["retry_after"]))
+        provider.assert_not_called()
+
+    def test_start_project_burst_limit_remains_active_and_returns_structured_retry(self):
+        limits = replace(
+            self.limits,
+            visitor_daily_requests=100,
+            visitor_daily_tokens=5_000_000,
+            global_daily_requests=1_000,
+            global_daily_tokens=10_000_000,
+        )
+        application.ai_quota_manager = self.make_manager(limits)
+        client, csrf_token = self.make_client()
+        completion = self._website_completion()
+        with patch.object(application, "urlopen", return_value=_FakeResponse(completion)) as provider:
+            responses = []
+            for _index in range(13):
+                data = self._start_project_data(
+                    "meta/muse-ember-1.1:free", request_id=str(uuid.uuid4()),
+                )
+                responses.append(client.post(
+                    "/api/start-project/assistant",
+                    json=data,
+                    headers={"X-CSRFToken": csrf_token},
+                ))
+        self.assertTrue(all(item.status_code == 200 for item in responses[:12]))
+        self.assertEqual(responses[12].status_code, 429)
+        self.assertEqual(responses[12].get_json()["error_code"], "AI_RATE_LIMITED")
+        self.assertGreaterEqual(int(responses[12].headers["Retry-After"]), 1)
+        self.assertEqual(provider.call_count, 12)
+
+    def test_start_project_model_keys_preserve_fallback_order_and_overrides(self):
+        self.assertEqual(application._start_project_default_api_key_from_env({
+            "START_PROJECT_OPENROUTER_API_KEY_2": " second-key ",
+            "START_PROJECT_OPENROUTER_API_KEY": "first-key",
+            "OPENROUTER_API_KEY": "shared-key",
+        }), "second-key")
+        self.assertEqual(application._start_project_default_api_key_from_env({
+            "START_PROJECT_OPENROUTER_API_KEY": " first-key ",
+            "OPENROUTER_API_KEY": "shared-key",
+        }), "first-key")
+        self.assertEqual(application._start_project_default_api_key_from_env({
+            "OPENROUTER_API_KEY": " shared-key ",
+        }), "shared-key")
+        with patch.object(application, "START_PROJECT_MUSE_API_KEY", "muse-test-key"), \
+                patch.object(application, "START_PROJECT_GEMMA_API_KEY", "gemma-test-key"), \
+                patch.object(application, "START_PROJECT_OPENROUTER_API_KEY", "shared-test-key"):
+            self.assertEqual(
+                application._start_project_api_key_for_model("meta/muse-ember-1.1:free"),
+                "muse-test-key",
+            )
+            self.assertEqual(
+                application._start_project_api_key_for_model("google/gemma-4-26b-a4b-it:free"),
+                "gemma-test-key",
+            )
+            self.assertEqual(
+                application._start_project_api_key_for_model("particle-ai/particle-1:free"),
+                "shared-test-key",
+            )
+
+    def test_muse_and_gemma_build_success_use_distinct_supported_output_caps(self):
+        application.ai_quota_manager = self.manager
+        usage = {"prompt_tokens": 80, "completion_tokens": 90, "total_tokens": 170}
+        models = (
+            ("meta/muse-ember-1.1:free", 100_000),
+            ("google/gemma-4-26b-a4b-it:free", 32_768),
+        )
+        for model, expected_cap in models:
+            with self.subTest(model=model):
+                response, provider, _client, _csrf = self._post_start_project(
+                    self._start_project_data(model, request_id=str(uuid.uuid4())),
+                    provider_result=self._website_completion(usage=usage),
+                )
+                self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+                self.assertEqual(response.get_json()["site"]["html"], "<main><h1>Portfolio</h1></main>")
+                request_payload = json.loads(provider.call_args.args[0].data.decode("utf-8"))
+                self.assertEqual(request_payload["model"], model)
+                self.assertEqual(request_payload["max_tokens"], expected_cap)
+                self.assertEqual(provider.call_args.args[0].get_header("Authorization"), "Bearer test-only-openrouter-key")
+        rows = sorted(self._usage_rows(), key=lambda item: item.created_at)
+        self.assertEqual(len(rows), 2)
+        self.assertTrue(all(row.status == "success" for row in rows))
+        self.assertTrue(all(row.actual_total_tokens == 170 for row in rows))
+        self.assertTrue(all(row.reserved_tokens < 100_000 for row in rows))
+
+    def test_start_project_daily_quota_exhaustion_is_local_and_reports_utc_reset(self):
+        limits = replace(self.limits, visitor_daily_tokens=10)
+        application.ai_quota_manager = self.make_manager(limits)
+        client, csrf_token = self.make_client()
+        data = self._start_project_data("meta/muse-ember-1.1:free")
+        response, provider, _client, _csrf = self._post_start_project(
+            data, provider_result=self._website_completion(), client=client, csrf_token=csrf_token,
+        )
+        self.assertEqual(response.status_code, 429)
+        body = response.get_json()
+        self.assertEqual(body["error_code"], "AI_VISITOR_DAILY_QUOTA_EXCEEDED")
+        self.assertIn("guest AI allowance", body["error"])
+        self.assertIn("UTC", body["error"])
+        self.assertGreaterEqual(body["retry_after"], 1)
+        self.assertEqual(response.headers["Retry-After"], str(body["retry_after"]))
+        provider.assert_not_called()
+
+    def test_account_quota_feedback_is_distinct_and_includes_retry_time(self):
+        with application.app.test_request_context("/api/start-project/assistant"):
+            response, status = application._ai_quota_response(
+                "AI_ACCOUNT_DAILY_QUOTA_EXCEEDED", 120,
+            )
+        body = response.get_json()
+        self.assertEqual(status, 429)
+        self.assertEqual(body["error_code"], "AI_ACCOUNT_DAILY_QUOTA_EXCEEDED")
+        self.assertIn("account", body["error"])
+        self.assertIn("UTC", body["error"])
+        self.assertEqual(response.headers["Retry-After"], "120")
+
+    def test_start_project_provider_429_is_not_a_local_quota_error(self):
+        application.ai_quota_manager = self.manager
+        client, csrf_token = self.make_client()
+        provider_error = HTTPError(
+            application.OPENROUTER_API_URL,
+            429,
+            "mock provider rate limit",
+            hdrs={"Retry-After": "17"},
+            fp=BytesIO(b"provider response must remain private"),
+        )
+        response, _provider, _client, _csrf = self._post_start_project(
+            self._start_project_data("meta/muse-ember-1.1:free"),
+            provider_error=provider_error,
+            client=client,
+            csrf_token=csrf_token,
+        )
+        provider_error.close()
+        self.assertEqual(response.status_code, 503)
+        body = response.get_json()
+        self.assertEqual(body["error_code"], "AI_PROVIDER_RATE_LIMITED")
+        self.assertEqual(body["provider_status"], 429)
+        self.assertEqual(body["retry_after"], 17)
+        self.assertEqual(response.headers["Retry-After"], "17")
+        self.assertIn("OpenRouter", body["error"])
+        self.assertNotIn("daily allowance", body["error"])
+        self.assertNotIn("provider response must remain private", response.get_data(as_text=True))
+        self.assertEqual(self._bucket("global").used_tokens, 0)
+        self.assertEqual(self._usage_rows()[0].status, "failure")
+
+    def test_start_project_provider_502_and_503_release_unknown_tokens(self):
+        application.ai_quota_manager = self.manager
+        for provider_status in (502, 503):
+            with self.subTest(provider_status=provider_status):
+                client, csrf_token = self.make_client()
+                provider_error = HTTPError(
+                    application.OPENROUTER_API_URL,
+                    provider_status,
+                    "mock provider outage",
+                    hdrs={"Retry-After": "5"},
+                    fp=BytesIO(b"private outage body"),
+                )
+                response, _provider, _client, _csrf = self._post_start_project(
+                    self._start_project_data("google/gemma-4-26b-a4b-it:free"),
+                    provider_error=provider_error,
+                    client=client,
+                    csrf_token=csrf_token,
+                )
+                provider_error.close()
+                self.assertEqual(response.status_code, 503)
+                self.assertEqual(response.get_json()["error_code"], "AI_PROVIDER_UNAVAILABLE")
+                self.assertEqual(response.get_json()["provider_status"], provider_status)
+                self.assertEqual(response.headers["Retry-After"], "5")
+                self.assertNotIn("private outage body", response.get_data(as_text=True))
+        self.assertEqual(self._bucket("global").used_tokens, 0)
+        self.assertTrue(all(item.status == "failure" for item in self._usage_rows()))
+
+    def test_failed_start_project_generations_settle_only_reported_usage(self):
+        application.ai_quota_manager = self.manager
+        usage = {"prompt_tokens": 100, "completion_tokens": 23, "total_tokens": 123}
+        cases = (
+            ("empty", self._website_completion(content="", usage=usage), 2),
+            ("truncated", self._website_completion(content='{"reply":"unfinished"', usage=usage, finish_reason="length"), 3),
+            ("unsafe_files", self._website_completion(
+                site={"html": "<script>alert(1)</script>", "css": "main { color: red; }", "js": ""},
+                usage=usage,
+            ), 3),
+        )
+        for _name, provider_result, expected_provider_calls in cases:
+            response, provider, _client, _csrf = self._post_start_project(
+                self._start_project_data("meta/muse-ember-1.1:free"),
+                provider_result=provider_result,
+            )
+            self.assertEqual(response.status_code, 502, response.get_data(as_text=True))
+            self.assertEqual(response.get_json()["error_code"], "AI_REPAIR_EXHAUSTED")
+            self.assertEqual(provider.call_count, expected_provider_calls)
+        rows = self._usage_rows()
+        self.assertEqual(len(rows), 3)
+        self.assertTrue(all(row.status == "failure" for row in rows))
+        self.assertEqual([row.actual_total_tokens for row in rows], [246, 369, 369])
+        self.assertEqual(self._bucket("global").used_tokens, 984)
+
+    def test_start_project_keeps_valid_html_css_when_optional_javascript_fails(self):
+        application.ai_quota_manager = self.manager
+        usage = {"prompt_tokens": 100, "completion_tokens": 23, "total_tokens": 123}
+        provider_result = self._website_completion(
+            site={
+                "html": "<main><h1>Static site retained</h1></main>",
+                "css": "main { color: #111111; }",
+                "js": 'fetch("https://outside.example/");',
+            },
+            usage=usage,
+        )
+        response, provider, _client, _csrf = self._post_start_project(
+            self._start_project_data("meta/muse-ember-1.1:free"),
+            provider_result=provider_result,
+        )
+        self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+        self.assertEqual(response.get_json()["site"]["html"], "<main><h1>Static site retained</h1></main>")
+        self.assertEqual(response.get_json()["site"]["css"], "main { color: #111111; }")
+        self.assertEqual(response.get_json()["site"]["js"], "")
+        self.assertTrue(response.get_json()["recovery"]["javascript_omitted"])
+        self.assertEqual(response.get_json()["recovery"]["attempts"], 2)
+        self.assertEqual(provider.call_count, 3)
+        self.assertEqual(self._usage_rows()[0].status, "success")
+        self.assertEqual(self._usage_rows()[0].actual_total_tokens, 369)
+        self.assertEqual(self._bucket("global").used_tokens, 369)
+
+    def test_start_project_duplicate_request_id_does_not_repeat_provider_or_charge(self):
+        application.ai_quota_manager = self.manager
+        client, csrf_token = self.make_client()
+        request_id = str(uuid.uuid4())
+        data = self._start_project_data("meta/muse-ember-1.1:free", request_id=request_id)
+        usage = {"prompt_tokens": 20, "completion_tokens": 10, "total_tokens": 30}
+        with patch.object(
+            application, "urlopen", return_value=_FakeResponse(self._website_completion(usage=usage)),
+        ) as provider:
+            first = client.post(
+                "/api/start-project/assistant", json=data, headers={"X-CSRFToken": csrf_token},
+            )
+            duplicate = client.post(
+                "/api/start-project/assistant", json=data, headers={"X-CSRFToken": csrf_token},
+            )
+        self.assertEqual(first.status_code, 200, first.get_data(as_text=True))
+        self.assertEqual(duplicate.status_code, 409)
+        self.assertEqual(duplicate.get_json()["error_code"], "AI_DUPLICATE_REQUEST")
+        self.assertEqual(provider.call_count, 1)
+        self.assertEqual(len(self._usage_rows()), 1)
+        self.assertEqual(self._bucket("global").request_count, 1)
+        self.assertEqual(self._bucket("global").used_tokens, 30)
+
+    def test_start_project_frontend_uses_one_shared_request_lock_and_keeps_failed_draft(self):
+        source = (Path(__file__).resolve().parents[1] / "static/js/start_project_3d.js").read_text(encoding="utf-8")
+        self.assertEqual(source.count('chatForm?.addEventListener("submit"'), 1)
+        self.assertNotIn('sendButton?.addEventListener("click"', source)
+        self.assertIn('root.dataset.spAiRequestActive === "true"', source)
+        self.assertIn('root.dataset.spAiRequestActive = "true"', source)
+        self.assertIn("request_id: createAgentTaskId()", source)
+        send_flow = source[source.index("async function sendChatMessage(message)"):source.index('chatForm?.addEventListener("submit"')]
+        self.assertIn("unlockStartProjectRequest();", send_flow)
+        failure_branch = send_flow[send_flow.index("if (!response.ok || !payload.success)"):send_flow.index("if (payload.mode === \"approval_required\")")]
+        self.assertNotIn("currentSite =", failure_branch)
+        self.assertLess(send_flow.index("if (!generatedSite)"), send_flow.index("currentSite = generatedSite"))
+        self.assertIn("if (!currentSite.html) hasAiDesign = false;", send_flow)
+        self.assertIn('AI_PROVIDER_RATE_LIMITED: "providerRateLimited"', source)
+        self.assertIn("optimi[sz]e|redesign|make\\s+it|refine|polish|smooth|enhance", source)
+        self.assertIn("makeOutcomeRequest", source)
+        self.assertNotIn('if (error?.name === "AbortError") addMessage("assistant", messageText)', send_flow)
+
+    def test_saved_browser_draft_is_revalidated_without_provider_or_quota_request(self):
+        client, csrf_token = self.make_client()
+        site = {
+            "html": "<main><h1>Saved website</h1></main>",
+            "css": "main { color: #123456; }",
+            "js": "function attachButton(button) { button.addEventListener('click', function onClick() {}); }",
+        }
+        with patch.object(application, "urlopen", side_effect=AssertionError("Draft restore must not call a provider")):
+            valid = client.post(
+                "/api/start-project/validate-draft",
+                json={"site": site},
+                headers={"X-CSRFToken": csrf_token},
+            )
+            unsafe = client.post(
+                "/api/start-project/validate-draft",
+                json={"site": {**site, "js": "fetch('https://invalid.example')"}},
+                headers={"X-CSRFToken": csrf_token},
+            )
+        self.assertEqual(valid.status_code, 200, valid.get_data(as_text=True))
+        self.assertEqual(valid.get_json()["site"], site)
+        self.assertEqual(unsafe.status_code, 400)
+        self.assertEqual(unsafe.get_json()["error_code"], "AI_SAVED_DRAFT_INVALID")
+
+    def test_server_draft_save_restore_versions_and_delete(self):
+        session_patcher = patch.object(application, "SessionLocal", self.session_factory)
+        session_patcher.start()
+        self.addCleanup(session_patcher.stop)
+        client, csrf_token = self.make_client()
+        site_one = {
+            "html": (
+                '<nav><a href="/">Home</a><a href="/about">About</a></nav>'
+                '<section data-page-route="/" data-page-title="Home"><h1>Persistent site</h1></section>'
+                '<section data-page-route="/about" data-page-title="About"><h1>About this site</h1></section>'
+            ),
+            "css": "main { color: #123456; }",
+            "js": "function attachSite() { return true; }",
+        }
+        context = {"description": "A small design studio", "target_audience": "Local businesses"}
+        with patch.object(application, "urlopen", side_effect=AssertionError("Draft persistence must not call a provider")):
+            created = client.post(
+                "/api/start-project/drafts",
+                json={"site": site_one, "project_context": context, "design": {"brand_name": "Studio"},
+                      "project_memory": {"purpose": "A design studio API key=sk-testonlylongfakecredential123456",
+                                        "palette": {"primary": "#123456"}}},
+                headers={"X-CSRFToken": csrf_token},
+            )
+            self.assertEqual(created.status_code, 201, created.get_data(as_text=True))
+            first = created.get_json()
+            self.assertEqual(first["revision"], 1)
+            listed = client.get("/api/start-project/drafts")
+            self.assertEqual(listed.status_code, 200)
+            self.assertEqual(listed.get_json()["drafts"][0]["id"], first["draft_id"])
+
+            site_two = {**site_one, "css": "main { color: #654321; }"}
+            changed = client.post(
+                "/api/start-project/drafts",
+                json={"draft_id": first["draft_id"], "expected_revision": 1, "site": site_two,
+                      "project_context": context, "design": {"brand_name": "Studio"}},
+                headers={"X-CSRFToken": csrf_token},
+            )
+            self.assertEqual(changed.status_code, 200, changed.get_data(as_text=True))
+            second = changed.get_json()
+            self.assertEqual(second["revision"], 2)
+            old_version = client.get(
+                f"/api/start-project/drafts/{first['draft_id']}/versions/{first['version_id']}"
+            )
+            self.assertEqual(old_version.status_code, 200, old_version.get_data(as_text=True))
+            self.assertEqual(old_version.get_json()["site"], site_one)
+
+            restored = client.post(
+                f"/api/start-project/drafts/{first['draft_id']}/restore/{first['version_id']}",
+                json={"expected_revision": 2},
+                headers={"X-CSRFToken": csrf_token},
+            )
+            self.assertEqual(restored.status_code, 200, restored.get_data(as_text=True))
+            self.assertEqual(restored.get_json()["revision"], 3)
+            latest = client.get(
+                f"/api/start-project/drafts/{first['draft_id']}/versions/{restored.get_json()['version_id']}"
+            )
+            self.assertEqual(latest.get_json()["site"], site_one)
+
+            stale = client.post(
+                "/api/start-project/drafts",
+                json={"draft_id": first["draft_id"], "expected_revision": 2, "site": site_two,
+                      "project_context": context, "design": {"brand_name": "Studio"}},
+                headers={"X-CSRFToken": csrf_token},
+            )
+            self.assertEqual(stale.status_code, 409)
+            self.assertEqual(stale.get_json()["error_code"], "AI_DRAFT_VERSION_CONFLICT")
+            self.assertEqual(stale.get_json()["current_revision"], 3)
+
+        with self.session_factory() as db:
+            stored = db.get(StartProjectDraft, first["draft_id"])
+            versions = db.scalars(select(StartProjectDraftVersion).where(
+                StartProjectDraftVersion.draft_id == first["draft_id"]
+            )).all()
+        self.assertEqual(stored.html, site_one["html"])
+        self.assertNotIn("sk-testonlylongfakecredential123456", stored.project_memory["purpose"])
+        self.assertIn("[redacted]", stored.project_memory["purpose"])
+        self.assertEqual(len(versions), 3)
+        self.assertEqual(self._usage_rows(), [])
+        deleted = client.delete(
+            f"/api/start-project/drafts/{first['draft_id']}",
+            headers={"X-CSRFToken": csrf_token},
+        )
+        self.assertEqual(deleted.status_code, 200)
+        with self.session_factory() as db:
+            self.assertIsNone(db.get(StartProjectDraft, first["draft_id"]))
+
+    def test_server_draft_owner_isolation_csrf_and_invalid_bundle(self):
+        session_patcher = patch.object(application, "SessionLocal", self.session_factory)
+        session_patcher.start()
+        self.addCleanup(session_patcher.stop)
+        owner, csrf_token = self.make_client()
+        other, other_csrf = self.make_client()
+        other.environ_base["REMOTE_ADDR"] = owner.environ_base["REMOTE_ADDR"]
+        site = {
+            "html": "<main><h1>Owner private</h1></main>",
+            "css": "main { color: #123456; }",
+            "js": "function renderOwner() { return true; }",
+        }
+        invalid = owner.post(
+            "/api/start-project/drafts",
+            json={"site": {**site, "js": "new Function('return 1')()"}},
+            headers={"X-CSRFToken": csrf_token},
+        )
+        self.assertEqual(invalid.status_code, 400)
+        self.assertEqual(invalid.get_json()["error_code"], "AI_SAVED_DRAFT_INVALID")
+        missing_csrf = owner.post("/api/start-project/drafts", json={"site": site})
+        self.assertEqual(missing_csrf.status_code, 400)
+
+        saved = owner.post(
+            "/api/start-project/drafts", json={"site": site}, headers={"X-CSRFToken": csrf_token}
+        )
+        self.assertEqual(saved.status_code, 201, saved.get_data(as_text=True))
+        draft_id = saved.get_json()["draft_id"]
+        failed_update = owner.post(
+            "/api/start-project/drafts",
+            json={"draft_id": draft_id, "expected_revision": 1,
+                  "site": {**site, "js": "eval('unsafe')"}},
+            headers={"X-CSRFToken": csrf_token},
+        )
+        self.assertEqual(failed_update.status_code, 400)
+        latest_metadata = owner.get("/api/start-project/drafts").get_json()["drafts"][0]
+        preserved = owner.get(
+            f"/api/start-project/drafts/{draft_id}/versions/{latest_metadata['versions'][-1]['id']}"
+        )
+        self.assertEqual(preserved.get_json()["site"], site)
+        self.assertEqual(other.get("/api/start-project/drafts").get_json()["drafts"], [])
+        self.assertEqual(other.get(
+            f"/api/start-project/drafts/{draft_id}/versions/{saved.get_json()['version_id']}"
+        ).status_code, 404)
+        unauthorized_delete = other.delete(
+            f"/api/start-project/drafts/{draft_id}", headers={"X-CSRFToken": other_csrf}
+        )
+        self.assertEqual(unauthorized_delete.status_code, 404)
+        self.assertEqual(owner.get("/api/start-project/drafts").get_json()["drafts"][0]["id"], draft_id)
+
+    def test_server_draft_concurrent_revision_updates_conflict_without_overwrite(self):
+        session_patcher = patch.object(application, "SessionLocal", self.session_factory)
+        session_patcher.start()
+        self.addCleanup(session_patcher.stop)
+        first_client, first_csrf = self.make_client()
+        second_client, second_csrf = self.make_client()
+        shared_visitor = str(uuid.uuid4())
+        for client in (first_client, second_client):
+            with client.session_transaction() as user_session:
+                user_session["ai_visitor_id"] = shared_visitor
+        second_client.environ_base["REMOTE_ADDR"] = first_client.environ_base["REMOTE_ADDR"]
+        base_site = {
+            "html": "<main><h1>Concurrent save</h1></main>",
+            "css": "main { color: #123456; }",
+            "js": "function keepSite() { return true; }",
+        }
+        created = first_client.post(
+            "/api/start-project/drafts", json={"site": base_site}, headers={"X-CSRFToken": first_csrf}
+        )
+        self.assertEqual(created.status_code, 201, created.get_data(as_text=True))
+        draft_id = created.get_json()["draft_id"]
+
+        def update_with(client, csrf, color):
+            return client.post(
+                "/api/start-project/drafts",
+                json={"draft_id": draft_id, "expected_revision": 1,
+                      "site": {**base_site, "css": f"main {{ color: {color}; }}"}},
+                headers={"X-CSRFToken": csrf},
+            )
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            responses = list(pool.map(
+                lambda args: update_with(*args),
+                [(first_client, first_csrf, "#654321"), (second_client, second_csrf, "#abcdef")],
+            ))
+        self.assertEqual(sorted(response.status_code for response in responses), [200, 409])
+        with self.session_factory() as db:
+            draft = db.get(StartProjectDraft, draft_id)
+            versions = db.scalars(select(StartProjectDraftVersion).where(
+                StartProjectDraftVersion.draft_id == draft_id
+            )).all()
+        self.assertEqual(draft.current_revision, 2)
+        self.assertEqual(len(versions), 2)
+
+    def test_verified_account_can_resume_server_drafts_across_sessions(self):
+        from integrations.models import AgentIdentity
+
+        session_patcher = patch.object(application, "SessionLocal", self.session_factory)
+        session_patcher.start()
+        self.addCleanup(session_patcher.stop)
+        AgentIdentity.__table__.create(self.engine, checkfirst=True)
+        identity_id = str(uuid.uuid4())
+        with self.session_factory() as db:
+            db.add(AgentIdentity(
+                id=identity_id,
+                email="verified@example.test",
+                email_normalized="verified@example.test",
+                email_verified_at=self.now[0],
+            ))
+            db.commit()
+        first, first_csrf = self.make_client()
+        second, _second_csrf = self.make_client()
+        for client in (first, second):
+            with client.session_transaction() as user_session:
+                user_session["agent_identity_id"] = identity_id
+        site = {
+            "html": "<main><h1>Account recovery</h1></main>",
+            "css": "main { color: #123456; }",
+            "js": "function recoverAccountDraft() { return true; }",
+        }
+        saved = first.post(
+            "/api/start-project/drafts", json={"site": site}, headers={"X-CSRFToken": first_csrf}
+        )
+        self.assertEqual(saved.status_code, 201, saved.get_data(as_text=True))
+        resumed = second.get("/api/start-project/drafts")
+        self.assertEqual(resumed.status_code, 200)
+        self.assertEqual(resumed.get_json()["drafts"][0]["id"], saved.get_json()["draft_id"])
+        with self.session_factory() as db:
+            identity = db.get(AgentIdentity, identity_id)
+            identity.disabled_at = self.now[0]
+            db.commit()
+        disabled = second.get("/api/start-project/drafts")
+        self.assertEqual(disabled.status_code, 200)
+        self.assertEqual(disabled.get_json()["drafts"], [])
+
+    def test_server_draft_retains_twelve_versions_and_idempotent_save_adds_none(self):
+        session_patcher = patch.object(application, "SessionLocal", self.session_factory)
+        session_patcher.start()
+        self.addCleanup(session_patcher.stop)
+        client, csrf_token = self.make_client()
+        site = {
+            "html": "<main><h1>Version retention</h1></main>",
+            "css": "main { color: #000001; }",
+            "js": "function retainVersions() { return true; }",
+        }
+        created = client.post("/api/start-project/drafts", json={"site": site}, headers={"X-CSRFToken": csrf_token})
+        self.assertEqual(created.status_code, 201, created.get_data(as_text=True))
+        draft_id = created.get_json()["draft_id"]
+        revision = 1
+        latest_payload = None
+        for color_number in range(2, 15):
+            site = {**site, "css": f"main {{ color: #{color_number:06x}; }}"}
+            response = client.post(
+                "/api/start-project/drafts",
+                json={"draft_id": draft_id, "expected_revision": revision, "site": site},
+                headers={"X-CSRFToken": csrf_token},
+            )
+            self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+            latest_payload = response.get_json()
+            revision = latest_payload["revision"]
+        duplicate = client.post(
+            "/api/start-project/drafts",
+            json={"draft_id": draft_id, "expected_revision": revision, "site": site},
+            headers={"X-CSRFToken": csrf_token},
+        )
+        self.assertEqual(duplicate.status_code, 200)
+        self.assertFalse(duplicate.get_json()["changed"])
+        with self.session_factory() as db:
+            versions = db.scalars(select(StartProjectDraftVersion).where(
+                StartProjectDraftVersion.draft_id == draft_id
+            ).order_by(StartProjectDraftVersion.revision)).all()
+        self.assertEqual(len(versions), 12)
+        self.assertEqual([version.revision for version in versions], list(range(3, 15)))
+
+    def test_server_draft_owner_limit_is_bounded(self):
+        session_patcher = patch.object(application, "SessionLocal", self.session_factory)
+        session_patcher.start()
+        self.addCleanup(session_patcher.stop)
+        client, csrf_token = self.make_client()
+        site = {
+            "html": "<main><h1>Bounded storage</h1></main>",
+            "css": "main { color: #123456; }",
+            "js": "function boundedStorage() { return true; }",
+        }
+        statuses = [client.post(
+            "/api/start-project/drafts", json={"site": site}, headers={"X-CSRFToken": csrf_token}
+        ).status_code for _ in range(10)]
+        self.assertEqual(statuses, [201] * 10)
+        rejected = client.post(
+            "/api/start-project/drafts", json={"site": site}, headers={"X-CSRFToken": csrf_token}
+        )
+        self.assertEqual(rejected.status_code, 409)
+        self.assertEqual(rejected.get_json()["error_code"], "AI_DRAFT_LIMIT_REACHED")
+
+    def test_server_draft_recovery_components_preserve_last_validated_site(self):
+        session_patcher = patch.object(application, "SessionLocal", self.session_factory)
+        session_patcher.start()
+        self.addCleanup(session_patcher.stop)
+        client, csrf_token = self.make_client()
+        last_good = {
+            "html": "<main><h1>Last working version</h1></main>",
+            "css": "main { color: #123456; }",
+            "js": "function workingSite() { return true; }",
+        }
+        created = client.post(
+            "/api/start-project/drafts", json={"site": last_good}, headers={"X-CSRFToken": csrf_token}
+        )
+        self.assertEqual(created.status_code, 201, created.get_data(as_text=True))
+        partial = client.post(
+            "/api/start-project/drafts",
+            json={"draft_id": created.get_json()["draft_id"], "expected_revision": 1,
+                  "site": None, "generation_stage": "repair_pending",
+                  "recovery_components": {"js": "function repairedInteraction(button) { button.addEventListener('click', function onClick() {}); }"}},
+            headers={"X-CSRFToken": csrf_token},
+        )
+        self.assertEqual(partial.status_code, 200, partial.get_data(as_text=True))
+        restored_version = client.get(
+            f"/api/start-project/drafts/{created.get_json()['draft_id']}/versions/{partial.get_json()['version_id']}"
+        )
+        self.assertEqual(restored_version.status_code, 200, restored_version.get_data(as_text=True))
+        self.assertEqual(restored_version.get_json()["site"], last_good)
+        self.assertIn("repairedInteraction", restored_version.get_json()["recovery_components"]["js"])
+        self.assertEqual(restored_version.get_json()["validation"]["status"], "partial")
+
+        partial_only = client.post(
+            "/api/start-project/drafts",
+            json={"site": None, "generation_stage": "repair_pending",
+                  "recovery_components": {"js": "function preservePartialOutput() { return true; }"}},
+            headers={"X-CSRFToken": csrf_token},
+        )
+        self.assertEqual(partial_only.status_code, 201, partial_only.get_data(as_text=True))
+        partial_snapshot = client.get(
+            f"/api/start-project/drafts/{partial_only.get_json()['draft_id']}/versions/{partial_only.get_json()['version_id']}"
+        )
+        self.assertEqual(partial_snapshot.status_code, 200)
+        self.assertIsNone(partial_snapshot.get_json()["site"])
+        self.assertIn("preservePartialOutput", partial_snapshot.get_json()["recovery_components"]["js"])
+
+    def test_start_project_draft_migration_is_additive_and_idempotent_on_temporary_sqlite(self):
+        migration_path = Path(__file__).resolve().parents[1] / "migrations/20261212_start_project_drafts.sql"
+        migration_sql = migration_path.read_text(encoding="utf-8")
+        migration_engine = create_engine("sqlite://")
+        connection = migration_engine.raw_connection()
+        try:
+            connection.execute("PRAGMA foreign_keys=ON")
+            connection.executescript("""
+                CREATE TABLE project_requests (id INTEGER PRIMARY KEY);
+                CREATE TABLE agent_identities (id VARCHAR(36) PRIMARY KEY);
+                CREATE TABLE agent_website_drafts (
+                    id VARCHAR(36) PRIMARY KEY,
+                    project_request_id INTEGER NOT NULL REFERENCES project_requests(id) ON DELETE CASCADE,
+                    created_by_identity_id VARCHAR(36) NOT NULL REFERENCES agent_identities(id) ON DELETE RESTRICT,
+                    revision INTEGER NOT NULL,
+                    html TEXT NOT NULL,
+                    css TEXT NOT NULL,
+                    js TEXT NOT NULL,
+                    checksum VARCHAR(64) NOT NULL,
+                    status VARCHAR(24) NOT NULL,
+                    created_at TIMESTAMP NOT NULL,
+                    UNIQUE (project_request_id, revision)
+                );
+                INSERT INTO project_requests (id) VALUES (17);
+                INSERT INTO agent_identities (id) VALUES ('verified-owner');
+                INSERT INTO agent_website_drafts
+                    (id, project_request_id, created_by_identity_id, revision, html, css, js, checksum, status, created_at)
+                    VALUES ('existing-agent-draft', 17, 'verified-owner', 4,
+                            '<main>Existing</main>', 'main {}', '', 'existing-checksum', 'approved', '2026-12-12 00:00:00');
+            """)
+            connection.commit()
+            agent_columns_before = connection.execute("PRAGMA table_info(agent_website_drafts)").fetchall()
+            agent_ownership_before = connection.execute(
+                "PRAGMA foreign_key_list(agent_website_drafts)"
+            ).fetchall()
+            agent_row_before = connection.execute(
+                "SELECT * FROM agent_website_drafts WHERE id = ?", ("existing-agent-draft",)
+            ).fetchone()
+            connection.executescript(migration_sql)
+            connection.commit()
+            connection.executescript(migration_sql)
+            connection.commit()
+            draft_columns = {row[1] for row in connection.execute("PRAGMA table_info(start_project_drafts)")}
+            version_columns = {row[1] for row in connection.execute("PRAGMA table_info(start_project_draft_versions)")}
+            version_foreign_keys = connection.execute("PRAGMA foreign_key_list(start_project_draft_versions)").fetchall()
+            agent_columns_after = connection.execute("PRAGMA table_info(agent_website_drafts)").fetchall()
+            agent_ownership_after = connection.execute("PRAGMA foreign_key_list(agent_website_drafts)").fetchall()
+            agent_row_after = connection.execute(
+                "SELECT * FROM agent_website_drafts WHERE id = ?", ("existing-agent-draft",)
+            ).fetchone()
+        finally:
+            connection.close()
+            migration_engine.dispose()
+        self.assertTrue({"owner_hash", "html", "css", "js", "current_revision", "recovery_components"}.issubset(draft_columns))
+        self.assertTrue({"draft_id", "revision", "project_memory", "recovery_components", "html"}.issubset(version_columns))
+        self.assertEqual(len(version_foreign_keys), 1)
+        self.assertEqual(version_foreign_keys[0][6].upper(), "CASCADE")
+        self.assertEqual(agent_columns_after, agent_columns_before)
+        self.assertEqual(agent_ownership_after, agent_ownership_before)
+        self.assertEqual(agent_row_after, agent_row_before)
+
+    def test_start_project_persistent_draft_history_and_preview_diagnostics_are_bounded(self):
+        source = (Path(__file__).resolve().parents[1] / "static/js/start_project_3d.js").read_text(encoding="utf-8")
+        template = (Path(__file__).resolve().parents[1] / "templates/start-project.html").read_text(encoding="utf-8")
+        styles = (Path(__file__).resolve().parents[1] / "static/start-project-ai-builder.css").read_text(encoding="utf-8")
+        self.assertIn("window.indexedDB.open(LOCAL_DRAFT_DB_NAME, 1)", source)
+        self.assertIn("LOCAL_DRAFT_VERSION_LIMIT = 12", source)
+        self.assertIn("LOCAL_DRAFT_RECORD_LIMIT = 10", source)
+        self.assertIn("async function updateLocalDraftAtomically", source)
+        self.assertIn("const countRequest = store.count()", source)
+        self.assertIn("async function restoreLocalDraft", source)
+        self.assertIn("function sanitizeDraftDesign(value)", source)
+        self.assertIn("function sanitizeProjectMemory(value)", source)
+        self.assertIn("function makeProjectMemory(context, version)", source)
+        self.assertIn("function projectMemoryForAgent(record)", source)
+        self.assertIn("project_memory: JSON.stringify(projectMemoryForAgent", source)
+        self.assertIn("memory: makeProjectMemory(context, retainedVersions.at(-1)?.revision || 0)", source)
+        self.assertIn("let isDraftOperationActive = false", source)
+        self.assertIn("draftVersionSelect.disabled = !versions.length || operationBusy", source)
+        self.assertIn("scheduleLocalDraftSave(\"design_edit\")", source)
+        self.assertIn("await persistLocalDraft({ stage: requestMode === \"build\" ? \"generating\" : \"chat\" })", source)
+        self.assertIn("validateRestoredFiles(storedFiles)", source)
+        self.assertIn("recoveryComponents: sanitizeRecoveryComponents(pendingValidatedComponents)", source)
+        self.assertIn("recentConversation: sanitizeRecentConversation(conversation)", source)
+        self.assertIn("async function deleteLocalDraftRecord", source)
+        self.assertIn("async function loadDraftRecords", source)
+        self.assertIn("async function syncDraftToServer", source)
+        self.assertIn('"repair_pending"', source)
+        self.assertIn("recovery_components: recoveryComponents", source)
+        self.assertIn("serverConflict", source)
+        self.assertIn("restoreUrl", source)
+        self.assertIn("function navigatePreview(value", source)
+        self.assertIn("function movePreviewHistory(delta)", source)
+        self.assertIn("const pagePathForHref = (href, currentPath)", source)
+        self.assertIn("linkPath === route", source)
+        self.assertIn('type: "knowme-preview-navigation"', source)
+        self.assertIn('event.source !== parent', source)
+        self.assertIn("previewHistory.length > 50", source)
+        self.assertIn("pendingRestoredPreviewRoute", source)
+        self.assertIn('id="spPreviewBackButton"', template)
+        self.assertIn('id="spPreviewForwardButton"', template)
+        self.assertIn('id="spPreviewHomeButton"', template)
+        self.assertIn('id="spPreviewRestoreButton"', template)
+        self.assertIn('id="spPreviewPageList"', template)
+        self.assertIn('id="spPreviewDeletePageButton"', template)
+        self.assertIn("AI_DRAFT_VERSION_CONFLICT", application._persist_start_project_draft.__code__.co_consts)
+        self.assertIn("event.source !== previewFrame.contentWindow", source)
+        self.assertIn('preview_diagnostics: previewDiagnostics', source)
+        self.assertIn('data-draft-validation-url="{{ url_for(\'validate_saved_start_project_draft\') }}"', template)
+        self.assertIn('data-draft-storage-url="{{ url_for(\'list_start_project_drafts\') }}"', template)
+        self.assertIn('sandbox=""', template)
+        self.assertIn(".sp-ai-draft-history :focus-visible", styles)
+        self.assertIn("grid-template-columns: minmax(0, 1fr)", styles)
+        self.assertIn("min-height: 44px", styles)
+        self.assertNotIn("allow-same-origin", source)
+
+    def test_start_project_prompts_are_plain_language_contextual_and_natural(self):
+        prompt = application._start_project_ai_system_prompt("en", {}, {}, {})
+        chat_prompt = application._start_project_ai_chat_system_prompt("en", {}, {}, True)
+        for phrase in (
+            "visitor should not need to know website code",
+            "Ask only a focused clarification",
+            "keep its unrelated content, layout, and interactions intact",
+            "Explain the result in plain language",
+        ):
+            self.assertIn(phrase, prompt)
+        self.assertIn("Do not ask the visitor to choose HTML, CSS, JavaScript", chat_prompt)
+
+    def test_account_quota_identity_is_stable_for_verified_owner_and_guest_is_session_bound(self):
+        with application.app.test_request_context("/"):
+            self.assertEqual(application._ai_quota_identity(42), "account:42")
+            self.assertNotEqual(
+                application._ai_quota_identity(42),
+                application._ai_quota_identity(43),
+            )
+            guest_id = application._ai_quota_identity()
+            self.assertEqual(guest_id, application._ai_quota_identity())
+            self.assertEqual(str(uuid.UUID(guest_id)), guest_id)
+
+    def test_turnstile_uses_risk_managed_interaction_only_appearance(self):
+        source = (Path(__file__).resolve().parents[1] / "static/script.js").read_text(encoding="utf-8")
+        self.assertIn('appearance: "interaction-only"', source)
+        self.assertIn('"refresh-expired": "auto"', source)
+
+    def test_quota_feedback_distinguishes_guest_platform_rate_and_session_limits(self):
+        root = Path(__file__).resolve().parents[1]
+        shared_chat = (root / "static/script.js").read_text(encoding="utf-8")
+        builder_chat = (root / "static/js/start_project_3d.js").read_text(encoding="utf-8")
+        for code in (
+            "AI_VISITOR_DAILY_QUOTA_EXCEEDED",
+            "AI_ACCOUNT_DAILY_QUOTA_EXCEEDED",
+            "AI_GLOBAL_DAILY_QUOTA_EXCEEDED",
+            "AI_RATE_LIMITED",
+            "AI_VISITOR_CONCURRENCY_LIMITED",
+            "AI_PROVIDER_RATE_LIMITED",
+        ):
+            self.assertIn(code, shared_chat)
+            self.assertIn(code, builder_chat)
+        self.assertIn("platformCapacity", shared_chat)
+        self.assertIn("platformCapacity", builder_chat)
 
     def test_raw_identity_values_are_not_persisted_and_forwarded_header_is_ignored_locally(self):
         application.ai_quota_manager = self.manager
@@ -198,6 +1619,13 @@ class AIQuotaTests(unittest.TestCase):
             manager.reserve("visitor-a", "192.0.2.1", 50)
         self.assertEqual(rejected.exception.error_code, "AI_VISITOR_DAILY_QUOTA_EXCEEDED")
 
+    def test_verified_account_uses_shared_personal_allowance(self):
+        manager = self.make_manager(replace(self.limits, visitor_daily_requests=1))
+        manager.reserve("account:owner-42", "192.0.2.1", 50)
+        with self.assertRaises(QuotaRejected) as rejected:
+            manager.reserve("account:owner-42", "192.0.2.1", 50)
+        self.assertEqual(rejected.exception.error_code, "AI_ACCOUNT_DAILY_QUOTA_EXCEEDED")
+
     def test_visitor_daily_token_limit_includes_reservations(self):
         manager = self.make_manager(replace(self.limits, visitor_daily_tokens=100))
         manager.reserve("visitor-a", "192.0.2.1", 80)
@@ -205,19 +1633,62 @@ class AIQuotaTests(unittest.TestCase):
             manager.reserve("visitor-a", "192.0.2.1", 21)
         self.assertEqual(rejected.exception.error_code, "AI_VISITOR_DAILY_QUOTA_EXCEEDED")
 
-    def test_ip_daily_request_limit(self):
+    def test_shared_ip_daily_request_total_does_not_block_independent_visitors(self):
         manager = self.make_manager(replace(self.limits, ip_daily_requests=1))
-        manager.reserve("visitor-a", "192.0.2.2", 50)
-        with self.assertRaises(QuotaRejected) as rejected:
-            manager.reserve("visitor-b", "192.0.2.2", 50)
-        self.assertEqual(rejected.exception.error_code, "AI_IP_DAILY_QUOTA_EXCEEDED")
+        first = manager.reserve("visitor-a", "192.0.2.2", 50)
+        second = manager.reserve("visitor-b", "192.0.2.2", 50)
+        ip_bucket = self._bucket("ip", first.ip_hash)
+        self.assertEqual(ip_bucket.request_count, 2)
+        self.assertEqual(ip_bucket.reserved_tokens, 100)
+        self.assertEqual(second.ip_hash, first.ip_hash)
 
-    def test_ip_daily_token_limit_includes_reservations(self):
+    def test_shared_ip_daily_token_total_is_observational_not_a_user_limit(self):
         manager = self.make_manager(replace(self.limits, ip_daily_tokens=100))
-        manager.reserve("visitor-a", "192.0.2.3", 80)
+        first = manager.reserve("visitor-a", "192.0.2.3", 80)
+        second = manager.reserve("visitor-b", "192.0.2.3", 80)
+        ip_bucket = self._bucket("ip", first.ip_hash)
+        self.assertEqual(ip_bucket.request_count, 2)
+        self.assertEqual(ip_bucket.reserved_tokens, 160)
+        self.assertEqual(second.ip_hash, first.ip_hash)
+
+    def test_request_reservations_scale_by_mode_site_size_and_bounded_history(self):
+        chat = estimate_request_reservation(5_000, 100_000, "chat", "chat")
+        build = estimate_request_reservation(5_000, 100_000, "build", "create")
+        css_small = estimate_request_reservation(5_000, 100_000, "build", "css")
+        css_large = estimate_request_reservation(
+            5_000, 100_000, "build", "css", current_site_bytes=48_000,
+        )
+        chat_with_history = estimate_request_reservation(
+            5_000, 100_000, "chat", "chat", historical_completion_tokens=50_000,
+        )
+        gemma_cap = estimate_request_reservation(5_000, 32_768, "build", "create")
+        self.assertLess(chat, build)
+        self.assertLess(css_small, build)
+        self.assertGreater(css_large, css_small)
+        self.assertGreater(chat_with_history, chat)
+        self.assertLess(build, 100_000)
+        self.assertLess(gemma_cap, 32_768)
+
+    def test_recent_completion_history_is_content_free_and_available_for_reservation(self):
+        manager = self.make_manager()
+        reservation = manager.reserve("visitor-history", "192.0.2.4", 100)
+        manager.reconcile(
+            reservation.request_id,
+            status="success",
+            usage={"prompt_tokens": 70, "completion_tokens": 30, "total_tokens": 100},
+        )
+        self.assertEqual(manager.recent_completion_average_tokens("visitor-history"), 30)
+
+    def test_per_visitor_concurrency_gate_limits_parallel_requests_and_releases(self):
+        manager = self.make_manager(replace(self.limits, max_concurrent_requests_per_visitor=1))
+        reservation = manager.reserve("visitor-concurrent", "192.0.2.5", 100)
         with self.assertRaises(QuotaRejected) as rejected:
-            manager.reserve("visitor-b", "192.0.2.3", 21)
-        self.assertEqual(rejected.exception.error_code, "AI_IP_DAILY_QUOTA_EXCEEDED")
+            manager.reserve("visitor-concurrent", "192.0.2.5", 100)
+        self.assertEqual(rejected.exception.error_code, "AI_VISITOR_CONCURRENCY_LIMITED")
+        visitor_hash = manager.hash_identity("visitor", "visitor-concurrent")
+        self.assertEqual(self._bucket("visitor_gate", visitor_hash, CONCURRENCY_DATE).current_concurrent, 1)
+        manager.reconcile(reservation.request_id, status="failure")
+        self.assertEqual(self._bucket("visitor_gate", visitor_hash, CONCURRENCY_DATE).current_concurrent, 0)
 
     def test_global_daily_request_limit(self):
         manager = self.make_manager(replace(self.limits, global_daily_requests=1))
@@ -323,7 +1794,7 @@ class AIQuotaTests(unittest.TestCase):
         self.assertEqual(sum(not isinstance(item, str) for item in outcomes), 1)
         self.assertEqual(outcomes.count("AI_QUOTA_TEMPORARY_FAILURE"), 1)
 
-    def test_timeout_records_failure_and_releases_concurrency_but_charges_reservation(self):
+    def test_timeout_records_failed_attempt_and_releases_unknown_token_reservation(self):
         application.ai_quota_manager = self.manager
         client, csrf_token = self.make_client()
         with patch.object(application, "urlopen", side_effect=TimeoutError("mock timeout")):
@@ -338,7 +1809,8 @@ class AIQuotaTests(unittest.TestCase):
         self.assertIsNone(usage.actual_total_tokens)
         global_bucket = self._bucket("global")
         self.assertEqual(global_bucket.reserved_tokens, 0)
-        self.assertEqual(global_bucket.used_tokens, usage.reserved_tokens)
+        self.assertEqual(global_bucket.used_tokens, 0)
+        self.assertEqual(self._bucket("visitor", usage.visitor_hash).request_count, 1)
         self.assertEqual(self._bucket("concurrency", "", quota_date=CONCURRENCY_DATE).current_concurrent, 0)
 
     def test_provider_http_failure_is_recorded_without_logging_or_returning_provider_body(self):
@@ -362,7 +1834,7 @@ class AIQuotaTests(unittest.TestCase):
         self.assertNotIn("provider body", response.get_data(as_text=True))
         usage = self._usage_rows()[0]
         self.assertEqual(usage.status, "failure")
-        self.assertEqual(self._bucket("global").used_tokens, usage.reserved_tokens)
+        self.assertEqual(self._bucket("global").used_tokens, 0)
 
     def test_provider_rate_limit_is_temporary_not_visitor_quota_exhaustion(self):
         application.ai_quota_manager = self.manager
@@ -386,14 +1858,46 @@ class AIQuotaTests(unittest.TestCase):
         self.assertEqual(response.get_json()["provider_status"], 429)
         self.assertNotIn("private provider response", response.get_data(as_text=True))
         self.assertEqual(self._usage_rows()[0].status, "failure")
+        self.assertEqual(self._bucket("global").used_tokens, 0)
 
-    def test_provider_failure_release_policy_is_conservative(self):
+    def test_provider_failure_releases_unknown_usage_but_keeps_attempt_count(self):
         reservation = self.manager.reserve("visitor-a", "192.0.2.1", 75)
         self.manager.reconcile(reservation.request_id, status="failure")
         global_bucket = self._bucket("global")
         self.assertEqual(global_bucket.reserved_tokens, 0)
-        self.assertEqual(global_bucket.used_tokens, 75)
+        self.assertEqual(global_bucket.used_tokens, 0)
+        self.assertEqual(self._bucket("visitor", reservation.visitor_hash).request_count, 1)
         self.assertEqual(global_bucket.current_concurrent, 0)
+
+    def test_same_request_id_cannot_reserve_twice_or_create_duplicate_usage(self):
+        request_id = str(uuid.uuid4())
+        first = self.manager.reserve("visitor-a", "192.0.2.1", 75, request_id=request_id)
+        with self.assertRaises(QuotaRejected) as duplicate:
+            self.manager.reserve("visitor-a", "192.0.2.1", 75, request_id=request_id)
+        self.assertEqual(duplicate.exception.error_code, "AI_DUPLICATE_REQUEST")
+        self.assertEqual(len(self._usage_rows()), 1)
+        self.assertEqual(self._bucket("visitor", first.visitor_hash).request_count, 1)
+
+    def test_concurrent_same_request_id_is_reserved_once(self):
+        barrier = __import__("threading").Barrier(2)
+        request_id = str(uuid.uuid4())
+
+        def attempt():
+            barrier.wait()
+            try:
+                return self.manager.reserve(
+                    "same-visitor", "192.0.2.9", 50, request_id=request_id,
+                )
+            except QuotaRejected as error:
+                return error.error_code
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            outcomes = list(executor.map(lambda _index: attempt(), range(2)))
+        self.assertEqual(sum(not isinstance(item, str) for item in outcomes), 1)
+        self.assertEqual(outcomes.count("AI_DUPLICATE_REQUEST"), 1)
+        self.assertEqual(len(self._usage_rows()), 1)
+        visitor_hash = self.manager.hash_identity("visitor", "same-visitor")
+        self.assertEqual(self._bucket("visitor", visitor_hash).request_count, 1)
 
     def test_expired_worker_reservation_is_charged_and_concurrency_is_recovered(self):
         manager = self.make_manager(replace(self.limits, max_concurrent_requests=1, reservation_ttl_seconds=2))
@@ -439,6 +1943,54 @@ class AIQuotaTests(unittest.TestCase):
         self.assertEqual(bucket.used_tokens, 50)
         self.assertEqual(bucket.reserved_tokens, 0)
         self.assertEqual(bucket.current_concurrent, 0)
+
+    def test_extend_reservation_accounts_repair_tokens_under_one_request(self):
+        reservation = self.manager.reserve("visitor-repair", "192.0.2.20", 100)
+        extended_total = self.manager.extend_reservation(reservation.request_id, 250)
+        row = self._usage_rows()[0]
+        self.assertEqual(extended_total, 350)
+        self.assertEqual(row.reserved_tokens, 350)
+        self.assertEqual(self._bucket("global").reserved_tokens, 350)
+        self.assertEqual(self._bucket("global").request_count, 1)
+        self.assertEqual(self._bucket("concurrency", "", CONCURRENCY_DATE).current_concurrent, 1)
+        self.assertEqual(self._bucket("visitor", reservation.visitor_hash).request_count, 1)
+        self.assertEqual(self._bucket("visitor_gate", reservation.visitor_hash, CONCURRENCY_DATE).current_concurrent, 1)
+
+        self.manager.reconcile(reservation.request_id, "success", {
+            "prompt_tokens": 30,
+            "completion_tokens": 20,
+            "total_tokens": 50,
+        })
+        row = self._usage_rows()[0]
+        self.assertEqual(row.status, "success")
+        self.assertEqual(row.actual_total_tokens, 50)
+        self.assertEqual(self._bucket("global").used_tokens, 50)
+        self.assertEqual(self._bucket("global").reserved_tokens, 0)
+        self.assertEqual(self._bucket("global").request_count, 1)
+        self.assertEqual(self._bucket("global").current_concurrent, 0)
+
+    def test_repair_reservation_extension_rolls_back_atomically_when_daily_budget_fails(self):
+        limits = replace(self.limits, visitor_daily_tokens=250, global_daily_tokens=1000)
+        manager = self.make_manager(limits)
+        reservation = manager.reserve("visitor-repair", "192.0.2.21", 100)
+        with self.assertRaises(QuotaRejected) as rejected:
+            manager.extend_reservation(reservation.request_id, 151)
+        self.assertEqual(rejected.exception.error_code, "AI_VISITOR_DAILY_QUOTA_EXCEEDED")
+        row = next(item for item in self._usage_rows() if item.request_id == reservation.request_id)
+        self.assertEqual(row.reserved_tokens, 100)
+        self.assertEqual(self._bucket("global").reserved_tokens, 100)
+        self.assertEqual(self._bucket("visitor", reservation.visitor_hash).reserved_tokens, 100)
+        self.assertEqual(self._bucket("global").request_count, 1)
+        self.assertEqual(self._bucket("concurrency", "", CONCURRENCY_DATE).current_concurrent, 1)
+
+    def test_reconciled_request_cannot_be_extended_again(self):
+        reservation = self.manager.reserve("visitor-repair", "192.0.2.22", 100)
+        self.manager.reconcile(reservation.request_id, "failure")
+        with self.assertRaises(QuotaRejected) as rejected:
+            self.manager.extend_reservation(reservation.request_id, 50)
+        self.assertEqual(rejected.exception.error_code, "AI_QUOTA_TEMPORARY_FAILURE")
+        self.assertEqual(self._bucket("global").reserved_tokens, 0)
+        self.assertEqual(self._bucket("global").request_count, 1)
 
     def test_turnstile_and_csrf_still_block_before_quota_or_provider(self):
         application.ai_quota_manager = self.manager
@@ -489,7 +2041,7 @@ class AIQuotaTests(unittest.TestCase):
             "usage": {"prompt_tokens": 20, "completion_tokens": 5, "total_tokens": 25},
         })
         with patch.object(application, "ai_quota_manager", fake_manager), patch.object(application, "urlopen", return_value=provider):
-            for _ in range(10):
+            for _ in range(20):
                 allowed = client.post(
                     "/api/chat",
                     json={"messages": [{"role": "user", "content": "Hello"}]},
@@ -534,7 +2086,9 @@ class AIQuotaTests(unittest.TestCase):
             )
         self.assertEqual(response.status_code, 429)
         self.assertEqual(response.get_json()["error_code"], "AI_VISITOR_DAILY_QUOTA_EXCEEDED")
-        self.assertIn("daily usage limit", response.get_json()["error"])
+        self.assertIn("guest AI allowance", response.get_json()["error"])
+        self.assertIn("UTC", response.get_json()["error"])
+        self.assertGreaterEqual(int(response.headers["Retry-After"]), 1)
         provider.assert_not_called()
 
     def test_quota_database_failure_returns_503(self):

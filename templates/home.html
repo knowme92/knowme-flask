@@ -4,7 +4,7 @@
 {% block meta_description %}KNOWME Studio designs and engineers modern websites and web applications, with focused attention to user experience, reliable architecture and practical security.{% endblock %}
 
 {% block page_head %}
-<link rel="stylesheet" href="{{ url_for('static', filename='homepage-motion.css', v='20261203-two-video-r15') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='homepage-motion.css', v='20261211-mobile-media-r16') }}">
 {% endblock %}
 
 {% block content %}
@@ -14,8 +14,8 @@
     </div>
     <!-- HERO: keep the existing background video and robotic-eye model. -->
     <section class="hero km-hero" id="home" aria-labelledby="kmHeroTitle">
-        <video class="hero-video km-hero-video" autoplay muted loop playsinline preload="auto" poster="{{ url_for('static', filename='videos/hero-bg-poster.jpg', v='20261203-two-video-r15') }}" aria-hidden="true">
-            <source src="{{ url_for('static', filename='videos/hero-bg.mp4', v='20261203-two-video-r15') }}" type="video/mp4">
+        <video class="hero-video km-hero-video" autoplay muted loop playsinline preload="none" data-kn-lazy-video data-kn-audio-toggle poster="{{ url_for('static', filename='videos/hero-bg-poster.jpg', v='20261203-two-video-r15') }}" aria-hidden="true">
+            <source data-src="{{ url_for('static', filename='videos/hero-bg.mp4', v='20261203-two-video-r15') }}" type="video/mp4">
         </video>
         <div class="km-hero-overlay" aria-hidden="true"></div>
         <div class="km-hero-grid" aria-hidden="true"></div>
@@ -201,12 +201,12 @@
             muted
             loop
             playsinline
-            preload="auto"
+            preload="none"
             disablepictureinpicture
             poster="{{ url_for('static', filename='videos/security-archive-poster.jpg', v='20261203-two-video-r15') }}"
             aria-hidden="true"
         >
-            <source src="{{ url_for('static', filename='videos/security-archive-poster.mp4', v='20261203-two-video-r15') }}" type="video/mp4">
+            <source data-src="{{ url_for('static', filename='videos/security-archive-poster.mp4', v='20261203-two-video-r15') }}" type="video/mp4">
         </video>
         <div class="km-process-film-overlay" aria-hidden="true"></div>
         <div class="km-process-film-light km-process-film-light--red" aria-hidden="true"></div>
@@ -440,7 +440,7 @@
 
 </div>
 
-<script type="module" src="{{ url_for('static', filename='js/homepage_motion.js', v='20261203-two-video-r15') }}"></script>
-<script type="module" src="{{ url_for('static', filename='js/robotic_eye.js', v='20261203-eye-r12') }}"></script>
+<script type="module" src="{{ url_for('static', filename='js/homepage_motion.js', v='20261211-mobile-media-r16') }}"></script>
+<script type="module" src="{{ url_for('static', filename='js/robotic_eye.js', v='20261211-mobile-media-r16') }}"></script>
 {% endblock %}
 

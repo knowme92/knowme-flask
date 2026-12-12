@@ -21,7 +21,6 @@ from starlette.routing import Mount, Route
 from .config import (
     KNOWME_MCP_ALLOWED_HOSTS,
     KNOWME_MCP_ALLOWED_ORIGINS,
-    KNOWME_MCP_PUBLIC_URL,
     KNOWME_MCP_RESOURCE_URL,
     KNOWME_MCP_OAUTH_SCOPES,
     KNOWME_PUBLIC_BASE_URL,

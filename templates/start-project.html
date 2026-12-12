@@ -4,7 +4,7 @@
 {% block meta_description %}Configure your website requirements and send a project brief to KNOWME Studio.{% endblock %}
 
 {% block page_head %}
-<link rel="stylesheet" href="{{ url_for('static', filename='start-project-ai-builder.css') }}?v=20261208-agent-platform-2-perf">
+<link rel="stylesheet" href="{{ url_for('static', filename='start-project-ai-builder.css') }}?v=20261211-mobile-media-r16">
 {% endblock %}
 
 {% block content %}
@@ -114,6 +114,8 @@
 
         <section class="sp-ai-builder sp-reveal" id="spAiBuilder"
                  data-assistant-url="{{ url_for('start_project_ai_assistant') }}"
+                 data-draft-validation-url="{{ url_for('validate_saved_start_project_draft') }}"
+                 data-draft-storage-url="{{ url_for('list_start_project_drafts') }}"
                  data-image-url="{{ url_for('start_project_generate_image') }}"
                  data-agent-manager-url="{{ url_for('ai_connections_entry', add_agent=1) }}#agent-manager"
                  {% if connected_agent_project %}data-agent-task-url="{{ url_for('integrations.agent_task_status', task_id='TASK_ID') }}"{% endif %}
@@ -264,11 +266,41 @@
                 </div>
                 <div class="sp-preview-browser sp-ai-preview-browser">
                     <div class="sp-preview-browser-bar"><div id="spPreviewUrl">your-domain.com</div></div>
+                    <div class="sp-preview-route-toolbar" aria-label="Generated website navigation">
+                        <div class="sp-preview-route-controls" role="group" aria-label="Preview history and recovery">
+                            <button type="button" id="spPreviewBackButton" data-sp-ai-i18n="previewBack" disabled>Back</button>
+                            <button type="button" id="spPreviewForwardButton" data-sp-ai-i18n="previewForward" disabled>Forward</button>
+                            <button type="button" id="spPreviewHomeButton" data-sp-ai-i18n="previewHome" disabled>Home</button>
+                            <button type="button" id="spPreviewRestoreButton" data-sp-ai-i18n="previewRestoreLast" disabled>Restore last successful</button>
+                            <button type="button" id="spPreviewDeletePageButton" data-sp-ai-i18n="previewDeletePage" disabled>Delete page</button>
+                        </div>
+                        <div class="sp-preview-page-manager">
+                            <span class="sp-preview-page-manager-label" data-sp-ai-i18n="previewPages">Pages</span>
+                            <ol id="spPreviewPageList" class="sp-preview-page-list" aria-label="Generated website pages"></ol>
+                        </div>
+                        <p id="spPreviewRouteStatus" class="sp-preview-route-status" role="status" aria-live="polite" aria-atomic="true"></p>
+                    </div>
                     <div class="sp-preview-screen sp-ai-preview-screen" id="spPreviewScreen" data-preview-device="desktop" data-style="modern" data-layout="balanced" data-font="modern" data-motion="subtle" data-type="business" aria-live="polite">
                         <iframe id="spAiPreviewFrame" class="sp-ai-preview-iframe" title="Live website concept preview" sandbox="" loading="eager" referrerpolicy="no-referrer"></iframe>
                     </div>
                 </div>
                 <div class="sp-preview-meta"><span id="spPreviewStyle">BUSINESS / MODERN / BALANCED</span><span data-sp-ai-i18n="previewNote">Interactive concept preview · not a published website</span></div>
+                <details class="sp-ai-draft-history" id="spAiDraftHistory">
+                    <summary data-sp-ai-i18n="draftHistoryTitle">Saved websites and versions</summary>
+                    <div class="sp-ai-draft-history-controls">
+                        <label><span data-sp-ai-i18n="draftProjectLabel">Website</span><select id="spAiDraftProjectSelect" aria-label="Saved websites"></select></label>
+                        <label><span data-sp-ai-i18n="draftVersionLabel">Version</span><select id="spAiDraftVersionSelect" aria-label="Saved versions"></select></label>
+                        <div class="sp-ai-draft-history-actions">
+                            <button type="button" id="spAiDraftNewButton" data-sp-ai-i18n="draftNewButton">New website</button>
+                            <button type="button" id="spAiDraftCompareButton" data-sp-ai-i18n="draftCompareButton">Compare</button>
+                            <button type="button" id="spAiDraftRestoreButton" data-sp-ai-i18n="draftRestoreButton">Restore version</button>
+                            <button type="button" id="spAiDraftDeleteButton" data-sp-ai-i18n="draftDeleteButton">Delete saved website</button>
+                        </div>
+                    </div>
+                    <p id="spAiDraftCompare" class="sp-ai-draft-compare" hidden></p>
+                </details>
+                <p id="spAiDraftStatus" class="sp-ai-draft-status" role="status" aria-live="polite" aria-atomic="true"></p>
+                <p id="spAiPreviewReviewStatus" class="sp-ai-preview-review-status" role="status" aria-live="polite" aria-atomic="true"></p>
             </aside>
                 </section>
             </div>
@@ -450,5 +482,5 @@
     </div>
 </section>
 
-<script type="module" src="{{ url_for('static', filename='js/start_project_3d.js') }}?v=20261208-agent-platform-2-perf"></script>
+<script type="module" src="{{ url_for('static', filename='js/start_project_3d.js') }}?v=20261211-mobile-media-r16"></script>
 {% endblock %}

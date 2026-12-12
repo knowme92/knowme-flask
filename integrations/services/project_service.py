@@ -11,7 +11,7 @@ from database import SessionLocal
 from models import ProjectRequest
 
 from ..config import settings
-from ..models import AgentApproval, AgentClientConnection, AgentDeployment, AgentProjectAsset, AgentProjectGrant, AgentSketchfabAsset, AgentToolAudit, AgentWebsiteDraft
+from ..models import AgentApproval, AgentClientConnection, AgentDeployment, AgentProjectAsset, AgentSketchfabAsset, AgentToolAudit, AgentWebsiteDraft
 from ..services.website_validator import validate_website_files
 from ..security import utcnow
 

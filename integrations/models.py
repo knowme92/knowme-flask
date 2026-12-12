@@ -55,7 +55,7 @@ class InternalAgentProfile(Base):
     description: Mapped[str] = mapped_column(String(500), nullable=False, default="")
     role: Mapped[str] = mapped_column(String(80), nullable=False, default="Website development assistant")
     instructions: Mapped[str] = mapped_column(Text, nullable=False, default="")
-    model_id: Mapped[str] = mapped_column(String(160), nullable=False, default="recursive/flint-v1.1:free")
+    model_id: Mapped[str] = mapped_column(String(160), nullable=False, default="meta/muse-ember-1.1:free")
     default_language: Mapped[str] = mapped_column(String(8), nullable=False, default="en")
     temperature: Mapped[float] = mapped_column(nullable=False, default=0.2)
     max_output_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=4096)

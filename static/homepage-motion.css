@@ -3683,3 +3683,50 @@
 .km-home.km-performance-balanced .km-architecture-orbit {
     animation: none !important;
 }
+
+
+/* 2026 adaptive media and tablet refinements. Preserve the existing visual
+   language; reserve background video and 3D for visible, capable contexts. */
+.km-home .km-hero.km-hero-video-disabled {
+    background:
+      radial-gradient(ellipse at 20% 42%, rgba(184, 26, 58, .28), transparent 39%),
+      radial-gradient(ellipse at 78% 46%, rgba(31, 105, 219, .23), transparent 42%),
+      linear-gradient(135deg, #030711, #08172b 58%, #050914);
+}
+.km-home .km-hero.km-hero-video-disabled .km-hero-video { display: none !important; }
+.km-home .km-process-film.km-process-video-disabled {
+    background:
+      radial-gradient(ellipse at 22% 35%, rgba(45, 117, 206, .28), transparent 42%),
+      linear-gradient(135deg, #071329, #0c1c32 55%, #090f1d);
+}
+.km-home .km-process-film.km-process-video-disabled video { display: none !important; }
+
+@media (min-width: 721px) and (max-width: 1024px) {
+    body:has(#kmHome) .topbar { min-height: 104px; padding-inline: 3vw; }
+    body:has(#kmHome) .main-nav .nav-btn { min-height: 38px; font-size: 10px; }
+    .km-home .km-hero { min-height: 740px; height: auto; max-height: none; padding-top: 132px; }
+    .km-home .km-hero-layout { width: 92%; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+    .km-home .km-hero-copy h1 { max-width: 14ch; font-size: clamp(48px, 7vw, 72px); }
+    .km-home .km-robotic-eye-stage { width: min(100%, 660px); height: clamp(310px, 42vw, 430px); margin-inline: auto; }
+    .km-home .km-section { padding-inline: 4vw; }
+    .km-home .km-section-heading { grid-template-columns: minmax(0, 1fr) minmax(220px, .7fr); gap: 28px; }
+    .km-home .km-service-card,
+    .km-home .km-service-card.km-service-card--wide { flex-basis: 43vw; width: 43vw; }
+    .km-home .km-security-book-stage { width: 94vw; }
+}
+
+@media (max-width: 720px) {
+    .km-home .km-hero.km-hero-video-disabled { min-height: 660px; }
+    .km-home .km-hero.km-hero-video-disabled .km-hero-overlay { opacity: .7; }
+    .km-home .km-process-film.km-process-video-disabled { min-height: 300px; }
+    .km-home .km-section-heading { grid-template-columns: minmax(0, 1fr); }
+    .km-home .km-service-card,
+    .km-home .km-service-card.km-service-card--wide { scroll-snap-align: center; }
+    .km-home .km-icon-button { min-width: 42px; min-height: 42px; }
+    .km-home .km-final-actions .km-final-button { min-height: 46px; }
+}
+
+@media (prefers-reduced-motion: reduce), (max-width: 700px) and (pointer: coarse) {
+    .km-home .km-global-pointer-field,
+    .km-home .km-security-landscape { display: none !important; }
+}

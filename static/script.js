@@ -1,3 +1,9 @@
+/** @typedef {{render: (selector: string, options: Record<string, unknown>) => string | number, getResponse: (id: string) => string, reset: (id: string) => void}} KnowmeTurnstileApi */
+/** @type {Window & {turnstile?: KnowmeTurnstileApi}} */
+const knowmeWindow = window;
+/** @type {Navigator & {deviceMemory?: number, connection?: {saveData?: boolean}}} */
+const knowmeNavigator = navigator;
+
 /* =========================================================
    CLOUDFLARE TURNSTILE — EXPLICIT WIDGET LIFECYCLE
    The API script calls knowmeTurnstileOnload after it loads.
@@ -9,7 +15,7 @@
     window.renderKnowmeTurnstile = function (container) {
         if (!container || container.dataset.turnstileWidgetId) return;
 
-        if (!window.turnstile || typeof window.turnstile.render !== "function") {
+        if (!knowmeWindow.turnstile || typeof knowmeWindow.turnstile.render !== "function") {
             container.dataset.turnstilePending = "true";
             return;
         }
@@ -19,15 +25,16 @@
         if (!sitekey || !action || !container.id) return;
 
         try {
-            const widgetId = window.turnstile.render(`#${container.id}`, {
+            const widgetId = knowmeWindow.turnstile.render(`#${container.id}`, {
                 sitekey,
                 action,
                 theme: container.dataset.turnstileTheme || "auto",
                 size: container.dataset.turnstileSize || "normal",
+                appearance: "interaction-only",
                 "refresh-expired": "auto"
             });
 
-            container.dataset.turnstileWidgetId = widgetId;
+            container.dataset.turnstileWidgetId = String(widgetId);
             delete container.dataset.turnstilePending;
         } catch (error) {
             console.error("[KNOWME] Turnstile widget could not be rendered.", error);
@@ -37,8 +44,8 @@
     window.getKnowmeTurnstileToken = function (container) {
         if (!container) return "";
         const widgetId = container.dataset.turnstileWidgetId;
-        if (widgetId && window.turnstile && typeof window.turnstile.getResponse === "function") {
-            return window.turnstile.getResponse(widgetId) || "";
+        if (widgetId && knowmeWindow.turnstile && typeof knowmeWindow.turnstile.getResponse === "function") {
+            return knowmeWindow.turnstile.getResponse(widgetId) || "";
         }
         return container.querySelector('input[name="cf-turnstile-response"]')?.value || "";
     };
@@ -46,8 +53,8 @@
     window.resetKnowmeTurnstile = function (container) {
         if (!container) return;
         const widgetId = container.dataset.turnstileWidgetId;
-        if (widgetId && window.turnstile && typeof window.turnstile.reset === "function") {
-            window.turnstile.reset(widgetId);
+        if (widgetId && knowmeWindow.turnstile && typeof knowmeWindow.turnstile.reset === "function") {
+            knowmeWindow.turnstile.reset(widgetId);
         }
     };
 
@@ -68,14 +75,14 @@
     if (window.KnowmeGraphicsQuality) return;
 
     const profiles = {
-        high: { mobileDpr: 1.25, desktopDpr: 1.5, maxFrameIntervalMs: 0 },
-        medium: { mobileDpr: 1.1, desktopDpr: 1.35, maxFrameIntervalMs: 0 },
-        low: { mobileDpr: 0.85, desktopDpr: 0.95, maxFrameIntervalMs: 1000 / 30 }
+        high: { mobileDpr: 1.05, desktopDpr: 1.5, maxFrameIntervalMs: 0 },
+        medium: { mobileDpr: 0.92, desktopDpr: 1.25, maxFrameIntervalMs: 0 },
+        low: { mobileDpr: 0.75, desktopDpr: 0.9, maxFrameIntervalMs: 1000 / 30 }
     };
 
     const initialTier = (renderer, mobile) => {
         const cores = Math.max(0, Number(navigator.hardwareConcurrency) || 0);
-        const memory = Math.max(0, Number(navigator.deviceMemory) || 0);
+        const memory = Math.max(0, Number(knowmeNavigator.deviceMemory) || 0);
         const pixelRatio = Math.max(1, Number(window.devicePixelRatio) || 1);
         const pixelLoad = Math.max(1, window.innerWidth || 1)
             * Math.max(1, window.innerHeight || 1) * pixelRatio * pixelRatio;
@@ -109,7 +116,11 @@
                     largestFrameGap = Math.max(largestFrameGap, Number(frameTimeMs) || 0);
                     frameSamples += 1;
                     if (frameSamples < 4) {
+                        const renderStart = performance.now();
                         renderer.render(scene, camera);
+                        window.KnowmePerformance?.sample(
+                            renderer, scene, frameTimeMs, performance.now() - renderStart, tier
+                        );
                         return;
                     }
                     const observedFrameMs = largestFrameGap;
@@ -117,7 +128,9 @@
                     largestFrameGap = 0;
                     const renderStart = performance.now();
                     renderer.render(scene, camera);
-                    state.sample(observedFrameMs, performance.now() - renderStart, now);
+                    const renderTimeMs = performance.now() - renderStart;
+                    window.KnowmePerformance?.sample(renderer, scene, observedFrameMs, renderTimeMs, tier);
+                    state.sample(observedFrameMs, renderTimeMs, now);
                 },
                 refreshResolution() {
                     if (!renderer || renderer.isDisposed) return;
@@ -181,6 +194,137 @@
             state.refreshResolution();
             return state;
         }
+    };
+})();
+
+/* Local-only WebGL telemetry. It never sends metrics to the server. Texture
+ * memory is an estimate based on source dimensions and may differ from GPU use. */
+(function initKnowmePerformanceMetrics() {
+    "use strict";
+    if (window.KnowmePerformance) return;
+    const records = new WeakMap();
+    const latestSnapshots = new Map();
+    let rendererSequence = 0;
+
+    function deviceClass() {
+        const width = Math.max(1, window.innerWidth || 1);
+        const coarse = window.matchMedia?.("(pointer: coarse)").matches ?? false;
+        if (width <= 700 && coarse) return "phone";
+        if (width <= 1024) return "tablet";
+        return "desktop";
+    }
+
+    function estimateTextureBytes(scene) {
+        if (!scene?.traverse) return 0;
+        const seen = new Set();
+        let bytes = 0;
+        const textureKeys = [
+            "map", "alphaMap", "aoMap", "bumpMap", "displacementMap", "emissiveMap",
+            "envMap", "lightMap", "metalnessMap", "normalMap", "roughnessMap",
+            "clearcoatMap", "clearcoatNormalMap", "clearcoatRoughnessMap", "iridescenceMap",
+            "sheenColorMap", "sheenRoughnessMap", "specularColorMap", "specularIntensityMap",
+            "transmissionMap", "thicknessMap", "gradientMap"
+        ];
+        scene.traverse((object) => {
+            const materials = Array.isArray(object.material)
+                ? object.material
+                : (object.material ? [object.material] : []);
+            materials.forEach((material) => {
+                if (!material) return;
+                textureKeys.forEach((key) => {
+                    const texture = material[key];
+                    if (!texture?.isTexture || seen.has(texture)) return;
+                    seen.add(texture);
+                    const image = texture.image || texture.source?.data;
+                    const width = Number(image?.videoWidth || image?.naturalWidth || image?.width || 0);
+                    const height = Number(image?.videoHeight || image?.naturalHeight || image?.height || 0);
+                    if (width > 0 && height > 0) {
+                        // RGBA8 estimate plus typical mipmap overhead when enabled.
+                        bytes += width * height * 4 * (texture.generateMipmaps ? 1.333 : 1);
+                    }
+                });
+            });
+        });
+        return Math.round(bytes);
+    }
+
+    function snapshotFor(renderer) {
+        const canvas = renderer?.domElement;
+        if (!canvas) return null;
+        const record = records.get(renderer);
+        return record ? { ...record.snapshot } : null;
+    }
+
+    window.KnowmePerformance = {
+        sample(renderer, scene, frameTimeMs, renderTimeMs, qualityTier) {
+            if (!renderer?.info || !renderer.domElement) return;
+            const canvas = renderer.domElement;
+            const now = performance.now();
+            let record = records.get(renderer);
+            if (!record) {
+                record = {
+                    frames: 0, frameEma: 0, renderEma: 0, droppedFrames: 0,
+                    lastTextureEstimate: 0, lastTextureAt: 0, lastPublishAt: 0,
+                    key: canvas.id || `webgl-${++rendererSequence}`,
+                    snapshot: {}
+                };
+                records.set(renderer, record);
+            }
+            const frameMs = Number(frameTimeMs) || 0;
+            const renderMs = Number(renderTimeMs) || 0;
+            const targetHz = Math.max(30, Math.min(144,
+                Number(window.KnowmeHomePerformance?.displayFps) || 60));
+            const targetFrameMs = 1000 / targetHz;
+            record.frames += 1;
+            record.frameEma = record.frames === 1 ? frameMs : record.frameEma * 0.9 + frameMs * 0.1;
+            record.renderEma = record.frames === 1 ? renderMs : record.renderEma * 0.9 + renderMs * 0.1;
+            if (frameMs > targetFrameMs * 1.35) {
+                record.droppedFrames += Math.max(1, Math.floor(frameMs / targetFrameMs) - 1);
+            }
+            if (now - record.lastTextureAt >= 5000) {
+                record.lastTextureEstimate = estimateTextureBytes(scene);
+                record.lastTextureAt = now;
+            }
+            if (now - record.lastPublishAt < 1000) return;
+            record.lastPublishAt = now;
+            const info = renderer.info;
+            const canvasWidth = canvas.width || 0;
+            const canvasHeight = canvas.height || 0;
+            const dpr = Math.max(0.5, Number(window.devicePixelRatio) || 1);
+            record.snapshot = {
+                deviceClass: deviceClass(),
+                hardwareConcurrency: Number(navigator.hardwareConcurrency) || null,
+                deviceMemoryGB: Number(knowmeNavigator.deviceMemory) || null,
+                qualityTier: qualityTier || canvas.dataset.knowmeQuality || "unknown",
+                drawCalls: Number(info.render?.calls) || 0,
+                triangles: Number(info.render?.triangles) || 0,
+                geometries: Number(info.memory?.geometries) || 0,
+                textures: Number(info.memory?.textures) || 0,
+                estimatedTextureMemoryMB: Number((record.lastTextureEstimate / 1048576).toFixed(2)),
+                averageFrameTimeMs: Number(record.frameEma.toFixed(2)),
+                averageRenderTimeMs: Number(record.renderEma.toFixed(2)),
+                renderTimeKind: "cpu-command-submission-estimate",
+                estimatedFPS: record.frameEma > 0 ? Number((1000 / record.frameEma).toFixed(1)) : 0,
+                frameDrops: record.droppedFrames,
+                canvasPixels: canvasWidth * canvasHeight,
+                cssPixels: Number(((canvas.clientWidth || 0) * (canvas.clientHeight || 0)).toFixed(0)),
+                devicePixelRatio: dpr,
+                sampledAt: new Date().toISOString()
+            };
+            canvas.dataset.knowmeDeviceClass = record.snapshot.deviceClass;
+            canvas.dataset.knowmeDrawCalls = String(record.snapshot.drawCalls);
+            canvas.dataset.knowmeTriangles = String(record.snapshot.triangles);
+            canvas.dataset.knowmeTextureMemoryMb = String(record.snapshot.estimatedTextureMemoryMB);
+            canvas.dataset.knowmeFrameDrops = String(record.snapshot.frameDrops);
+            latestSnapshots.set(record.key, { ...record.snapshot, canvasId: canvas.id || null });
+        },
+        snapshot(renderer) {
+            return renderer ? snapshotFor(renderer) : null;
+        },
+        all() {
+            return Array.from(latestSnapshots.entries()).map(([renderer, metrics]) => ({ renderer, ...metrics }));
+        },
+        deviceClass
     };
 })();
 
@@ -335,6 +479,7 @@ const translations = {
             contextTooLarge: "This request is too large for the available AI context. Shorten the latest message and try again.",
             requestTooLarge: "This chat request is too large. Shorten the message or conversation and try again.",
             temporarilyBusy: "KNOWME AI is temporarily unavailable. Please try again shortly.",
+            providerRateLimited: "The selected AI model is busy right now. Try again shortly or choose another model.",
             dailyLimit: "KNOWME AI's daily usage limit has been reached.",
             retryAfter: " Please try again in about {minutes} minutes.",
             rateLimited: "Too many chat requests. Please try again shortly."
@@ -720,6 +865,7 @@ const translations = {
             contextTooLarge: "Этот запрос слишком велик для доступного контекста ИИ. Сократите последнее сообщение и попробуйте снова.",
             requestTooLarge: "Запрос чата слишком велик. Сократите сообщение или историю и попробуйте снова.",
             temporarilyBusy: "KNOWME AI временно недоступен. Попробуйте ещё раз позже.",
+            providerRateLimited: "Выбранная модель ИИ сейчас перегружена. Попробуйте позже или выберите другую модель.",
             dailyLimit: "Достигнут дневной лимит использования KNOWME AI.",
             retryAfter: " Попробуйте снова примерно через {minutes} мин.",
             rateLimited: "Слишком много запросов к чату. Попробуйте ещё раз позже."
@@ -1100,6 +1246,7 @@ const translations = {
             contextTooLarge: "Այս հարցումը չափազանց մեծ է հասանելի AI համատեքստի համար։ Կրճատեք վերջին հաղորդագրությունը և փորձեք կրկին։",
             requestTooLarge: "Chat-ի հարցումը չափազանց մեծ է։ Կրճատեք հաղորդագրությունը կամ պատմությունը և փորձեք կրկին։",
             temporarilyBusy: "KNOWME AI-ն ժամանակավորապես անհասանելի է։ Խնդրում ենք փորձել ավելի ուշ։",
+            providerRateLimited: "Ընտրված AI մոդելն այս պահին զբաղված է։ Փորձեք ավելի ուշ կամ ընտրեք մեկ այլ մոդել։",
             dailyLimit: "KNOWME AI-ի օրական օգտագործման սահմանաչափը սպառվել է։",
             retryAfter: " Փորձեք կրկին մոտ {minutes} րոպեից։",
             rateLimited: "Chat-ին չափազանց շատ հարցումներ են ուղարկվել։ Փորձեք կրկին ավելի ուշ։"
@@ -1331,6 +1478,29 @@ const translations = {
     }
 
 };
+
+
+Object.assign(translations.en.chat, {
+    dailyLimit: "You've reached today's guest AI allowance.",
+    accountAllowance: "This KNOWME account has reached today's AI allowance.",
+    platformCapacity: "KNOWME AI has reached today's platform capacity.",
+    requestInProgress: "An AI request is already in progress in this browser. Wait for it to finish.",
+    retryAfterSeconds: " Please try again in about {seconds} seconds."
+});
+Object.assign(translations.ru.chat, {
+    dailyLimit: "Исчерпан дневной гостевой лимит KNOWME AI.",
+    accountAllowance: "Дневной лимит ИИ для этой учётной записи KNOWME исчерпан.",
+    platformCapacity: "KNOWME AI достиг дневной ёмкости платформы. Попробуйте позже.",
+    requestInProgress: "В этом браузере уже выполняется запрос к ИИ. Дождитесь его завершения.",
+    retryAfterSeconds: " Попробуйте снова примерно через {seconds} сек."
+});
+Object.assign(translations.hy.chat, {
+    dailyLimit: "Այսօրվա KNOWME AI-ի հյուրերի օրական սահմանաչափը սպառվել է։",
+    accountAllowance: "Այս KNOWME հաշվի այսօրվա AI սահմանաչափը սպառվել է։",
+    platformCapacity: "KNOWME AI-ն այսօր հասել է հարթակի օգտագործման սահմանաչափին։ Փորձեք կրկին ավելի ուշ։",
+    requestInProgress: "Այս դիտարկիչից AI հարցումն արդեն ընթացքի մեջ է։ Սպասեք ավարտին, ապա փորձեք կրկին։",
+    retryAfterSeconds: " Փորձեք կրկին մոտ {seconds} վայրկյանից։"
+});
 
 
 /* =========================================================
@@ -2538,6 +2708,200 @@ document.querySelectorAll(".admin-delete-form").forEach((form) => {
 (function () {
     "use strict";
 
+    function attachKnowmeVideoSoundToggle(video, mount, extraClass = "") {
+        if (!video || !mount || video.dataset.knSoundToggleReady === "true") return null;
+
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = `km-video-sound-toggle${extraClass ? ` ${extraClass}` : ""}`;
+        button.setAttribute("aria-pressed", "false");
+        button.setAttribute("aria-label", "Turn video sound on");
+        button.title = "Turn video sound on";
+        button.innerHTML = `
+            <svg class="km-video-sound-icon km-video-sound-icon--muted" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M11 5 6 9H3v6h3l5 4V5Z"></path>
+                <path d="m17 9 5 6m0-6-5 6"></path>
+            </svg>
+            <svg class="km-video-sound-icon km-video-sound-icon--on" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M11 5 6 9H3v6h3l5 4V5Z"></path>
+                <path d="M15.5 8.5a5 5 0 0 1 0 7"></path>
+                <path d="M18.5 5.5a9 9 0 0 1 0 13"></path>
+            </svg>
+            <span class="km-video-sound-sr">Video sound</span>
+        `;
+
+        const syncButton = () => {
+            const enabled = !video.muted;
+            button.setAttribute("aria-pressed", String(enabled));
+            button.setAttribute("aria-label", enabled ? "Turn video sound off" : "Turn video sound on");
+            button.title = enabled ? "Turn video sound off" : "Turn video sound on";
+            button.dataset.soundEnabled = String(enabled);
+        };
+
+        button.addEventListener("click", () => {
+            const enableSound = video.muted;
+            if (enableSound) {
+                // A visitor may enable sound before the lazy loader has restored
+                // the deferred source (for example, with data-saving enabled).
+                let sourceChanged = false;
+                if (!video.getAttribute("src") && video.dataset.src) {
+                    video.setAttribute("src", video.dataset.src);
+                    sourceChanged = true;
+                }
+                video.querySelectorAll("source[data-src]").forEach((source) => {
+                    if (!source.getAttribute("src")) {
+                        source.setAttribute("src", source.dataset.src);
+                        sourceChanged = true;
+                    }
+                });
+                if (sourceChanged || video.networkState === HTMLMediaElement.NETWORK_EMPTY) {
+                    video.load();
+                }
+
+                // This runs directly inside the user's click gesture, allowing
+                // browsers to unmute an already-playing background video.
+                video.defaultMuted = false;
+                video.removeAttribute("muted");
+                video.muted = false;
+                syncButton();
+
+                let playback;
+                try {
+                    playback = video.play();
+                } catch (error) {
+                    video.muted = true;
+                    video.defaultMuted = true;
+                    video.setAttribute("muted", "");
+                    syncButton();
+                    console.warn("[KNOWME] Video audio playback could not start.", error);
+                    return;
+                }
+                if (playback && typeof playback.catch === "function") {
+                    playback.catch((error) => {
+                        video.muted = true;
+                        video.defaultMuted = true;
+                        video.setAttribute("muted", "");
+                        syncButton();
+                        if (error?.name !== "NotAllowedError") {
+                            console.warn("[KNOWME] Video audio playback could not start.", error);
+                        }
+                    });
+                }
+            } else {
+                video.muted = true;
+                video.defaultMuted = true;
+                video.setAttribute("muted", "");
+                syncButton();
+            }
+        });
+
+        video.addEventListener("volumechange", syncButton);
+        video.dataset.knSoundToggleReady = "true";
+        mount.appendChild(button);
+        syncButton();
+        return button;
+    }
+
+    function initDeferredPageVideos() {
+        const videos = Array.from(document.querySelectorAll("video[data-kn-lazy-video]"));
+        if (!videos.length) return;
+
+        const inView = new WeakMap();
+        const loaded = new WeakSet();
+        let observer = null;
+        const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+        const dataSaver = knowmeNavigator.connection?.saveData === true;
+        const mediaAllowed = !reducedMotion && !dataSaver;
+
+        const restoreSources = (video) => {
+            let changed = false;
+            const directSource = video.dataset.src;
+            if (!video.getAttribute("src") && directSource) {
+                video.setAttribute("src", directSource);
+                changed = true;
+            }
+            video.querySelectorAll("source[data-src]").forEach((source) => {
+                if (!source.getAttribute("src")) {
+                    source.setAttribute("src", source.dataset.src);
+                    changed = true;
+                }
+            });
+            if (!loaded.has(video)) {
+                video.preload = "metadata";
+                if (changed || video.networkState === HTMLMediaElement.NETWORK_EMPTY) {
+                    video.load();
+                }
+                loaded.add(video);
+            }
+        };
+
+        const syncPlayback = (video) => {
+            const visible = Boolean(inView.get(video));
+            if (!mediaAllowed || document.hidden || !visible) {
+                if (!video.paused) video.pause();
+                return;
+            }
+            restoreSources(video);
+            if (video.hasAttribute("autoplay") || video.autoplay) {
+                let playback;
+                try {
+                    playback = video.play();
+                } catch (error) {
+                    console.warn("[KNOWME] Deferred background video could not play.", error);
+                    return;
+                }
+                if (playback && typeof playback.catch === "function") {
+                    playback.catch((error) => {
+                        // The page keeps its CSS/background fallback if autoplay is blocked.
+                        if (error?.name !== "NotAllowedError") {
+                            console.warn("[KNOWME] Deferred background video could not play.", error);
+                        }
+                    });
+                }
+            }
+        };
+
+        videos.forEach((video) => {
+            video.muted = true;
+            video.defaultMuted = true;
+            video.playsInline = true;
+            video.preload = "none";
+            const bounds = video.getBoundingClientRect();
+            inView.set(video, bounds.bottom >= -100 && bounds.top <= window.innerHeight + 100);
+            if (!mediaAllowed) video.pause();
+        });
+
+        document.querySelectorAll("video[data-kn-audio-toggle]").forEach((video) => {
+            const mount = video.closest(".km-hero") || video.parentElement;
+            attachKnowmeVideoSoundToggle(video, mount);
+        });
+
+        if ("IntersectionObserver" in window) {
+            observer = new IntersectionObserver((entries) => {
+                entries.forEach((entry) => {
+                    inView.set(entry.target, entry.isIntersecting);
+                    syncPlayback(entry.target);
+                });
+            }, { threshold: 0.01, rootMargin: "180px 0px" });
+            videos.forEach((video) => observer.observe(video));
+        } else {
+            videos.forEach((video) => {
+                inView.set(video, true);
+                syncPlayback(video);
+            });
+        }
+
+        document.addEventListener("visibilitychange", () => {
+            videos.forEach(syncPlayback);
+        });
+        window.addEventListener("pagehide", () => {
+            videos.forEach((video) => video.pause());
+            observer?.disconnect();
+        }, { once: true });
+    }
+
+    initDeferredPageVideos();
+
     function initWhyKnowmeIntro() {
         const page = document.querySelector(".why-page");
         const intro = document.getElementById("whyIntro");
@@ -2562,13 +2926,25 @@ document.querySelectorAll(".admin-delete-form").forEach((form) => {
         video.loop = false;
         video.controls = false;
 
+        // The intro remains muted for autoplay. Sound is enabled only after an
+        // explicit user gesture; the fixed control remains available after the
+        // cinematic intro transitions into its background loop.
+        attachKnowmeVideoSoundToggle(video, document.body, "km-video-sound-toggle--fixed");
+
         let finished = false;
         let brandShown = false;
         let taglineShown = false;
         let finishTimer = null;
 
+        // The source is stored in data-src so the browser does not fetch the full
+        // intro video before this page's controller is ready.
+        video.querySelectorAll("source[data-src]").forEach((source) => {
+            if (!source.getAttribute("src")) source.setAttribute("src", source.dataset.src);
+        });
+        video.preload = "metadata";
+        if (video.networkState === HTMLMediaElement.NETWORK_EMPTY) video.load();
+
         function playVideo() {
-            video.muted = true;
             const result = video.play();
 
             if (result && typeof result.catch === "function") {
@@ -3115,7 +3491,11 @@ async function animateAssistantText(element, text) {
 // Assistant messages use the typewriter animation.
 if (role === "assistant") {
 
-    animateAssistantText(paragraph, content);
+    void animateAssistantText(paragraph, content).catch(() => {
+        paragraph.textContent = content;
+        paragraph.classList.remove("is-typing");
+        scrollChatToBottom();
+    });
 
 } else {
 
@@ -3382,10 +3762,33 @@ if (
                 "AI_TOO_MANY_MESSAGES"
             ].includes(error?.code)) {
                 statusMessage = chatText("chat.requestTooLarge");
-            } else if (
-                error?.code === "AI_QUOTA_TEMPORARY_FAILURE" ||
-                error?.code === "AI_PROVIDER_RATE_LIMITED"
-            ) {
+            } else if (error?.code === "AI_GLOBAL_DAILY_QUOTA_EXCEEDED") {
+                statusMessage = chatText("chat.platformCapacity");
+                if (error.retryAfter > 0) {
+                    statusMessage += chatText("chat.retryAfter")
+                        .replace("{minutes}", String(Math.ceil(error.retryAfter / 60)));
+                }
+            } else if (error?.code === "AI_VISITOR_CONCURRENCY_LIMITED") {
+                statusMessage = chatText("chat.requestInProgress");
+                if (error.retryAfter > 0 && error.retryAfter < 120) {
+                    statusMessage += chatText("chat.retryAfterSeconds")
+                        .replace("{seconds}", String(error.retryAfter));
+                }
+            } else if (error?.code === "AI_VISITOR_DAILY_QUOTA_EXCEEDED") {
+                statusMessage = chatText("chat.dailyLimit");
+                if (error.retryAfter > 0) {
+                    statusMessage += chatText("chat.retryAfter")
+                        .replace("{minutes}", String(Math.ceil(error.retryAfter / 60)));
+                }
+            } else if (error?.code === "AI_PROVIDER_RATE_LIMITED") {
+                statusMessage = chatText("chat.providerRateLimited");
+            } else if (error?.code === "AI_ACCOUNT_DAILY_QUOTA_EXCEEDED") {
+                statusMessage = chatText("chat.accountAllowance");
+                if (error.retryAfter > 0) {
+                    statusMessage += chatText("chat.retryAfter")
+                        .replace("{minutes}", String(Math.ceil(error.retryAfter / 60)));
+                }
+            } else if (error?.code === "AI_QUOTA_TEMPORARY_FAILURE") {
                 statusMessage = chatText("chat.temporarilyBusy");
             } else if (String(error?.code || "").includes("QUOTA_EXCEEDED")) {
                 statusMessage = chatText("chat.dailyLimit");
@@ -3395,6 +3798,13 @@ if (
                 }
             } else if (error?.code === "AI_RATE_LIMITED") {
                 statusMessage = chatText("chat.rateLimited");
+                if (error.retryAfter > 0 && error.retryAfter < 120) {
+                    statusMessage += chatText("chat.retryAfterSeconds")
+                        .replace("{seconds}", String(error.retryAfter));
+                } else if (error.retryAfter >= 120) {
+                    statusMessage += chatText("chat.retryAfter")
+                        .replace("{minutes}", String(Math.ceil(error.retryAfter / 60)));
+                }
             }
 
             setChatStatus(
@@ -3438,7 +3848,7 @@ if (
         chatInput.value = "";
         chatInput.style.height = "auto";
 
-        sendChatMessage(message);
+        void sendChatMessage(message);
 
     });
 
@@ -3843,7 +4253,7 @@ if (
         }, { once: true });
     });
 
-    function updateLivePreview(changedControl = null) {
+    function updateLivePreview() {
         if (!previewScreen) return;
         const type = checkedValue("website_type", "business");
         const style = checkedValue("design_style", "modern");
@@ -3859,7 +4269,6 @@ if (
         previewImageKey = typeImageFiles[type] || "custom.png";
 
         const labels = labelsFor("website_type");
-        const styleLabels = labelsFor("design_style");
         const typeLabel = labels[0] || wizardText("startProject.typeBusiness", "Business website");
         const styleLabel = (previewStyleNames[lang] || previewStyleNames.en)[style] || style.toUpperCase();
         const layoutName = (previewLayoutNames[lang] || previewLayoutNames.en)[layout] || layout.toUpperCase();
@@ -4210,11 +4619,11 @@ function initKnowmeAgentMenu() {
         <h2 class="kn-agent-dialog-title" id="knAgentTitle"></h2>
         <p class="kn-agent-dialog-copy" id="knAgentCopy"></p>
         <div class="kn-agent-provider-heading"><strong class="kn-agent-provider-label"></strong><span class="kn-agent-provider-caption"></span></div>
-        <!-- Brand marks are used only to identify the selected service: OpenAI mark (Microsoft Codicons, CC BY 4.0), Claude mark (Anthropic official platform docs), Grok Build GB monogram. -->
+        <!-- Brand marks identify the selected service: ChatGPT, Claude, and the Cursor mark retained by Grok Build. -->
         <div class="kn-agent-providers" role="group" aria-label="Choose an AI client">
           <button type="button" class="kn-agent-provider" data-agent-client="chatgpt" aria-pressed="false"><span class="kn-agent-provider-top"><span class="kn-agent-provider-mark" aria-hidden="true"><svg viewBox="0 0 16 16" width="23" height="23" xmlns="http://www.w3.org/2000/svg" focusable="false"><path fill="#F7FBFF" d="M13.67 6.1c.31-.89.24-1.87-.23-2.68c-.86-1.49-2.72-2.02-4.24-1.28A3.22 3.22 0 0 0 6.76 1C5.04 1 3.64 2.35 3.53 4.04c-.92.18-1.73.73-2.21 1.55C.46 7.08.93 8.96 2.34 9.9c-.31.89-.24 1.87.23 2.68c.6 1.04 1.7 1.62 2.82 1.62c.48 0 .97-.12 1.43-.34a3.21 3.21 0 0 0 2.44 1.13c1.72 0 3.12-1.35 3.23-3.04c.92-.18 1.73-.73 2.21-1.55c.86-1.49.39-3.37-1.02-4.31zm-1.1-2.18c.29.51.36 1.1.23 1.66l-2.55-1.47a.5.5 0 0 0-.5 0L6.5 5.99V4.84l3-1.73c1.07-.62 2.45-.25 3.07.82zM9.5 8.87L8 9.74l-1.5-.87V7.14L8 6.27l1.5.87zm-5-4.62C4.5 3.01 5.51 2 6.75 2c.58 0 1.13.23 1.55.63L5.75 4.1c-.15.09-.25.25-.25.43v3.75l-1-.58V4.24zM2.18 6.08c.29-.51.77-.86 1.32-1.03v2.94c0 .18.1.34.25.43L7 10.3l-1 .58l-3-1.73c-1.07-.62-1.44-2-.82-3.07m1.25 6c-.29-.51-.36-1.1-.23-1.66l2.55 1.47c.08.04.16.07.25.07s.17-.02.25-.07l3.25-1.88v1.15l-3 1.73c-1.07.62-2.45.25-3.07-.82zm8.07-.33c0 1.24-1.01 2.25-2.25 2.25c-.58 0-1.13-.23-1.55-.63l2.55-1.47c.15-.09.25-.25.25-.43V7.72l1 .58v3.46zm2.32-1.83c-.29-.51-.77-.86-1.32-1.03V8.01c0 .18-.1.34-.25.43L9 5.7l1-.58l3 1.73c1.07.62 1.44 2 .82 3.07"/></svg></span><span class="kn-agent-provider-check" aria-hidden="true">✓</span></span><span><span class="kn-agent-provider-name">ChatGPT</span><small class="kn-agent-provider-note"></small></span></button>
           <button type="button" class="kn-agent-provider" data-agent-client="claude" aria-pressed="false"><span class="kn-agent-provider-top"><span class="kn-agent-provider-mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="23" height="23" xmlns="http://www.w3.org/2000/svg" focusable="false"><path fill="#D97757" d="M11.376 24L10.776 23.544L10.44 22.8L10.776 21.312L11.16 19.392L11.472 17.856L11.76 15.96L11.928 15.336L11.904 15.288L11.784 15.312L10.344 17.28L8.16 20.232L6.432 22.056L6.024 22.224L5.304 21.864L5.376 21.192L5.784 20.616L8.16 17.568L9.6 15.672L10.536 14.592L10.512 14.448H10.464L4.128 18.576L3 18.72L2.496 18.264L2.568 17.52L2.808 17.28L4.704 15.96L9.432 13.32L9.504 13.08L9.432 12.96H9.192L8.4 12.912L5.712 12.84L3.384 12.744L1.104 12.624L0.528 12.504L0 11.784L0.048 11.424L0.528 11.112L1.224 11.16L2.736 11.28L5.016 11.424L6.672 11.52L9.12 11.784H9.504L9.552 11.616L9.432 11.52L9.336 11.424L6.96 9.84L4.416 8.16L3.072 7.176L2.352 6.672L1.992 6.216L1.848 5.208L2.496 4.488L3.384 4.56L3.6 4.608L4.488 5.304L6.384 6.768L8.88 8.616L9.24 8.904L9.408 8.808V8.736L9.24 8.472L7.896 6.024L6.456 3.528L5.808 2.496L5.64 1.872C5.576 1.656 5.544 1.416 5.544 1.152L6.288 0.144001L6.696 0L7.704 0.144001L8.112 0.504001L8.736 1.92L9.72 4.152L11.28 7.176L11.736 8.088L11.976 8.904L12.072 9.168H12.24V9.024L12.36 7.296L12.6 5.208L12.84 2.52L12.912 1.752L13.296 0.840001L14.04 0.360001L14.616 0.624001L15.096 1.32L15.024 1.752L14.76 3.6L14.184 6.504L13.824 8.472H14.04L14.28 8.208L15.264 6.912L16.92 4.848L17.64 4.032L18.504 3.12L19.056 2.688H20.088L20.832 3.816L20.496 4.992L19.44 6.336L18.552 7.464L17.28 9.168L16.512 10.536L16.584 10.632H16.752L19.608 10.008L21.168 9.744L22.992 9.432L23.832 9.816L23.928 10.2L23.592 11.016L21.624 11.496L19.32 11.952L15.888 12.768L15.84 12.792L15.888 12.864L17.424 13.008L18.096 13.056H19.728L22.752 13.272L23.544 13.8L24 14.424L23.928 14.928L22.704 15.528L21.072 15.144L17.232 14.232L15.936 13.92H15.744V14.016L16.848 15.096L18.84 16.896L21.36 19.224L21.48 19.8L21.168 20.28L20.832 20.232L18.624 18.552L17.76 17.808L15.84 16.2H15.72V16.368L16.152 17.016L18.504 20.544L18.624 21.624L18.456 21.96L17.832 22.176L17.184 22.056L15.792 20.136L14.376 17.952L13.224 16.008L13.104 16.104L12.408 23.352L12.096 23.712L11.376 24Z"/></svg></span><span class="kn-agent-provider-check" aria-hidden="true">✓</span></span><span><span class="kn-agent-provider-name">Claude</span><small class="kn-agent-provider-note"></small></span></button>
-          <button type="button" class="kn-agent-provider" data-agent-client="cursor" aria-pressed="false"><span class="kn-agent-provider-top"><span class="kn-agent-provider-mark" aria-hidden="true">GB</span><span class="kn-agent-provider-check" aria-hidden="true">✓</span></span><span><span class="kn-agent-provider-name">Grok Build</span><small class="kn-agent-provider-note"></small></span></button>
+          <button type="button" class="kn-agent-provider" data-agent-client="cursor" aria-pressed="false"><span class="kn-agent-provider-top"><span class="kn-agent-provider-mark" aria-hidden="true"><svg viewBox="0 0 466.73 532.09" width="22" height="24" xmlns="http://www.w3.org/2000/svg" focusable="false" aria-hidden="true"><path fill="#F7FBFF" d="M457.43,125.94L244.42,2.96c-6.84-3.95-15.28-3.95-22.12,0L9.3,125.94c-5.75,3.32-9.3,9.46-9.3,16.11v247.99c0,6.65,3.55,12.79,9.3,16.11l213.01,122.98c6.84,3.95,15.28,3.95,22.12,0l213.01-122.98c5.75-3.32,9.3-9.46,9.3-16.11v-247.99c0-6.65-3.55-12.79-9.3-16.11h-.01ZM444.05,151.99l-205.63,356.16c-1.39,2.4-5.06,1.42-5.06-1.36v-233.21c0-4.66-2.49-8.97-6.53-11.31L24.87,145.67c-2.4-1.39-1.42-5.06,1.36-5.06h411.26c5.84,0,9.49,6.33,6.57,11.39h-.01Z"/></svg></span><span class="kn-agent-provider-check" aria-hidden="true">✓</span></span><span><span class="kn-agent-provider-name">Grok Build</span><small class="kn-agent-provider-note"></small></span></button>
           <button type="button" class="kn-agent-provider" data-agent-client="other" aria-pressed="false"><span class="kn-agent-provider-top"><span class="kn-agent-provider-mark" aria-hidden="true">＋</span><span class="kn-agent-provider-check" aria-hidden="true">✓</span></span><span><span class="kn-agent-provider-name"></span><small class="kn-agent-provider-note"></small></span></button>
         </div>
         <p class="kn-agent-selection-note" role="status" aria-live="polite"></p>
@@ -4383,6 +4792,12 @@ function initKnowmeAgentMenu() {
 }
 
 async function mountAgentDialogScene(canvas, dialog) {
+    const touchOrTablet = Boolean(window.matchMedia?.("(pointer: coarse)").matches)
+        || Math.max(1, window.innerWidth || 1) <= 1024;
+    if (touchOrTablet) {
+        canvas?.classList.add("kn-agent-scene-fallback");
+        return null;
+    }
     if (!canvas || !canvas.isConnected || !window.WebGLRenderingContext) {
         canvas?.classList.add("kn-agent-scene-fallback");
         return null;
@@ -4669,6 +5084,13 @@ async function mountAgentDialogScene(canvas, dialog) {
 
 async function mountAgentOrb(canvas, button) {
     if (!canvas || !canvas.isConnected || button.dataset.threeReady === "true") return;
+    const touchOrTablet = Boolean(window.matchMedia?.("(pointer: coarse)").matches)
+        || Math.max(1, window.innerWidth || 1) <= 1024;
+    if (touchOrTablet) {
+        button.classList.add("kn-agent-launcher-webgl-fallback");
+        button.dataset.threeReady = "fallback";
+        return;
+    }
     button.dataset.threeReady = "true";
 
     let renderer;
@@ -4782,7 +5204,7 @@ async function mountAgentOrb(canvas, button) {
 
         const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
         const cores = Number(navigator.hardwareConcurrency) || 0;
-        const memory = Number(navigator.deviceMemory) || 0;
+        const memory = Number(knowmeNavigator.deviceMemory) || 0;
         const lowPower = (cores > 0 && cores <= 2) || (memory > 0 && memory <= 2);
         let previous = 0;
         let lastRender = 0;
@@ -5192,7 +5614,13 @@ function initAgentManagerWizard() {
         const name = dialog.querySelector("[data-agent-wizard-provider-name]");
         const mark = dialog.querySelector("[data-agent-wizard-mark]");
         if (name) name.textContent = nameByProvider[provider];
-        if (mark) mark.textContent = provider === "chatgpt" ? "GPT" : provider === "claude" ? "C" : provider === "cursor" ? "GB" : provider.toUpperCase();
+        if (mark) {
+            if (provider === "cursor") {
+                mark.innerHTML = '<svg viewBox="0 0 466.73 532.09" width="22" height="24" xmlns="http://www.w3.org/2000/svg" focusable="false" aria-hidden="true"><path fill="#F7FBFF" d="M457.43,125.94L244.42,2.96c-6.84-3.95-15.28-3.95-22.12,0L9.3,125.94c-5.75,3.32-9.3,9.46-9.3,16.11v247.99c0,6.65,3.55,12.79,9.3,16.11l213.01,122.98c6.84,3.95,15.28,3.95,22.12,0l213.01-122.98c5.75-3.32,9.3-9.46,9.3-16.11v-247.99c0-6.65-3.55-12.79-9.3-16.11h-.01ZM444.05,151.99l-205.63,356.16c-1.39,2.4-5.06,1.42-5.06-1.36v-233.21c0-4.66-2.49-8.97-6.53-11.31L24.87,145.67c-2.4-1.39-1.42-5.06,1.36-5.06h411.26c5.84,0,9.49,6.33,6.57,11.39h-.01Z"/></svg>';
+            } else {
+                mark.textContent = provider === "chatgpt" ? "GPT" : provider === "claude" ? "C" : provider.toUpperCase();
+            }
+        }
         // The legacy provider key `cursor` is retained for saved provider/status compatibility.
         // Grok Build currently documents manual MCP setup through Customize > MCPs or mcp.json;
         // do not construct the former vendor install-mcp deep link.
@@ -5321,7 +5749,7 @@ function initAgentManagerHub() {
     const mobile = Boolean(window.matchMedia?.("(max-width: 700px)").matches || window.matchMedia?.("(pointer: coarse)").matches);
     const reducedMotion = Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
     const cores = Number(navigator.hardwareConcurrency) || 0;
-    const memory = Number(navigator.deviceMemory) || 0;
+    const memory = Number(knowmeNavigator.deviceMemory) || 0;
     const lowPower = (cores > 0 && cores <= 4) || (memory > 0 && memory <= 4);
     const fallback = () => container.classList.add("kn-agent-hub-static");
     let observer;

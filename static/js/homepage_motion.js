@@ -18,6 +18,8 @@ const viewportHeight = Math.max(1, window.innerHeight || window.screen?.height |
 const estimatedPixels = viewportWidth * viewportHeight * dpr * dpr;
 const coarsePointer = window.matchMedia?.("(pointer: coarse)").matches ?? false;
 const mobileLike = coarsePointer && Number(nav.maxTouchPoints || 0) > 0;
+const homeDeviceClass = mobileLike && viewportWidth <= 700 ? "phone"
+  : viewportWidth <= 1024 ? "tablet" : "desktop";
 const connection = nav.connection || nav.mozConnection || nav.webkitConnection || null;
 const dataSaver = Boolean(connection?.saveData) ||
   ["slow-2g", "2g"].includes(connection?.effectiveType) ||
@@ -49,7 +51,7 @@ else if (capabilityScore <= 2 || (!cores && !memory)) baseQuality = "balanced";
 const PROFILES = {
   low: {
     quality: "low",
-    eyePixelRatio: 1.0,
+    eyePixelRatio: homeDeviceClass === "phone" ? 0.82 : 1.0,
     eyeAntialias: false,
     eyeEnvironmentMap: false,
     eyePowerPreference: "low-power",
@@ -72,7 +74,7 @@ const PROFILES = {
   },
   balanced: {
     quality: "balanced",
-    eyePixelRatio: 1.25,
+    eyePixelRatio: homeDeviceClass === "phone" ? 0.9 : homeDeviceClass === "tablet" ? 1.0 : 1.25,
     eyeAntialias: false,
     eyeEnvironmentMap: false,
     eyePowerPreference: "low-power",
@@ -93,7 +95,7 @@ const PROFILES = {
   },
   high: {
     quality: "high",
-    eyePixelRatio: 1.6,
+    eyePixelRatio: homeDeviceClass === "phone" ? 1.0 : homeDeviceClass === "tablet" ? 1.15 : 1.6,
     eyeAntialias: true,
     eyeEnvironmentMap: true,
     eyePowerPreference: "high-performance",
@@ -122,12 +124,14 @@ const HOME_PERFORMANCE = {
   memory: memory || null,
   estimatedPixels,
   mobileLike,
+  deviceClass: homeDeviceClass,
   dataSaver,
   reducedMotion,
   displayFps: 60,
   maxDisplayFps: 144,
   refreshRateReady: false
 };
+window.KnowmeHomePerformance = HOME_PERFORMANCE;
 
 const qualityOrder = ["low", "balanced", "high"];
 const subscribers = new Map();
@@ -489,10 +493,29 @@ window.addEventListener("pageshow", scheduleDisplayCalibration);
       });
     };
 
+    const suspendSources = () => {
+      const directSrc = video.getAttribute('src');
+      if (directSrc && !video.dataset.lazySrc) video.dataset.lazySrc = directSrc;
+      if (directSrc) video.removeAttribute('src');
+      video.querySelectorAll('source[src]').forEach((source) => {
+        if (!source.dataset.lazySrc) source.dataset.lazySrc = source.getAttribute('src');
+        source.removeAttribute('src');
+      });
+      video.preload = 'none';
+      video.setAttribute('preload', 'none');
+      video.load();
+    };
+
     const sourceExists = () => Boolean(
-      video.getAttribute('src') || video.querySelector('source[src]') || video.currentSrc
+      video.getAttribute('src') || video.querySelector('source[src]') || video.currentSrc ||
+      video.dataset.lazySrc || video.querySelector('source[data-lazy-src]')
     );
 
+    const heroMediaAllowed = !dataSaver && !reducedMotion && baseQuality !== "low";
+    const initialHeroBounds = video.getBoundingClientRect();
+    let heroInView = initialHeroBounds.bottom >= -120 &&
+      initialHeroBounds.top <= window.innerHeight + 120;
+    let heroObserver = null;
     let playPending = false;
     let autoplayBlocked = false;
     let resumeFrame = 0;
@@ -512,15 +535,25 @@ window.addEventListener("pageshow", scheduleDisplayCalibration);
     video.volume = 0;
     video.playsInline = true;
     video.loop = true;
-    video.autoplay = true;
-    video.preload = 'auto';
+    video.autoplay = heroMediaAllowed;
+    video.preload = heroMediaAllowed ? 'metadata' : 'none';
     video.controls = false;
     video.setAttribute('muted', '');
     video.setAttribute('playsinline', '');
     video.setAttribute('webkit-playsinline', '');
     video.setAttribute('loop', '');
-    video.setAttribute('autoplay', '');
-    restoreSources();
+    if (heroMediaAllowed) video.setAttribute('autoplay', '');
+    else video.removeAttribute('autoplay');
+
+    if (!heroMediaAllowed) {
+      video.pause();
+      suspendSources();
+      video.style.display = 'none';
+      video.closest('.km-hero')?.classList.add('km-hero-video-disabled');
+      return;
+    }
+    if (heroInView) restoreSources();
+    else suspendSources();
 
     if (!sourceExists()) {
       console.error('[KNOWME Hero Video] No video source is configured.', video);
@@ -528,7 +561,9 @@ window.addEventListener("pageshow", scheduleDisplayCalibration);
     }
 
     const tryPlay = (reason, fromUserGesture = false) => {
-      if (!video.isConnected || document.hidden) return;
+      if (!video.isConnected || document.hidden || !heroInView) return;
+      restoreSources();
+      video.preload = 'metadata';
       if (fromUserGesture) autoplayBlocked = false;
       if (autoplayBlocked || playPending || (!video.paused && !video.ended)) return;
 
@@ -621,14 +656,39 @@ window.addEventListener("pageshow", scheduleDisplayCalibration);
     window.addEventListener('touchstart', unlockAutoplay, { capture: true, passive: true });
     window.addEventListener('keydown', unlockAutoplay, { capture: true });
 
-    // Native autoplay starts as early as possible; this call also recovers if
-    // the browser had already paused the element before this module executed.
+    if ('IntersectionObserver' in window) {
+      heroObserver = new IntersectionObserver(([entry]) => {
+        heroInView = Boolean(entry?.isIntersecting);
+        if (heroInView) {
+          restoreSources();
+          video.preload = 'metadata';
+          tryPlay('hero-entered-viewport');
+        } else {
+          video.pause();
+          suspendSources();
+        }
+      }, { threshold: 0.05, rootMargin: '120px 0px' });
+      heroObserver.observe(video);
+    }
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) video.pause();
+      else tryPlay('tab-visible');
+    });
+    window.addEventListener('pagehide', () => {
+      video.pause();
+      heroObserver?.disconnect();
+      if (resumeFrame) cancelAnimationFrame(resumeFrame);
+      window.clearInterval(heroVideoWatchdog);
+      removeAutoplayUnlockListeners();
+    }, { once: true });
+
+    // The hero video is started only while its viewport region is visible.
     tryPlay('initialization');
 
     // Narrow watchdog for the actual hero video only. It does not search for,
     // pause, or modify any other video on the page.
-    window.setInterval(() => {
-      if (!document.hidden && video.isConnected && (video.paused || video.ended)) {
+    const heroVideoWatchdog = window.setInterval(() => {
+      if (!document.hidden && heroInView && video.isConnected && (video.paused || video.ended)) {
         if (video.ended) {
           try { video.currentTime = 0; } catch (_) {}
         }
@@ -638,27 +698,32 @@ window.addEventListener("pageshow", scheduleDisplayCalibration);
   }
 
   function initHomepageMedia() {
-    // The process montage may remain adaptive. The hero video is managed above
-    // and is never paused by this performance policy.
-    const videos = $$('video.km-process-montage');
+    const videos = $$('.km-process-montage');
     if (!videos.length) return;
 
-    // Both homepage videos are intentionally enabled in every graphics tier.
-    // The process montage pauses only when it is outside the viewport or the tab is hidden.
-    let mediaEnabled = true;
+    let mediaEnabled = !dataSaver && !reducedMotion && currentQuality !== 'low';
     const inView = new WeakMap();
     let observer = null;
 
+    const suspendSources = (video) => {
+      const directSrc = video.getAttribute('src');
+      if (directSrc && !video.dataset.lazySrc) video.dataset.lazySrc = directSrc;
+      if (directSrc) video.removeAttribute('src');
+      video.querySelectorAll('source[src]').forEach((source) => {
+        if (!source.dataset.lazySrc) source.dataset.lazySrc = source.getAttribute('src');
+        source.removeAttribute('src');
+      });
+      video.preload = 'none';
+      video.setAttribute('preload', 'none');
+      video.load();
+    };
+
     const restoreLazySources = (video) => {
       const lazyVideoSrc = video.dataset.src || video.dataset.lazySrc;
-      if (!video.getAttribute('src') && lazyVideoSrc) {
-        video.setAttribute('src', lazyVideoSrc);
-      }
+      if (!video.getAttribute('src') && lazyVideoSrc) video.setAttribute('src', lazyVideoSrc);
       video.querySelectorAll('source').forEach((source) => {
         const lazySource = source.dataset.src || source.dataset.lazySrc;
-        if (!source.getAttribute('src') && lazySource) {
-          source.setAttribute('src', lazySource);
-        }
+        if (!source.getAttribute('src') && lazySource) source.setAttribute('src', lazySource);
       });
     };
 
@@ -682,7 +747,7 @@ window.addEventListener("pageshow", scheduleDisplayCalibration);
       video.setAttribute('playsinline', '');
       video.setAttribute('loop', '');
       video.setAttribute('autoplay', '');
-      video.preload = 'auto';
+      video.preload = 'metadata';
       if (video.readyState === 0) video.load();
       if (!video.paused && !video.ended) return;
       const playback = video.play();
@@ -691,29 +756,21 @@ window.addEventListener("pageshow", scheduleDisplayCalibration);
       }
     };
 
-    function applyMediaPolicy(_profile) {
-      // Keep the homepage's secondary video enabled in Low, Data Saver and
-      // Reduced Motion modes. It is still paused off-screen to avoid wasting
-      // resources, then resumed when it enters the viewport again.
-      mediaEnabled = true;
+    function applyMediaPolicy(profile) {
+      mediaEnabled = !dataSaver && !reducedMotion && profile?.quality !== 'low';
       videos.forEach((video) => {
-        restoreLazySources(video);
-        video.muted = true;
-        video.defaultMuted = true;
-        video.playsInline = true;
-        video.loop = true;
-        video.autoplay = true;
-        video.setAttribute('muted', '');
-        video.setAttribute('playsinline', '');
-        video.setAttribute('loop', '');
-        video.setAttribute('autoplay', '');
-        video.preload = 'auto';
+        video.closest('.km-process-film')?.classList.toggle('km-process-video-disabled', !mediaEnabled);
+        if (!mediaEnabled) {
+          if (!video.paused) video.pause();
+          if (!video.currentSrc) suspendSources(video);
+          video.preload = 'none';
+          return;
+        }
         syncPlayback(video);
       });
     }
 
     videos.forEach((video) => {
-      restoreLazySources(video);
       video.muted = true;
       video.defaultMuted = true;
       video.playsInline = true;
@@ -722,21 +779,30 @@ window.addEventListener("pageshow", scheduleDisplayCalibration);
       video.setAttribute('playsinline', '');
       video.setAttribute('loop', '');
       const bounds = video.getBoundingClientRect();
-      inView.set(video, bounds.bottom >= -100 && bounds.top <= window.innerHeight + 100);
-      video.preload = inView.get(video) ? 'auto' : 'metadata';
+      const visibleNow = bounds.bottom >= -80 && bounds.top <= window.innerHeight + 80;
+      inView.set(video, visibleNow);
+      video.closest('.km-process-film')?.classList.toggle('km-process-video-disabled', !mediaEnabled);
+      if (!visibleNow || !mediaEnabled) suspendSources(video);
+      else video.preload = 'metadata';
     });
 
     if ('IntersectionObserver' in window) {
       observer = new IntersectionObserver((entries) => {
         entries.forEach((entry) => {
           inView.set(entry.target, entry.isIntersecting);
-          if (entry.isIntersecting) entry.target.preload = 'auto';
+          if (entry.isIntersecting && mediaEnabled) {
+            restoreLazySources(entry.target);
+            entry.target.preload = 'metadata';
+          }
           syncPlayback(entry.target);
         });
       }, { threshold: 0.02, rootMargin: '160px 0px' });
       videos.forEach((video) => observer.observe(video));
     } else {
-      videos.forEach((video) => inView.set(video, true));
+      videos.forEach((video) => {
+        inView.set(video, true);
+        if (mediaEnabled) restoreLazySources(video);
+      });
     }
 
     videos.forEach((video) => {
@@ -758,7 +824,7 @@ window.addEventListener("pageshow", scheduleDisplayCalibration);
       videos.forEach((video) => {
         if (inView.get(video) && (video.paused || video.ended)) syncPlayback(video);
       });
-    }, 1500);
+    }, 1800);
     window.addEventListener('pagehide', () => {
       window.clearInterval(processVideoWatchdog);
       videos.forEach((video) => video.pause());
@@ -2021,6 +2087,12 @@ window.addEventListener("pageshow", scheduleDisplayCalibration);
   }
 
   function createThreeDepthLens() {
+    // Keep the interactive DOM text response on touch devices, but use its
+    // CSS treatment instead of allocating another WebGL context on phone/tablet.
+    if (HOME_PERFORMANCE.deviceClass !== "desktop") {
+      stage.classList.add("km-security-text-well-css-fallback");
+      return;
+    }
     try {
       renderer = new THREE.WebGLRenderer({
         alpha: true,
@@ -2222,7 +2294,7 @@ window.addEventListener("pageshow", scheduleDisplayCalibration);
     }
   }
 
-  function renderLens() {
+  function renderLens(frameTimeMs = 1000 / 60) {
     if (!renderer || !material || !camera || !scene) return;
     if (strength > 0.001) {
       const x = clamp((pointer.x - stageRect.left) / Math.max(1, stageRect.width), 0, 1);
@@ -2231,7 +2303,11 @@ window.addEventListener("pageshow", scheduleDisplayCalibration);
     }
     material.uniforms.uPointer.value.copy(uvPointer);
     material.uniforms.uStrength.value = strength;
+    const renderStartedAt = performance.now();
     renderer.render(scene, camera);
+    window.KnowmePerformance?.sample(
+      renderer, scene, frameTimeMs, performance.now() - renderStartedAt, qualityTier
+    );
   }
 
   function animate(now) {
@@ -2254,14 +2330,14 @@ window.addEventListener("pageshow", scheduleDisplayCalibration);
         activeGlyphs.forEach((glyph) => { glyph.style.transform = ""; });
         activeGlyphs.clear();
       }
-      renderLens();
+      renderLens(delta * 1000);
       lastFrame = 0;
       fpsWindowStart = 0;
       fpsWindowFrames = 0;
       return;
     }
 
-    renderLens();
+    renderLens(delta * 1000);
     requestFrame();
   }
 

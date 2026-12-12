@@ -9091,6 +9091,10 @@ body.why-intro-active .topbar {
 ========================================================= */
 
 .start-project-page {
+    --sp-pointer-opacity: 0;
+    --sp-pointer-x: 50%;
+    --sp-pointer-y: 42%;
+    --sp-topbar-height: 108px;
     --sp-red: #ff4545;
     --sp-red-soft: rgba(255, 69, 69, 0.16);
     --sp-blue: #1677ff;
@@ -9360,7 +9364,8 @@ body.why-intro-active .topbar {
 }
 
 @media (max-width: 480px) {
-    .start-project-page { padding-left: 12px; padding-right: 12px; }
+    .start-project-page {
+        --sp-topbar-height: 98px; padding-left: 12px; padding-right: 12px; }
     .sp-hero h1 { font-size: 34px; }
     .sp-eyebrow { font-size: 9px; letter-spacing: 2px; }
     .sp-aside { padding: 18px 15px; }
@@ -13576,6 +13581,7 @@ header.topbar .language-switcher .sp3d-kc-c {
 .kn-agent-provider[aria-pressed="true"] { border-color: rgba(132,180,255,.82); background: linear-gradient(145deg, rgba(47,84,137,.54), rgba(31,36,83,.54)); box-shadow: inset 0 0 0 1px rgba(132,180,255,.15), 0 0 22px rgba(80,137,232,.12); }
 .kn-agent-provider-top { display: flex; align-items: center; justify-content: space-between; width: 100%; gap: 7px; }
 .kn-agent-provider-mark { display: grid; place-items: center; width: 30px; height: 30px; border: 1px solid rgba(145,178,224,.24); border-radius: 9px; color: #d9eaff; background: rgba(255,255,255,.055); font-size: 12px; font-weight: 850; }
+.kn-agent-provider-mark svg { display: block; width: 21px; height: 21px; }
 .kn-agent-provider-check { color: #91c3ff; font-size: 14px; opacity: 0; }
 .kn-agent-provider[aria-pressed="true"] .kn-agent-provider-check { opacity: 1; }
 .kn-agent-provider-name { color: #f1f5ff; font-size: 12px; font-weight: 750; }
@@ -13980,4 +13986,164 @@ body.kn-agent-menu-open .knowme-chat-dock { z-index: 10005 !important; }
     .kn-agent-provider::before,
     .kn-agent-provider::after,
     .kn-agent-primary::before { transition: none !important; animation: none !important; }
+}
+
+
+/* KNOWME Start Project — touch-first tablet and phone refinements.
+   Existing classes only; preserves the cinematic scene and all controls. */
+@media (min-width: 701px) and (max-width: 1024px) {
+    .start-project-page .sp-cinematic-hero {
+        min-height: min(760px, 82svh);
+        height: min(820px, 84svh);
+        max-height: 860px;
+    }
+    .start-project-page .sp3d-topline { left: 4vw; right: 4vw; }
+    .start-project-page .sp3d-manifesto { width: min(220px, 25vw); right: 4vw; }
+    .start-project-page .sp3d-title-block { left: 5vw; bottom: 150px; width: min(55vw, 650px); }
+    .start-project-page .sp3d-title-block h1 { font-size: clamp(42px, 6vw, 68px); }
+    .start-project-page .sp3d-camera-tools { right: 4vw; bottom: 70px; max-width: 55vw; flex-wrap: wrap; }
+    .start-project-page .sp3d-camera-tools button { min-height: 40px; }
+    .start-project-page .sp3d-scroll-cta { bottom: 28px; }
+    .start-project-page .sp-ai-builder { width: min(96%, 1120px); }
+    .start-project-page .sp-ai-chat-panel { min-height: 460px; }
+    .start-project-page .sp-ai-messages { max-height: 300px; }
+}
+
+@media (max-width: 700px) {
+    .start-project-page .sp-cinematic-hero {
+        min-height: 630px;
+        height: min(780px, 94svh);
+        max-height: 820px;
+    }
+    .start-project-page .sp3d-topline { top: max(82px, env(safe-area-inset-top)); left: 16px; right: 16px; }
+    .start-project-page .sp3d-top-meta { display: none; }
+    .start-project-page .sp3d-manifesto { display: none; }
+    .start-project-page .sp3d-title-block { left: 18px; right: 18px; bottom: 236px; max-width: none; width: auto; }
+    .start-project-page .sp3d-title-block h1 { font-size: clamp(34px, 9vw, 48px); line-height: 1.02; max-width: 11ch; }
+    .start-project-page .sp3d-title-block p { max-width: 28ch; font-size: 11px; }
+    .start-project-page .sp3d-bottom-left { left: 18px; bottom: 22px; max-width: 52%; }
+    .start-project-page .sp3d-bottom-left small:nth-of-type(2) { display: none; }
+    .start-project-page .sp3d-scroll-cta { right: 16px; bottom: 18px; max-width: 48%; }
+    .start-project-page .sp3d-camera-tools { left: 12px; right: 12px; bottom: 78px; max-width: none; gap: 7px; padding: 7px; flex-wrap: wrap; }
+    .start-project-page .sp3d-camera-tools button { min-height: 42px; min-width: 40px; padding: 8px 10px; font-size: 9px; }
+    .start-project-page .sp3d-camera-tools .sp3d-zoom-button { width: 42px; min-width: 42px; height: 42px; }
+    .start-project-page .sp3d-camera-help { display: none; }
+    .start-project-page .sp3d-status { display: none; }
+    .start-project-page .sp3d-model-loader { top: calc(100% + 8px); left: 0; width: min(220px, 70vw); }
+    .start-project-page .sp-ai-builder { width: 100%; }
+    .start-project-page .sp-ai-chat-panel { min-height: 0; }
+    .start-project-page .sp-ai-messages { min-height: 180px; max-height: min(38svh, 310px); }
+    .start-project-page .sp-ai-preview-screen,
+    .start-project-page .sp-ai-preview-iframe { max-width: 100%; }
+    .start-project-page .sp-ai-composer button,
+    .start-project-page .sp-ai-chat-panel button,
+    .start-project-page .sp-ai-primary-button { min-height: 42px; }
+}
+
+@media (max-width: 390px) {
+    .start-project-page .sp3d-title-block { bottom: 245px; }
+    .start-project-page .sp3d-title-block h1 { font-size: clamp(31px, 8.7vw, 38px); }
+    .start-project-page .sp3d-camera-tools { bottom: 82px; }
+    .start-project-page .sp3d-camera-tools button { min-width: 36px; min-height: 40px; padding-inline: 7px; }
+    .start-project-page .sp-ai-builder { padding-inline: 10px; }
+}
+
+/* =========================================================
+   KNOWME VIDEO SOUND CONTROLS
+   Background videos remain muted for autoplay until the visitor
+   explicitly enables audio with this accessible control.
+========================================================= */
+.km-video-sound-toggle {
+    position: relative;
+    z-index: 12;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 46px;
+    min-width: 46px;
+    height: 46px;
+    min-height: 46px;
+    padding: 0;
+    border: 1px solid rgba(167, 205, 255, .42);
+    border-radius: 999px;
+    color: rgba(241, 247, 255, .96);
+    background: rgba(5, 15, 31, .72);
+    box-shadow: 0 8px 26px rgba(0, 0, 0, .28), inset 0 0 16px rgba(100, 160, 255, .08);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+    cursor: pointer;
+    transition: background .22s ease, border-color .22s ease, box-shadow .22s ease, transform .22s ease;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.km-video-sound-toggle:hover {
+    transform: translateY(-2px);
+    border-color: rgba(111, 183, 255, .85);
+    background: rgba(10, 28, 52, .88);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, .34), 0 0 18px rgba(66, 153, 225, .18);
+}
+
+.km-video-sound-toggle:focus-visible {
+    outline: 2px solid #80c8ff;
+    outline-offset: 4px;
+}
+
+.km-video-sound-toggle[data-sound-enabled="true"] {
+    color: #fff;
+    border-color: rgba(255, 105, 125, .78);
+    background: linear-gradient(135deg, rgba(125, 34, 62, .90), rgba(23, 75, 125, .92));
+    box-shadow: 0 8px 26px rgba(0, 0, 0, .30), 0 0 20px rgba(255, 72, 105, .18);
+}
+
+.km-video-sound-icon { display: block; flex: 0 0 auto; }
+.km-video-sound-icon--on { display: none; }
+.km-video-sound-toggle[data-sound-enabled="true"] .km-video-sound-icon--muted { display: none; }
+.km-video-sound-toggle[data-sound-enabled="true"] .km-video-sound-icon--on { display: block; }
+.km-video-sound-sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+.km-home .km-hero .km-video-sound-toggle {
+    position: absolute;
+    right: clamp(18px, 4vw, 58px);
+    bottom: clamp(76px, 10vh, 112px);
+    z-index: 18;
+}
+
+.km-video-sound-toggle--fixed {
+    position: fixed;
+    top: calc(96px + env(safe-area-inset-top, 0px));
+    right: max(18px, env(safe-area-inset-right, 0px));
+    z-index: 10020;
+}
+
+@media (max-width: 700px) {
+    .km-home .km-hero .km-video-sound-toggle {
+        right: max(16px, env(safe-area-inset-right, 0px));
+        bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+        width: 44px;
+        min-width: 44px;
+        height: 44px;
+        min-height: 44px;
+    }
+    .km-video-sound-toggle--fixed {
+        top: calc(88px + env(safe-area-inset-top, 0px));
+        right: max(14px, env(safe-area-inset-right, 0px));
+        width: 44px;
+        min-width: 44px;
+        height: 44px;
+        min-height: 44px;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .km-video-sound-toggle { transition: none; }
+    .km-video-sound-toggle:hover { transform: none; }
 }

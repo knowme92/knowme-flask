@@ -14,7 +14,8 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
 
     const hero = document.querySelector("[data-sp3d-hero]");
     const form = document.getElementById("startProjectForm");
-    if (!hero || !form) return;
+    if (!hero || hero.dataset.sp3dInitialized === "true") return;
+    hero.dataset.sp3dInitialized = "true";
 
     const canvas = hero.querySelector("#sp3dCanvas");
     const status = hero.querySelector("#sp3dStatus");
@@ -32,6 +33,13 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
     }
     const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
     const coarsePointer = window.matchMedia?.("(pointer: coarse)").matches ?? false;
+    const networkConnection = navigator.connection || navigator.mozConnection || navigator.webkitConnection || null;
+    const saveData = Boolean(networkConnection?.saveData)
+        || ["slow-2g", "2g"].includes(networkConnection?.effectiveType)
+        || (window.matchMedia?.("(prefers-reduced-data: reduce)").matches ?? false);
+    const viewportWidth = Math.max(1, window.innerWidth || 1);
+    const deviceClass = viewportWidth <= 700 && coarsePointer ? "phone"
+        : viewportWidth <= 1024 ? "tablet" : "desktop";
     const hardwareCores = Math.max(0, Number(navigator.hardwareConcurrency) || 0);
     const deviceMemory = Math.max(0, Number(navigator.deviceMemory) || 0);
     const displayDpr = Math.max(1, Number(window.devicePixelRatio) || 1);
@@ -42,7 +50,7 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
         (deviceMemory > 0 && deviceMemory <= 2) || estimatedScreenPixels >= 20_000_000;
     // Touch screens are not automatically weak. Use CPU/RAM/pixel workload;
     // only fall back to a conservative profile when the browser reports no data.
-    const lowPower = veryLowPower ||
+    const lowPower = veryLowPower || deviceClass !== "desktop" || saveData ||
         (hardwareCores > 0 && hardwareCores <= 4) ||
         (deviceMemory > 0 && deviceMemory <= 4) ||
         estimatedScreenPixels >= 14_000_000 ||
@@ -384,7 +392,7 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
                 const targetY = (nx * 2.1 * amount + ny * wave * 0.92 * amount) * strengthScale;
                 const targetZ = wave * 6.8 * amount * strengthScale;
                 const targetRotX = (-ny * 3.8 * amount + wave * 0.9 * amount) * strengthScale;
-                const targetRotY = (nx * 4.2 * amount - wave * 1.0 * amount) * strengthScale;
+                const targetRotY = (nx * 4.2 * amount - wave * amount) * strengthScale;
                 const targetRotZ = nx * ny * 1.5 * amount * strengthScale;
 
                 item.position.x = THREE.MathUtils.damp(item.position.x, targetX, 12.5, delta);
@@ -451,7 +459,11 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
         }, { once: true });
     }
 
-    initThreeLiquidTypography();
+    try {
+        initThreeLiquidTypography();
+    } catch (error) {
+        console.warn("[KNOWME Builder] Liquid typography is unavailable:", error?.name || "Error");
+    }
 
     // ---------------------------------------------------------------------
     // A compact live-preview 3D signature. It decorates the preview heading,
@@ -463,7 +475,7 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
         const preview = canvas?.closest(".sp-ai-live-preview");
         if (!canvas || !preview || reducedMotion) return;
 
-        const veryLowMemory = veryLowPower;
+        const veryLowMemory = veryLowPower || deviceClass !== "desktop" || saveData;
         if (veryLowMemory) {
             canvas.hidden = true;
             preview.classList.add("sp-preview-3d-css-fallback");
@@ -656,7 +668,11 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
         if (inViewport) start();
     }
 
-    initLivePreviewThreeAccent();
+    try {
+        initLivePreviewThreeAccent();
+    } catch (error) {
+        console.warn("[KNOWME Builder] Live preview accent is unavailable:", error?.name || "Error");
+    }
 
     // ---------------------------------------------------------------------
     // KNOWME AI chat: a transparent, low-cost Three.js neon atmosphere.
@@ -669,7 +685,7 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
 
         // Keep the chat responsive on very-low-power devices; its CSS glass
         // treatment remains visible as a graceful fallback.
-        if (veryLowPower || !window.WebGLRenderingContext) {
+        if (deviceClass !== "desktop" || saveData || veryLowPower || !window.WebGLRenderingContext) {
             panel.dataset.spChatThree = "fallback";
             return;
         }
@@ -905,12 +921,25 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
         if (!reducedMotion) start();
     }
 
-    initChatThreeAtmosphere();
+    try {
+        initChatThreeAtmosphere();
+    } catch (error) {
+        console.warn("[KNOWME Builder] Chat atmosphere is unavailable:", error?.name || "Error");
+    }
 
     const MODEL_URLS = {
         galaxy: "/static/models/milky_way_galaxy.glb?v=2",
         blackHole: "/static/models/black_hole.glb?v=3"
     };
+    const modelLoadStates = {
+        galaxy: { state: "waiting", progress: null },
+        blackHole: { state: "waiting", progress: null }
+    };
+    // A single scene owns the cached GLTF objects. Its pagehide cleanup releases
+    // those resources once, while this registry prevents duplicate requests or
+    // parses if initialization asks for either URL again before navigation.
+    const modelLoadCache = new Map();
+    const modelLoadPromises = new Map();
 
     const startButton = document.getElementById("spStartBuilding");
     startButton?.addEventListener("click", () => {
@@ -950,9 +979,38 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
     let resizeObserver;
     let sceneVisibilityObserver;
     let heroDisposed = false;
+    let spaceModelsStarted = false;
+    let spaceModelsRetrying = false;
+    let fallbackCore = null;
     let lastFrameTime = 0;
     let lastRenderTime = 0;
     let sceneLightScale = 1;
+
+    function startSpaceModels() {
+        if (spaceModelsStarted || heroDisposed) return;
+        spaceModelsStarted = true;
+        loadSpaceModels().catch((error) => {
+            console.error("[KNOWME Builder] 3D model setup failed:", error?.name || "Error");
+            if (spaceRoot && !spaceRoot.children.length) buildFallbackCore();
+            setStatus("heroFallback", "3D MODELS UNAVAILABLE · FALLBACK SCENE", true);
+            if (renderer && camera) renderer.render(scene, camera);
+            setModelLoaderState("error");
+        });
+    }
+
+    function retryFailedSpaceModels() {
+        if (spaceModelsRetrying || heroDisposed) return;
+        spaceModelsRetrying = true;
+        setStatus("heroLoading", "RETRYING FAILED 3D MODEL");
+        setModelLoaderState("loading");
+        loadSpaceModels(true).catch((error) => {
+            console.error("[KNOWME Builder] 3D model retry failed:", error?.name || "Error");
+            setStatus("heroFallback", "3D MODELS UNAVAILABLE · FALLBACK SCENE", true);
+            setModelLoaderState("error");
+        }).finally(() => {
+            spaceModelsRetrying = false;
+        });
+    }
 
     const CAMERA_MIN_DISTANCE = 3.1;
     const CAMERA_MAX_DISTANCE = 42;
@@ -975,24 +1033,48 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
     const modelLoaderCopy = {
         en: {
             loading: "Loading 3D models...",
-            loadingHint: "Preparing the live 3D scene. This notice disappears when the models are ready.",
+            loadingHint: "Preparing the live 3D scene.",
+            partial: "One or more 3D models could not be loaded.",
+            partialHint: "The available model remains ready. Retry to reload the unavailable model.",
             error: "The 3D models could not be loaded.",
             errorHint: "Check your connection and try loading the scene again.",
-            retry: "RETRY"
+            retry: "RETRY",
+            galaxy: "Milky Way",
+            blackHole: "Black hole",
+            waiting: "waiting",
+            loadingModel: "loading",
+            ready: "ready",
+            failed: "failed"
         },
         hy: {
             loading: "3D մոդելները բեռնվում են...",
-            loadingHint: "Պատրաստվում է կենդանի 3D տեսարանը։ Հաղորդագրությունը կանհետանա, երբ մոդելները պատրաստ լինեն։",
+            loadingHint: "Պատրաստվում է կենդանի 3D տեսարանը։",
+            partial: "Չհաջողվեց բեռնել 3D մոդելներից մեկը կամ մի քանիսը։",
+            partialHint: "Հասանելի մոդելը պատրաստ է։ Կրկին փորձեք՝ անհասանելի մոդելը վերաբեռնելու համար։",
             error: "Չհաջողվեց բեռնել 3D մոդելները։",
             errorHint: "Ստուգեք ինտերնետ կապը և կրկին փորձեք բեռնել տեսարանը։",
-            retry: "ԿՐԿԻՆ ՓՈՐՁԵԼ"
+            retry: "ԿՐԿԻՆ ՓՈՐՁԵԼ",
+            galaxy: "Ծիր Կաթին",
+            blackHole: "Սև խոռոչ",
+            waiting: "սպասում է",
+            loadingModel: "բեռնվում է",
+            ready: "պատրաստ է",
+            failed: "չբեռնվեց"
         },
         ru: {
             loading: "Загрузка 3D-моделей...",
-            loadingHint: "Подготавливается 3D-сцена. Сообщение исчезнет, когда модели будут готовы.",
+            loadingHint: "Подготавливается 3D-сцена.",
+            partial: "Не удалось загрузить одну или несколько 3D-моделей.",
+            partialHint: "Доступная модель готова. Повторите попытку, чтобы загрузить недоступную модель.",
             error: "Не удалось загрузить 3D-модели.",
             errorHint: "Проверьте подключение к интернету и повторите загрузку сцены.",
-            retry: "ПОВТОРИТЬ"
+            retry: "ПОВТОРИТЬ",
+            galaxy: "Млечный Путь",
+            blackHole: "Чёрная дыра",
+            waiting: "ожидает",
+            loadingModel: "загружается",
+            ready: "готова",
+            failed: "не загружена"
         }
     };
 
@@ -1006,12 +1088,29 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
     function renderModelLoaderCopy() {
         if (!modelLoader) return;
         const copy = getModelLoaderCopy();
-        const isError = modelLoaderState === "error";
-        if (modelLoaderTitle) modelLoaderTitle.textContent = isError ? copy.error : copy.loading;
-        if (modelLoaderHint) modelLoaderHint.textContent = isError ? copy.errorHint : copy.loadingHint;
+        const hasFailures = modelLoaderState === "error" || modelLoaderState === "partial";
+        const modelSummary = Object.entries(modelLoadStates).map(([key, item]) => {
+            const label = copy[key];
+            if (item.state === "loading" && Number.isFinite(item.progress)) {
+                return `${label} ${Math.round(item.progress)}%`;
+            }
+            const stateLabel = item.state === "ready" ? copy.ready
+                : item.state === "error" ? copy.failed
+                    : item.state === "loading" ? copy.loadingModel : copy.waiting;
+            return `${label}: ${stateLabel}`;
+        }).join(" · ");
+        if (modelLoaderTitle) {
+            modelLoaderTitle.textContent = modelLoaderState === "partial" ? copy.partial
+                : modelLoaderState === "error" ? copy.error : copy.loading;
+        }
+        if (modelLoaderHint) {
+            const hint = modelLoaderState === "error" ? copy.errorHint
+                : hasFailures ? copy.partialHint : copy.loadingHint;
+            modelLoaderHint.textContent = `${hint} ${modelSummary}`;
+        }
         if (modelLoaderRetry) {
             modelLoaderRetry.textContent = copy.retry;
-            modelLoaderRetry.hidden = !isError;
+            modelLoaderRetry.hidden = !hasFailures;
         }
     }
 
@@ -1032,7 +1131,7 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
             attributeFilter: ["lang"]
         });
     }
-    modelLoaderRetry?.addEventListener("click", () => window.location.reload());
+    modelLoaderRetry?.addEventListener("click", retryFailedSpaceModels);
 
     let currentStatus = null;
 
@@ -1123,9 +1222,6 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
                 // glTF specifies one-pixel points; do not replace them with a
                 // custom oversized additive shader or invent additional geometry.
                 const materials = Array.isArray(object.material) ? object.material : [object.material];
-                const pointAttribute = object.geometry?.attributes?.position;
-                const pointCount = object.geometry?.index?.count || pointAttribute?.count || 0;
-                if (pointCount > 0) object.userData.knowmeOriginalPointCount = pointCount;
                 materials.filter(Boolean).forEach((material) => {
                     if (material.isPointsMaterial) {
                         material.size = 1.0;
@@ -1197,12 +1293,6 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
         sceneLightScale = tier === "low" ? 0.72 : tier === "medium" ? 0.88 : 1;
         if (starField && starField.userData.qualityTier !== tier) addStarField(tier);
         if (starField?.material) starField.material.opacity = tier === "low" ? 0.22 : tier === "medium" ? 0.44 : 0.64;
-        galaxyPivot?.traverse((object) => {
-            const totalPoints = Number(object.userData?.knowmeOriginalPointCount) || 0;
-            if (!object.isPoints || !totalPoints) return;
-            const ratio = tier === "low" ? 0.62 : tier === "medium" ? 0.84 : 1;
-            object.geometry.setDrawRange(0, Math.max(1, Math.floor(totalPoints * ratio)));
-        });
         orbitTracks.forEach((track, index) => {
             track.orbit.visible = tier !== "low" || index === 0;
             if (track.geometryTier !== tier) {
@@ -1361,6 +1451,7 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
     }
 
     function buildFallbackCore() {
+        if (fallbackCore?.parent) return fallbackCore;
         const fallback = new THREE.Group();
         const sphere = new THREE.Mesh(
             new THREE.IcosahedronGeometry(1.35, 2),
@@ -1382,73 +1473,150 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
         fallback.add(sphere, inner);
         fallback.name = "KNOWME_3D_Fallback";
         spaceRoot.add(fallback);
-        return fallback;
+        fallbackCore = fallback;
+        return fallbackCore;
     }
 
-    async function loadSpaceModels() {
-        const loader = new GLTFLoader();
-        const results = await Promise.allSettled([
-            loader.loadAsync(MODEL_URLS.galaxy),
-            loader.loadAsync(MODEL_URLS.blackHole)
-        ]);
-        if (heroDisposed) {
-            results.forEach((result) => {
-                if (result.status === "fulfilled") disposeThreeObject(result.value.scene);
-            });
-            return;
+    function removeFallbackCore() {
+        if (!fallbackCore) return;
+        fallbackCore.parent?.remove(fallbackCore);
+        disposeThreeObject(fallbackCore);
+        fallbackCore = null;
+    }
+
+    function loadGltfOnce(loader, url, onProgress) {
+        if (modelLoadCache.has(url)) {
+            onProgress?.({ loaded: 1, total: 1, lengthComputable: true });
+            return Promise.resolve(modelLoadCache.get(url));
         }
 
-        const galaxyResult = results[0];
-        const blackHoleResult = results[1];
-        let loadedCount = 0;
-
-        if (galaxyResult.status === "fulfilled") {
-            const galaxy = galaxyResult.value.scene;
-            // Preserve the GLB's native node transforms: the galaxy disc remains
-            // horizontal and is viewed from its edge at the initial camera angle.
-            normalizeModel(galaxy, 12.8);
-            galaxyPivot = new THREE.Group();
-            galaxyPivot.name = "KNOWME_Milky_Way_Pivot";
-            galaxyPivot.add(galaxy);
-            spaceRoot.add(galaxyPivot);
-            applyBuilderQuality(graphicsQuality?.tier || (lowPower ? "medium" : "high"));
-            loadedCount += 1;
-        } else {
-            console.error("[KNOWME Builder] Milky Way model failed to load:", galaxyResult.reason);
-        }
-
-        if (blackHoleResult.status === "fulfilled") {
-            const blackHole = blackHoleResult.value.scene;
-            normalizeModel(blackHole, 3.75);
-            blackHolePivot = new THREE.Group();
-            blackHolePivot.name = "KNOWME_Black_Hole_Pivot";
-            blackHolePivot.add(blackHole);
-            blackHolePivot.renderOrder = 10;
-            spaceRoot.add(blackHolePivot);
-
-            if (blackHoleResult.value.animations?.length) {
-                blackHoleMixer = new THREE.AnimationMixer(blackHole);
-                const diskRotation = blackHoleMixer.clipAction(blackHoleResult.value.animations[0]);
-                diskRotation.setEffectiveTimeScale(1.22);
-                diskRotation.play();
+        const activeLoad = modelLoadPromises.get(url);
+        if (activeLoad) {
+            if (onProgress) {
+                activeLoad.listeners.add(onProgress);
+                if (activeLoad.lastProgress) onProgress(activeLoad.lastProgress);
             }
-            loadedCount += 1;
-        } else {
-            console.error("[KNOWME Builder] Black hole model failed to load:", blackHoleResult.reason);
+            return activeLoad.promise;
         }
 
-        if (loadedCount === 2) {
-            setStatus("heroReady", "MILKY WAY + BLACK HOLE · 3D READY");
-        } else if (loadedCount === 1) {
-            setStatus("heroPartial", "PARTIAL 3D LOAD · CHECK MODEL ASSETS", true);
-        } else {
-            buildFallbackCore();
-            setStatus("heroFallback", "3D MODELS UNAVAILABLE · FALLBACK SCENE", true);
+        const entry = { listeners: new Set(onProgress ? [onProgress] : []), lastProgress: null, promise: null };
+        const reportProgress = (event) => {
+            entry.lastProgress = event;
+            entry.listeners.forEach((listener) => {
+                try {
+                    listener(event);
+                } catch (error) {
+                    console.warn("[KNOWME Builder] Model progress update failed:", error?.name || "Error");
+                }
+            });
+        };
+        let request;
+        try {
+            request = loader.loadAsync(url, reportProgress);
+        } catch (error) {
+            request = Promise.reject(error);
         }
+        entry.promise = Promise.resolve(request).then((gltf) => {
+            modelLoadCache.set(url, gltf);
+            return gltf;
+        }).finally(() => {
+            if (modelLoadPromises.get(url) === entry) modelLoadPromises.delete(url);
+        });
+        modelLoadPromises.set(url, entry);
+        return entry.promise;
+    }
 
+    async function loadSpaceModels(retryFailedOnly = false) {
+        const loader = new GLTFLoader();
+        const allModels = [
+            { key: "galaxy", url: MODEL_URLS.galaxy, size: 12.8 },
+            { key: "blackHole", url: MODEL_URLS.blackHole, size: 3.75 }
+        ];
+        const models = retryFailedOnly
+            ? allModels.filter(({ key }) => modelLoadStates[key].state === "error")
+            : allModels;
+        if (!models.length) return;
+        models.forEach(({ key }) => {
+            modelLoadStates[key] = { state: "loading", progress: null };
+        });
+        renderModelLoaderCopy();
+
+        // Start both requests in this same turn, before awaiting either transfer
+        // or parse. Each model is mounted as soon as its own operation settles.
+        const modelJobs = models.map((model) => loadGltfOnce(
+            loader,
+            model.url,
+            (event) => {
+                if (!event.lengthComputable || !event.total) return;
+                modelLoadStates[model.key].progress = Math.min(100, event.loaded / event.total * 100);
+                renderModelLoaderCopy();
+            }
+        ).then((gltf) => {
+            if (heroDisposed) {
+                modelLoadCache.delete(model.url);
+                disposeThreeObject(gltf.scene);
+                return;
+            }
+
+            try {
+                const modelRoot = gltf.scene;
+                normalizeModel(modelRoot, model.size);
+                const pivot = new THREE.Group();
+                if (model.key === "galaxy") {
+                    pivot.name = "KNOWME_Milky_Way_Pivot";
+                    galaxyPivot = pivot;
+                } else {
+                    pivot.name = "KNOWME_Black_Hole_Pivot";
+                    pivot.renderOrder = 10;
+                    blackHolePivot = pivot;
+                    if (gltf.animations?.length) {
+                        blackHoleMixer = new THREE.AnimationMixer(modelRoot);
+                        const diskRotation = blackHoleMixer.clipAction(gltf.animations[0]);
+                        diskRotation.setEffectiveTimeScale(1.22);
+                        diskRotation.play();
+                    }
+                }
+                pivot.add(modelRoot);
+                spaceRoot.add(pivot);
+                if (model.key === "galaxy") {
+                    applyBuilderQuality(graphicsQuality?.tier || (lowPower ? "medium" : "high"));
+                } else {
+                    removeFallbackCore();
+                }
+                modelLoadStates[model.key] = { state: "ready", progress: 100 };
+                renderModelLoaderCopy();
+                if (renderer && camera) renderer.render(scene, camera);
+            } catch (error) {
+                modelLoadCache.delete(model.url);
+                disposeThreeObject(gltf.scene);
+                throw error;
+            }
+        }).catch((error) => {
+            modelLoadCache.delete(model.url);
+            modelLoadStates[model.key] = { state: "error", progress: null };
+            renderModelLoaderCopy();
+            console.error(`[KNOWME Builder] ${model.key} model failed to load:`, error?.name || "Error");
+        }));
+
+        await Promise.allSettled(modelJobs);
+        if (heroDisposed) return;
+
+        const galaxyLoaded = modelLoadStates.galaxy.state === "ready";
+        const blackHoleLoaded = modelLoadStates.blackHole.state === "ready";
+        const loadedCount = Number(galaxyLoaded) + Number(blackHoleLoaded);
+        if (!blackHoleLoaded) buildFallbackCore();
+
+        if (galaxyLoaded && blackHoleLoaded) {
+            setStatus("heroReady", "MILKY WAY + BLACK HOLE ? 3D READY");
+            setModelLoaderState("ready");
+        } else if (loadedCount > 0) {
+            setStatus("heroPartial", "ONE 3D MODEL FAILED ? SEE MODEL STATUS", true);
+            setModelLoaderState("partial");
+        } else {
+            setStatus("heroFallback", "3D MODELS UNAVAILABLE ? FALLBACK SCENE", true);
+            setModelLoaderState("error");
+        }
         if (renderer && camera) renderer.render(scene, camera);
-        // Hide the notice only after both GLB assets have been added and the scene renders.
-        setModelLoaderState(loadedCount === 2 ? "ready" : "error");
     }
 
     function initScene() {
@@ -1527,6 +1695,7 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
         spaceRoot = new THREE.Group();
         spaceRoot.name = "KNOWME_Galactic_System";
         scene.add(spaceRoot);
+        startSpaceModels();
         addOrbitalGuides();
 
         scene.add(new THREE.HemisphereLight(0xc6d9ff, 0x090d18, 1.08));
@@ -1548,8 +1717,7 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
             try {
                 const pmrem = new THREE.PMREMGenerator(renderer);
                 const room = new RoomEnvironment();
-                const environment = pmrem.fromScene(room, 0.04).texture;
-                scene.environment = environment;
+                scene.environment = pmrem.fromScene(room, 0.04).texture;
                 room.dispose?.();
                 pmrem.dispose();
             } catch (error) {
@@ -1559,6 +1727,8 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
 
         addStarField();
         setStatus("heroLoading", "LOADING MILKY WAY + BLACK HOLE MODELS");
+        hero.dataset.deviceClass = deviceClass;
+        hero.dataset.saveData = String(saveData);
 
         const resize = () => {
             const bounds = hero.getBoundingClientRect();
@@ -1572,9 +1742,12 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
             if (visible && !document.hidden) renderer.render(scene, camera);
         };
 
-        resizeObserver = new ResizeObserver(resize);
-        resizeObserver.observe(hero);
-        window.addEventListener("resize", resize, { passive: true });
+        if ("ResizeObserver" in window) {
+            resizeObserver = new ResizeObserver(resize);
+            resizeObserver.observe(hero);
+        } else {
+            window.addEventListener("resize", resize, { passive: true });
+        }
         resize();
 
         const interactiveTarget = (target) => Boolean(
@@ -1708,18 +1881,26 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
         window.addEventListener("scroll", onScroll, { passive: true });
         onScroll();
 
-        sceneVisibilityObserver = new IntersectionObserver((entries) => {
-            visible = entries.some((entry) => entry.isIntersecting);
-            if (visible) {
-                if (!reducedMotion && !document.hidden && !frame) animate();
-            } else {
+        const initialHeroBounds = hero.getBoundingClientRect();
+        visible = initialHeroBounds.bottom >= -120 && initialHeroBounds.top <= window.innerHeight + 120;
+        if ("IntersectionObserver" in window) {
+            sceneVisibilityObserver = new IntersectionObserver((entries) => {
+                visible = entries.some((entry) => entry.isIntersecting);
+                if (visible) {
+                    startSpaceModels();
+                    if (!reducedMotion && !document.hidden && !frame) animate();
+                } else {
                 if (frame) cancelAnimationFrame(frame);
                 frame = 0;
                 lastFrameTime = 0;
                 lastRenderTime = 0;
-            }
-        }, { threshold: 0.01 });
-        sceneVisibilityObserver.observe(hero);
+                }
+            }, { threshold: 0.01, rootMargin: "100px 0px" });
+            sceneVisibilityObserver.observe(hero);
+        } else {
+            visible = true;
+            startSpaceModels();
+        }
 
         window.addEventListener("pagehide", () => {
             if (heroDisposed) return;
@@ -1731,6 +1912,7 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
             window.removeEventListener("resize", resize);
             if (scene?.environment?.isTexture) scene.environment.dispose();
             disposeThreeObject(scene);
+            modelLoadCache.clear();
             renderer?.dispose();
         }, { once: true });
 
@@ -1743,14 +1925,6 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
             } else if (visible && !reducedMotion && !frame) {
                 animate();
             }
-        });
-
-        loadSpaceModels().catch((error) => {
-            console.error("[KNOWME Builder] 3D model setup failed:", error?.name || "Error");
-            if (!spaceRoot.children.length) buildFallbackCore();
-            setStatus("heroFallback", "3D MODELS UNAVAILABLE · FALLBACK SCENE", true);
-            if (renderer && camera) renderer.render(scene, camera);
-            setModelLoaderState("error");
         });
 
         applyBuilderQuality(graphicsQuality?.tier || (lowPower ? "medium" : "high"));
@@ -1820,6 +1994,13 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
         setStatus("heroFallback", "3D PREVIEW NOT AVAILABLE · STATIC FALLBACK", true);
         setModelLoaderState("error");
         hero.classList.add("sp3d-fallback");
+    }
+
+    // Keep the hero scene independent from the website builder form. A broken
+    // or absent form must not prevent the built-in 3D models from loading.
+    if (!form) {
+        console.warn("[KNOWME Builder] Project form unavailable; 3D hero remains active.");
+        return;
     }
 
     // ---------- Live HTML/CSS website preview ----------
@@ -1966,6 +2147,14 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
     const builderReducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
     const builderHardwareCores = Math.max(0, Number(navigator.hardwareConcurrency) || 0);
     const builderDeviceMemory = Math.max(0, Number(navigator.deviceMemory) || 0);
+    const builderNetworkConnection = navigator.connection || navigator.mozConnection || navigator.webkitConnection || null;
+    const builderSaveData = Boolean(builderNetworkConnection?.saveData)
+        || ["slow-2g", "2g"].includes(builderNetworkConnection?.effectiveType)
+        || (window.matchMedia?.("(prefers-reduced-data: reduce)").matches ?? false);
+    const builderCoarsePointer = window.matchMedia?.("(pointer: coarse)").matches ?? false;
+    const builderViewportWidth = Math.max(1, window.innerWidth || 1);
+    const builderDeviceClass = builderViewportWidth <= 700 && builderCoarsePointer ? "phone"
+        : builderViewportWidth <= 1024 ? "tablet" : "desktop";
     const builderLowPower = (builderHardwareCores > 0 && builderHardwareCores <= 4)
         || (builderDeviceMemory > 0 && builderDeviceMemory <= 4);
 
@@ -2006,6 +2195,11 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
     const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || "";
 
     const modelSelect = document.getElementById("spAiModelSelect");
+    if (modelSelect && !Array.from(modelSelect.options).some((option) => option.value === root.dataset.defaultModel)) {
+        const firstAvailableModel = Array.from(modelSelect.options).find((option) => !option.disabled);
+        if (firstAvailableModel) modelSelect.value = firstAvailableModel.value;
+        root.dataset.defaultModel = modelSelect.value || "";
+    }
     const actionModeSelect = document.getElementById("spAiActionMode");
     const internalAgentSelect = document.getElementById("spAiInternalAgentSelect");
     const messagesNode = document.getElementById("spAiMessages");
@@ -2022,6 +2216,7 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
     let activeAgentTaskProjectId = "";
     let activeAgentRequestController = null;
     let agentTaskPollTimer = null;
+    let agentTaskPollInFlight = false;
     let activeExecutionArticle = null;
     let activeExecutionStatus = null;
     let activeExecutionOperations = null;
@@ -2111,11 +2306,13 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
     }
 
     async function pollAgentTaskStatus() {
-        if (!activeAgentTaskId || !agentTaskStatusTemplate || document.visibilityState === "hidden") return;
+        if (!activeAgentTaskId || !agentTaskStatusTemplate || document.visibilityState === "hidden" || agentTaskPollInFlight) return;
+        const pollingTaskId = activeAgentTaskId;
+        agentTaskPollInFlight = true;
         try {
-            const response = await fetch(agentTaskUrl(activeAgentTaskId), { credentials: "same-origin", headers: { "Accept": "application/json" } });
+            const response = await fetch(agentTaskUrl(pollingTaskId), { credentials: "same-origin", headers: { "Accept": "application/json" } });
             const payload = await response.json().catch(() => ({}));
-            if (!response.ok) return;
+            if (!response.ok || pollingTaskId !== activeAgentTaskId) return;
             const stageKeys = {
                 thinking: "agentThinking", selecting_tools: "agentSelectingTools", executing_tool: "agentExecutingTool",
                 waiting_approval: "agentWaitingApproval", validating_result: "agentValidatingResult", cancelling: "agentCancelRequested",
@@ -2129,6 +2326,8 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
             }
         } catch (_) {
             // Status polling is advisory; the chat response remains authoritative.
+        } finally {
+            agentTaskPollInFlight = false;
         }
     }
 
@@ -2145,8 +2344,8 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
         renderAgentExecution("thinking", []);
         if (agentTaskStatusTemplate) {
             stopAgentTaskPolling();
-            pollAgentTaskStatus();
-            agentTaskPollTimer = window.setInterval(pollAgentTaskStatus, 900);
+            void pollAgentTaskStatus();
+            agentTaskPollTimer = window.setInterval(() => { void pollAgentTaskStatus(); }, 900);
         }
     }
 
@@ -2167,7 +2366,7 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
             const approvalStatus = document.querySelectorAll(".sp-ai-agent-approval-status");
             approvalStatus.forEach((node) => { node.textContent = t("agentCancelled"); });
             activeAgentRequestController?.abort();
-            pollAgentTaskStatus();
+            void pollAgentTaskStatus();
         } catch (error) {
             agentCancelButton.disabled = false;
             updateAgentHeaderStatus("agentTaskFailed", error instanceof Error ? error.message : "Cancel failed");
@@ -2208,6 +2407,22 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
     }
     const previewFrame = document.getElementById("spAiPreviewFrame");
     const previewUrl = document.getElementById("spPreviewUrl");
+    const previewBackButton = document.getElementById("spPreviewBackButton");
+    const previewForwardButton = document.getElementById("spPreviewForwardButton");
+    const previewHomeButton = document.getElementById("spPreviewHomeButton");
+    const previewRestoreButton = document.getElementById("spPreviewRestoreButton");
+    const previewDeletePageButton = document.getElementById("spPreviewDeletePageButton");
+    const previewPageList = document.getElementById("spPreviewPageList");
+    const previewRouteStatus = document.getElementById("spPreviewRouteStatus");
+    const draftProjectSelect = document.getElementById("spAiDraftProjectSelect");
+    const draftVersionSelect = document.getElementById("spAiDraftVersionSelect");
+    const draftNewButton = document.getElementById("spAiDraftNewButton");
+    const draftCompareButton = document.getElementById("spAiDraftCompareButton");
+    const draftRestoreButton = document.getElementById("spAiDraftRestoreButton");
+    const draftDeleteButton = document.getElementById("spAiDraftDeleteButton");
+    const draftCompare = document.getElementById("spAiDraftCompare");
+    const draftStatus = document.getElementById("spAiDraftStatus");
+    const previewReviewStatus = document.getElementById("spAiPreviewReviewStatus");
     const blueprintSummary = document.getElementById("spAiBlueprintSummary");
     const blueprintSections = document.getElementById("spAiBlueprintSections");
     const blueprintState = document.getElementById("spAiBlueprintState");
@@ -2467,7 +2682,7 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
             progressChatHeader: "MESSAGE RESPONSE", progressChatIntro: "KNOWME AI is working on your message. Here are the steps involved in preparing the reply.", progressChatReadTitle: "Reading your message", progressChatReadDetail: "Checking the latest message and the conversation context.", progressChatUnderstandTitle: "Understanding your request", progressChatUnderstandDetail: "Identifying the question, language and kind of help you need.", progressChatRequestTitle: "Contacting the selected model", progressChatRequestDetail: "Sending the conversation to the AI model you selected.", progressChatReplyTitle: "Preparing the reply", progressChatReplyDetail: "Receiving the model response and preparing it for display in the chat.", progressChatDisclosure: "These are visible request-processing steps, not a transcript of the model's private internal reasoning.", progressChatCompleted: "Your message has been answered.",
             progressStepBriefTitle: "Reading your brief", progressStepBriefDetail: "Collecting your latest request, website goals and existing design context.",
             progressStepRequestTitle: "Sending the request", progressStepRequestDetail: "Preparing the prompt and routing it to the AI model you selected.",
-            progressStepBuildTitle: "Building the website", progressStepBuildDetail: "The model is interpreting the brief, planning the page structure and generating HTML/CSS. JavaScript is added only when the requested features need it.",
+            progressStepBuildTitle: "Building the website", progressStepBuildDetail: "The model is interpreting the brief and generating the site. The Builder validates each file and makes a bounded safe repair if needed before previewing it.",
             progressStepCheckTitle: "Checking the generated files", progressStepCheckDetail: "Confirming that HTML, CSS and optional JavaScript pass the server safety checks and Builder size limits.",
             progressStepPreviewTitle: "Updating the live preview", progressStepPreviewDetail: "Loading the same generated files into the isolated website preview.",
             progressDisclosure: "These are the Builder's workflow stages, not a transcript of the model's private internal reasoning.", progressCompleted: "The website files have been received, checked and applied to the live preview.", progressErrorPrefix: "This step could not be completed:", progressInvalidFiles: "The model response did not contain complete HTML and CSS files. Try again or choose another model.",
@@ -2501,7 +2716,7 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
             progressChatHeader: "ՀԱՐՑՄԱՆ ՄՇԱԿՄԱՆ ԸՆԹԱՑՔԸ", progressChatIntro: "KNOWME AI-ն մշակում է քո հաղորդագրությունը։ Այստեղ կարող ես հետևել պատասխանի պատրաստման քայլերին։", progressChatReadTitle: "Կարդում է հաղորդագրությունը", progressChatReadDetail: "Ուսումնասիրում է վերջին հաղորդագրությունն ու զրույցի համատեքստը։", progressChatUnderstandTitle: "Հասկանում է հարցումը", progressChatUnderstandDetail: "Որոշում է հարցի իմաստը, լեզուն և անհրաժեշտ օգնության տեսակը։", progressChatRequestTitle: "Կապվում է ընտրված մոդելի հետ", progressChatRequestDetail: "Զրույցն ուղարկում է քո ընտրած AI մոդելին։", progressChatReplyTitle: "Պատրաստում է պատասխանը", progressChatReplyDetail: "Ստանում է մոդելի պատասխանը և պատրաստում այն չաթում ցուցադրելու համար։", progressChatDisclosure: "Սրանք հարցման մշակման տեսանելի քայլերն են, ոչ թե մոդելի գաղտնի ներքին reasoning-ի գրառումը։", progressChatCompleted: "Քո հաղորդագրությանը պատասխան է տրվել։",
             progressStepBriefTitle: "Ուսումնասիրում է նկարագրությունը", progressStepBriefDetail: "Հավաքում է վերջին խնդրանքը, կայքի նպատակներն ու արդեն ստեղծված դիզայնի տվյալները։",
             progressStepRequestTitle: "Ուղարկում է հարցումը", progressStepRequestDetail: "Նախապատրաստում է հարցումը և փոխանցում քո ընտրած AI մոդելին։",
-            progressStepBuildTitle: "Կառուցում է կայքը", progressStepBuildDetail: "Մոդելը մշակում է նկարագրությունը, պլանավորում էջերի կառուցվածքը և ստեղծում HTML/CSS կոդը։ JavaScript ավելացվում է միայն այն դեպքում, երբ պահանջվող ֆունկցիաներին այն անհրաժեշտ է։",
+            progressStepBuildTitle: "Կառուցում է կայքը", progressStepBuildDetail: "Մոդելը մշակում է նկարագրությունը և ստեղծում կայքը։ Builder-ը ստուգում է յուրաքանչյուր ֆայլը և անհրաժեշտության դեպքում սահմանափակ, անվտանգ ուղղում է կատարում նախքան նախադիտումը։",
             progressStepCheckTitle: "Ստուգում է գեներացված ֆայլերը", progressStepCheckDetail: "Ստուգում է, որ HTML-ը, CSS-ը և անհրաժեշտության դեպքում JavaScript-ը անցնեն սերվերի անվտանգության ստուգումներն ու չափի սահմանաչափերը։",
             progressStepPreviewTitle: "Թարմացնում է կենդանի նախադիտումը", progressStepPreviewDetail: "Նույն գեներացված ֆայլերը բեռնում է մեկուսացված կայքի նախադիտման մեջ։",
             progressDisclosure: "Սրանք Builder-ի իրական աշխատանքային փուլերն են, ոչ թե մոդելի ներքին մտքերի կամ գաղտնի reasoning-ի գրառումը։", progressCompleted: "Կայքի ֆայլերը ստացվել, ստուգվել և տեղադրվել են կենդանի նախադիտման մեջ։", progressErrorPrefix: "Այս փուլը չհաջողվեց ավարտել․", progressInvalidFiles: "Մոդելի պատասխանում ամբողջական HTML և CSS ֆայլեր չկան։ Փորձիր կրկին կամ ընտրիր մեկ այլ մոդել։",
@@ -2535,7 +2750,7 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
             progressChatHeader: "ОБРАБОТКА СООБЩЕНИЯ", progressChatIntro: "KNOWME AI обрабатывает ваше сообщение. Ниже показаны этапы подготовки ответа.", progressChatReadTitle: "Читает сообщение", progressChatReadDetail: "Изучает последнее сообщение и контекст беседы.", progressChatUnderstandTitle: "Понимает запрос", progressChatUnderstandDetail: "Определяет смысл вопроса, язык и необходимый тип помощи.", progressChatRequestTitle: "Обращается к выбранной модели", progressChatRequestDetail: "Отправляет беседу выбранной вами AI-модели.", progressChatReplyTitle: "Готовит ответ", progressChatReplyDetail: "Получает ответ модели и подготавливает его для отображения в чате.", progressChatDisclosure: "Это видимые этапы обработки запроса, а не запись скрытых внутренних рассуждений модели.", progressChatCompleted: "На ваше сообщение дан ответ.",
             progressStepBriefTitle: "Изучение вашего описания", progressStepBriefDetail: "Собираем последнее сообщение, цели сайта и контекст уже созданного дизайна.",
             progressStepRequestTitle: "Отправка запроса", progressStepRequestDetail: "Подготавливаем запрос и передаём его выбранной вами AI-модели.",
-            progressStepBuildTitle: "Создание сайта", progressStepBuildDetail: "Модель обрабатывает описание, планирует структуру страниц и генерирует HTML/CSS. JavaScript добавляется только тогда, когда он нужен запрошенным функциям.",
+            progressStepBuildTitle: "Создание сайта", progressStepBuildDetail: "Модель обрабатывает описание и создаёт сайт. Builder проверяет каждый файл и при необходимости выполняет ограниченное безопасное исправление перед предпросмотром.",
             progressStepCheckTitle: "Проверка созданных файлов", progressStepCheckDetail: "Проверяем, что HTML, CSS и необязательный JavaScript проходят проверки безопасности сервера и ограничения размера Builder.",
             progressStepPreviewTitle: "Обновление предпросмотра", progressStepPreviewDetail: "Загружаем те же сгенерированные файлы в изолированный предпросмотр сайта.",
             progressDisclosure: "Это этапы работы Builder, а не запись скрытых внутренних рассуждений модели.", progressCompleted: "Файлы сайта получены, проверены и применены в живом предпросмотре.", progressErrorPrefix: "Не удалось завершить этот этап:", progressInvalidFiles: "В ответе модели нет полных HTML и CSS файлов. Попробуйте ещё раз или выберите другую модель.",
@@ -2591,6 +2806,211 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
     }
     let langCode = detectLanguage();
     const t = (key) => copy[langCode]?.[key] || copy.en[key] || key;
+    Object.assign(copy.en, {
+        draftDeleteConfirm: "Delete this saved website and its versions from your KNOWME workspace and this device? This cannot be undone.",
+        draftDeleted: "Saved website and its server and device versions were deleted.",
+        draftSavedServer: "Saved on this device and synced to your KNOWME workspace.",
+        draftServerUnavailable: "Saved on this device. KNOWME sync is temporarily unavailable.",
+        draftMigrationRequired: "Saved on this device. Apply the Start Project database migration to enable workspace sync.",
+        draftServerConflict: "A newer server version exists. Your local work is safe; choose a server version to restore it.",
+        draftServerVersion: "KNOWME workspace",
+        draftSyncPending: "Saved on this device. Syncing to your KNOWME workspace…"
+    });
+    Object.assign(copy.hy, {
+        draftDeleteConfirm: "Ջնջե՞լ այս պահպանված կայքն ու դրա տարբերակները KNOWME աշխատանքային տարածքից և այս սարքից։ Գործողությունն անհնար է հետարկել։",
+        draftDeleted: "Պահպանված կայքն ու դրա սերվերային և սարքի տարբերակները ջնջվեցին։",
+        draftSavedServer: "Պահպանված է այս սարքում և համաժամեցված է KNOWME աշխատանքային տարածքի հետ։",
+        draftServerUnavailable: "Պահպանված է այս սարքում։ KNOWME-ի հետ համաժամեցումը ժամանակավորապես անհասանելի է։",
+        draftMigrationRequired: "Պահպանված է այս սարքում։ Աշխատանքային տարածքի համաժամեցման համար կիրառեք Start Project տվյալների բազայի միգրացիան։",
+        draftServerConflict: "Սերվերում ավելի նոր տարբերակ կա։ Տեղային աշխատանքը պահպանված է․ ընտրեք սերվերային տարբերակ՝ այն վերականգնելու համար։",
+        draftServerVersion: "KNOWME աշխատանքային տարածք",
+        draftSyncPending: "Պահպանված է այս սարքում։ Համաժամեցվում է KNOWME աշխատանքային տարածքի հետ…"
+    });
+    Object.assign(copy.ru, {
+        draftDeleteConfirm: "Удалить этот сайт и его версии из рабочего пространства KNOWME и с этого устройства? Это действие нельзя отменить.",
+        draftDeleted: "Сайт и его серверные и локальные версии удалены.",
+        draftSavedServer: "Сохранено на устройстве и синхронизировано с рабочим пространством KNOWME.",
+        draftServerUnavailable: "Сохранено на устройстве. Синхронизация с KNOWME временно недоступна.",
+        draftMigrationRequired: "Сохранено на устройстве. Для синхронизации с рабочим пространством примените миграцию Start Project.",
+        draftServerConflict: "На сервере есть более новая версия. Локальная работа сохранена; выберите серверную версию для восстановления.",
+        draftServerVersion: "Рабочее пространство KNOWME",
+        draftSyncPending: "Сохранено на устройстве. Выполняется синхронизация с рабочим пространством KNOWME…"
+    });
+    Object.assign(copy.en, {
+        draftHistoryTitle: "Saved websites and versions", draftProjectLabel: "Website", draftVersionLabel: "Version",
+        draftNewButton: "New website", draftCompareButton: "Compare", draftRestoreButton: "Restore version",
+        draftDeleteButton: "Delete saved website", draftDeleteConfirm: "Delete this saved website and its local version history from this device? This cannot be undone.",
+        draftDeleted: "Saved website and its local memory were deleted.",
+        draftNoVersions: "No saved versions yet", draftVersionPrefix: "Version", draftNoSavedWebsites: "No saved websites yet",
+        draftUntitled: "Untitled website", draftStorageUnavailable: "This browser could not save the draft. Your current preview is still available until you leave this page.",
+        draftLimitReached: "This browser has reached its saved website limit. Restore an existing website to continue.",
+        draftSavedLocally: "Saved on this device", draftSavedNeedsManualRestore: "Saved on this device. Select this website in Saved websites to reopen it.", draftAutosaveReady: "Autosave is ready on this device.",
+        draftRestored: "Saved website restored and revalidated.", draftRestoreFailed: "This saved website did not pass current safety checks, so the preview was left unchanged.",
+        draftRestoredNotice: "I restored your latest saved website. Tell me what you would like to improve.",
+        draftNewReady: "A new website workspace is ready. Your saved versions remain available.", draftNewNotice: "A fresh website workspace is ready. Your other saved websites remain available in version history.",
+        draftChanged: "changed", draftCharacters: "characters", draftNoChanges: "The selected version matches the current preview.",
+        previewChecking: "Checking preview runtime and horizontal overflow…", previewNoRuntimeIssues: "No runtime errors or horizontal overflow observed at this preview size.",
+        previewOverflow: "The preview has horizontal overflow at this viewport. Ask the Agent to improve the responsive layout.",
+        previewRuntimeError: "A JavaScript runtime error was observed in the isolated preview. Ask the Agent to repair the affected interaction."
+    });
+    Object.assign(copy.hy, {
+        draftHistoryTitle: "Պահպանված կայքերն ու տարբերակները", draftProjectLabel: "Կայք", draftVersionLabel: "Տարբերակ",
+        draftNewButton: "Նոր կայք", draftCompareButton: "Համեմատել", draftRestoreButton: "Վերականգնել տարբերակը",
+        draftDeleteButton: "Ջնջել պահպանված կայքը", draftDeleteConfirm: "Ջնջե՞լ այս սարքից պահպանված կայքն ու դրա տարբերակների պատմությունը։ Գործողությունն անհնար է հետարկել։",
+        draftDeleted: "Պահպանված կայքն ու դրա տեղային հիշողությունը ջնջվեցին։",
+        draftNoVersions: "Պահպանված տարբերակներ դեռ չկան", draftVersionPrefix: "Տարբերակ", draftNoSavedWebsites: "Պահպանված կայքեր դեռ չկան",
+        draftUntitled: "Անանուն կայք", draftStorageUnavailable: "Չհաջողվեց պահպանել սևագիրը այս դիտարկչում։ Ընթացիկ նախադիտումը հասանելի է, քանի դեռ էջը բաց է։",
+        draftLimitReached: "Այս դիտարկչում պահպանված կայքերի սահմանաչափը լրացել է։ Շարունակելու համար վերականգնեք պահպանված կայքերից մեկը։",
+        draftSavedLocally: "Պահպանված է այս սարքում", draftSavedNeedsManualRestore: "Պահպանված է այս սարքում։ Կայքը վերաբացելու համար ընտրիր այն պահպանված կայքերի ցանկից։", draftAutosaveReady: "Այս սարքում ավտոմատ պահպանումը պատրաստ է։",
+        draftRestored: "Պահպանված կայքը վերականգնվեց և կրկին ստուգվեց։", draftRestoreFailed: "Պահպանված կայքը չանցավ անվտանգության ստուգումները, ուստի նախադիտումը չփոխվեց։",
+        draftRestoredNotice: "Վերականգնեցի քո վերջին պահպանված կայքը։ Ասա՝ ինչն ես ուզում բարելավել։",
+        draftNewReady: "Նոր կայքի աշխատանքային միջավայրը պատրաստ է։ Պահպանված տարբերակները հասանելի են։", draftNewNotice: "Նոր կայքի աշխատանքային միջավայրը պատրաստ է։ Մյուս պահպանված կայքերը հասանելի են տարբերակների բաժնում։",
+        draftChanged: "փոփոխված է", draftCharacters: "նիշ", draftNoChanges: "Ընտրված տարբերակը համընկնում է ընթացիկ նախադիտման հետ։",
+        previewChecking: "Ստուգում ենք նախադիտման աշխատանքն ու հորիզոնական արտահոսքը…", previewNoRuntimeIssues: "Այս նախադիտման չափի համար աշխատանքի սխալներ կամ հորիզոնական արտահոսք չեն նկատվել։",
+        previewOverflow: "Այս չափի նախադիտման մեջ կա հորիզոնական արտահոսք։ Խնդրիր Գործակալին բարելավել բջջային դասավորությունը։",
+        previewRuntimeError: "Մեկուսացված նախադիտման մեջ JavaScript-ի աշխատանքի սխալ է նկատվել։ Խնդրիր Գործակալին ուղղել համապատասխան փոխազդեցությունը։"
+    });
+    Object.assign(copy.ru, {
+        draftHistoryTitle: "Сохранённые сайты и версии", draftProjectLabel: "Сайт", draftVersionLabel: "Версия",
+        draftNewButton: "Новый сайт", draftCompareButton: "Сравнить", draftRestoreButton: "Восстановить версию",
+        draftDeleteButton: "Удалить сохранённый сайт", draftDeleteConfirm: "Удалить этот сайт и историю его версий с устройства? Отменить действие будет нельзя.",
+        draftDeleted: "Сохранённый сайт и его локальная память удалены.",
+        draftNoVersions: "Сохранённых версий пока нет", draftVersionPrefix: "Версия", draftNoSavedWebsites: "Сохранённых сайтов пока нет",
+        draftUntitled: "Сайт без названия", draftStorageUnavailable: "Не удалось сохранить черновик в этом браузере. Текущий предпросмотр доступен, пока открыта страница.",
+        draftLimitReached: "Достигнут лимит сохранённых сайтов в этом браузере. Чтобы продолжить, восстановите один из сохранённых сайтов.",
+        draftSavedLocally: "Сохранено на этом устройстве", draftSavedNeedsManualRestore: "Сохранено на этом устройстве. Чтобы открыть сайт снова, выберите его в списке сохранённых сайтов.", draftAutosaveReady: "Автосохранение на этом устройстве готово.",
+        draftRestored: "Сохранённый сайт восстановлен и повторно проверен.", draftRestoreFailed: "Сохранённый сайт не прошёл текущие проверки безопасности, поэтому предпросмотр не изменён.",
+        draftRestoredNotice: "Я восстановил ваш последний сохранённый сайт. Напишите, что хотите улучшить.",
+        draftNewReady: "Готово новое рабочее пространство сайта. Сохранённые версии доступны.", draftNewNotice: "Готово новое рабочее пространство. Другие сохранённые сайты остаются в истории версий.",
+        draftChanged: "изменено", draftCharacters: "символов", draftNoChanges: "Выбранная версия совпадает с текущим предпросмотром.",
+        previewChecking: "Проверка выполнения кода и горизонтальной прокрутки…", previewNoRuntimeIssues: "Для этого размера предпросмотра ошибок выполнения и горизонтальной прокрутки не обнаружено.",
+        previewOverflow: "В предпросмотре на этом размере есть горизонтальная прокрутка. Попросите агента улучшить адаптивную компоновку.",
+        previewRuntimeError: "В изолированном предпросмотре обнаружена ошибка JavaScript. Попросите агента исправить соответствующее взаимодействие."
+    });
+    Object.assign(copy.en, {
+        previewBack: "Back", previewForward: "Forward", previewHome: "Home",
+        previewRestoreLast: "Restore last successful", previewPages: "Pages",
+        previewDeletePage: "Delete page", previewPageReady: "Ready",
+        previewNotFound: "This page is not in this website yet.",
+        previewExternalBlocked: "External links are not opened in the isolated preview.",
+        previewFinishMessage: "Send or clear your current message before requesting page removal.",
+        previewDeleteConfirm: "Remove the “{title}” page? The previous saved website version will remain available for restore.",
+        previewDeletePrompt: "Please remove the “{title}” page from this website. Update navigation and internal links, preserve every other page and shared behavior, and return the complete validated website."
+    });
+    Object.assign(copy.hy, {
+        previewBack: "Հետ", previewForward: "Առաջ", previewHome: "Գլխավոր",
+        previewRestoreLast: "Վերականգնել հաջողվածը", previewPages: "Էջեր",
+        previewDeletePage: "Ջնջել էջը", previewPageReady: "Պատրաստ է",
+        previewNotFound: "Այս էջը դեռ չկա այս կայքում։",
+        previewExternalBlocked: "Արտաքին հղումները չեն բացվում մեկուսացված նախադիտման մեջ։",
+        previewFinishMessage: "Նախ ուղարկիր կամ մաքրիր ընթացիկ հաղորդագրությունը, ապա պահանջիր էջի հեռացումը։",
+        previewDeleteConfirm: "Հեռացնե՞լ «{title}» էջը։ Նախորդ պահպանված տարբերակը հասանելի կմնա վերականգնման համար։",
+        previewDeletePrompt: "Հեռացրու «{title}» էջը այս կայքից։ Թարմացրու նավիգացիան և ներքին հղումները, պահպանիր բոլոր մյուս էջերն ու ընդհանուր վարքը և վերադարձրու ամբողջական ստուգված կայքը։"
+    });
+    Object.assign(copy.ru, {
+        previewBack: "Назад", previewForward: "Вперёд", previewHome: "Главная",
+        previewRestoreLast: "Восстановить успешную версию", previewPages: "Страницы",
+        previewDeletePage: "Удалить страницу", previewPageReady: "Готово",
+        previewNotFound: "Этой страницы пока нет на сайте.",
+        previewExternalBlocked: "В изолированном предпросмотре внешние ссылки не открываются.",
+        previewFinishMessage: "Сначала отправь или очисти текущее сообщение, затем запроси удаление страницы.",
+        previewDeleteConfirm: "Удалить страницу «{title}»? Предыдущая сохранённая версия сайта останется доступна для восстановления.",
+        previewDeletePrompt: "Удали страницу «{title}» с сайта. Обнови навигацию и внутренние ссылки, сохрани все остальные страницы и общую функциональность, затем верни полный проверенный сайт."
+    });
+    Object.assign(copy.en, {
+        guestAllowance: "You've reached today's guest AI allowance.",
+        accountAllowance: "This KNOWME account has reached today's AI allowance.",
+        platformCapacity: "KNOWME AI has reached today's platform capacity.",
+        requestRateLimit: "You're sending requests too quickly.",
+        requestInProgress: "An AI request is already in progress in this browser. Wait for it to finish.",
+        providerRateLimited: "The selected AI model is busy right now.",
+        providerUnavailable: "The selected AI model is temporarily unavailable.",
+        providerNeedsCredits: "This model is unavailable right now. Choose another available model or try again later.",
+        providerModelUnavailable: "The selected AI model is unavailable. Refresh and choose another model.",
+        providerKeyRejected: "The selected AI model is not available right now. Try another model.",
+        providerRequestRejected: "The selected AI model could not process this request. Try a shorter request or another model.",
+        websiteIncomplete: "The website response was incomplete, so it was not applied. Try a simpler request or another model.",
+        websiteUnsafeEdit: "That update did not pass the website safety checks, so the preview was left unchanged. Try describing the change differently.",
+        retryAfterMinutes: " Try again in about {minutes} minutes.",
+        retryAfterSeconds: " Try again in about {seconds} seconds.", repairSucceeded: "I corrected a generated component and checked the website again before updating the preview.", repairJsOmitted: "I kept the validated HTML and CSS preview, but left out JavaScript that did not pass the checks.", repairExhausted: "I could not safely finish this website change after limited repair attempts. Your last working preview is unchanged. Simplify the request and try again.", repairExhaustedFormat: "The structured website response remained incomplete after limited repairs. Your last working preview is unchanged.", repairExhaustedHtml: "The HTML component could not be made safe after limited repairs. Your last working preview is unchanged.", repairExhaustedCss: "The CSS component could not be made safe after limited repairs. Your last working preview is unchanged.", repairExhaustedJs: "The JavaScript component could not be made safe after limited repairs. Your last working preview is unchanged.", repairExhaustedBundle: "The integrated website did not pass final validation. Your last working preview is unchanged.", repairContinuation: "The components that passed validation are saved for your next website request."
+    });
+    Object.assign(copy.hy, {
+        guestAllowance: "Այսօրվա KNOWME AI-ի հյուրերի օրական սահմանաչափը սպառվել է։",
+        accountAllowance: "Այս KNOWME հաշվի այսօրվա AI սահմանաչափը սպառվել է։",
+        platformCapacity: "KNOWME AI-ն այսօր հասել է հարթակի օգտագործման սահմանաչափին։ Փորձեք կրկին ավելի ուշ։",
+        requestRateLimit: "Հարցումները շատ արագ են ուղարկվում։ Սպասեք և փորձեք կրկին։",
+        requestInProgress: "Այս դիտարկիչից AI հարցումն արդեն ընթացքի մեջ է։ Սպասեք ավարտին, ապա փորձեք կրկին։",
+        providerRateLimited: "Ընտրված AI մոդելն այս պահին զբաղված է։",
+        providerUnavailable: "Ընտրված AI մոդելը ժամանակավորապես անհասանելի է։",
+        providerNeedsCredits: "Այս մոդելն այս պահին անհասանելի է։ Ընտրեք մեկ այլ հասանելի մոդել կամ փորձեք ավելի ուշ։",
+        providerModelUnavailable: "Ընտրված AI մոդելն անհասանելի է։ Թարմացրեք էջը և ընտրեք մեկ այլ մոդել։",
+        providerKeyRejected: "Ընտրված AI մոդելն այս պահին հասանելի չէ։ Փորձեք մեկ այլ մոդել։",
+        providerRequestRejected: "Ընտրված AI մոդելը չկարողացավ մշակել այս հարցումը։ Փորձեք ավելի կարճ հարցում կամ այլ մոդել։",
+        websiteIncomplete: "Կայքի պատասխանը թերի էր, ուստի այն չի կիրառվել։ Փորձեք ավելի պարզ հարցում կամ այլ մոդել։",
+        websiteUnsafeEdit: "Այս փոփոխությունը չանցավ անվտանգության ստուգումները, ուստի նախադիտումը մնաց անփոփոխ։ Նկարագրեք փոփոխությունը այլ կերպ։",
+        retryAfterMinutes: " Փորձեք կրկին մոտ {minutes} րոպեից։",
+        retryAfterSeconds: " Փորձեք կրկին մոտ {seconds} վայրկյանից։", repairSucceeded: "Ուղղեցի գեներացված բաղադրիչը և կրկին ստուգեցի կայքը՝ նախքան նախադիտումը թարմացնելը։", repairJsOmitted: "Պահպանեցի ստուգված HTML և CSS նախադիտումը, սակայն չներառեցի ստուգումները չանցած JavaScript-ը։", repairExhausted: "Սահմանափակ ուղղումներից հետո չկարողացա անվտանգ ավարտել կայքի փոփոխությունը։ Վերջին աշխատող նախադիտումը պահպանվել է։ Պարզեցրու խնդրանքը և փորձիր կրկին։", repairExhaustedFormat: "Կայքի կառուցվածքային պատասխանը մնաց թերի սահմանափակ ուղղումներից հետո։ Վերջին աշխատող նախադիտումը պահպանվել է։", repairExhaustedHtml: "HTML բաղադրիչը հնարավոր չեղավ անվտանգ դարձնել սահմանափակ ուղղումներից հետո։ Վերջին աշխատող նախադիտումը պահպանվել է։", repairExhaustedCss: "CSS բաղադրիչը հնարավոր չեղավ անվտանգ դարձնել սահմանափակ ուղղումներից հետո։ Վերջին աշխատող նախադիտումը պահպանվել է։", repairExhaustedJs: "JavaScript բաղադրիչը հնարավոր չեղավ անվտանգ դարձնել սահմանափակ ուղղումներից հետո։ Վերջին աշխատող նախադիտումը պահպանվել է։", repairExhaustedBundle: "Կայքի ամբողջական փաթեթը չանցավ վերջնական ստուգումը։ Վերջին աշխատող նախադիտումը պահպանվել է։", repairContinuation: "Ստուգումն անցած բաղադրիչները պահպանել եմ, որպեսզի շարունակեմ հաջորդ կայքի հարցման ժամանակ։"
+    });
+    Object.assign(copy.ru, {
+        guestAllowance: "Исчерпан дневной гостевой лимит KNOWME AI.",
+        accountAllowance: "Дневной лимит ИИ для этой учётной записи KNOWME исчерпан.",
+        platformCapacity: "KNOWME AI достиг дневной ёмкости платформы. Попробуйте позже.",
+        requestRateLimit: "Вы отправляете запросы слишком часто. Подождите и попробуйте снова.",
+        requestInProgress: "В этом браузере уже выполняется запрос к ИИ. Дождитесь его завершения.",
+        providerRateLimited: "Выбранная модель ИИ сейчас перегружена.",
+        providerUnavailable: "Выбранная модель ИИ временно недоступна.",
+        providerNeedsCredits: "Эта модель сейчас недоступна. Выберите другую доступную модель или попробуйте позже.",
+        providerModelUnavailable: "Выбранная модель ИИ недоступна. Обновите страницу и выберите другую модель.",
+        providerKeyRejected: "Выбранная модель ИИ сейчас недоступна. Попробуйте другую модель.",
+        providerRequestRejected: "Выбранная модель ИИ не смогла обработать запрос. Попробуйте сократить его или выбрать другую модель.",
+        websiteIncomplete: "Ответ с сайтом был неполным, поэтому изменения не применены. Попробуйте упростить запрос или выбрать другую модель.",
+        websiteUnsafeEdit: "Изменение не прошло проверку безопасности, поэтому предпросмотр остался без изменений. Опишите задачу иначе.",
+        retryAfterMinutes: " Попробуйте снова примерно через {minutes} мин.",
+        retryAfterSeconds: " Попробуйте снова примерно через {seconds} сек.", repairSucceeded: "Я исправил созданный компонент и повторно проверил сайт перед обновлением предпросмотра.", repairJsOmitted: "Проверенные HTML и CSS сохранены в предпросмотре, а JavaScript, не прошедший проверку, исключён.", repairExhausted: "После ограниченного числа попыток исправления не удалось безопасно завершить изменение сайта. Последний рабочий предпросмотр сохранён. Упростите запрос и попробуйте снова.", repairExhaustedFormat: "Структурированный ответ сайта остался неполным после ограниченных попыток исправления. Последний рабочий предпросмотр сохранён.", repairExhaustedHtml: "Не удалось безопасно исправить HTML-компонент за ограниченное число попыток. Последний рабочий предпросмотр сохранён.", repairExhaustedCss: "Не удалось безопасно исправить CSS-компонент за ограниченное число попыток. Последний рабочий предпросмотр сохранён.", repairExhaustedJs: "Не удалось безопасно исправить JavaScript-компонент за ограниченное число попыток. Последний рабочий предпросмотр сохранён.", repairExhaustedBundle: "Интегрированный сайт не прошёл итоговую проверку. Последний рабочий предпросмотр сохранён.", repairContinuation: "Я сохранил компоненты, прошедшие проверку, чтобы продолжить работу над следующим запросом о сайте."
+    });
+
+    function localizedAssistantError(payload) {
+        const messages = {
+            AI_VISITOR_DAILY_QUOTA_EXCEEDED: "guestAllowance",
+            AI_ACCOUNT_DAILY_QUOTA_EXCEEDED: "accountAllowance",
+            AI_GLOBAL_DAILY_QUOTA_EXCEEDED: "platformCapacity",
+            AI_RATE_LIMITED: "requestRateLimit",
+            AI_VISITOR_CONCURRENCY_LIMITED: "requestInProgress",
+            AI_PROVIDER_RATE_LIMITED: "providerRateLimited",
+            AI_PROVIDER_UNAVAILABLE: "providerUnavailable",
+            AI_PROVIDER_CREDITS_REQUIRED: "providerNeedsCredits",
+            AI_PROVIDER_MODEL_NOT_FOUND: "providerModelUnavailable",
+            AI_PROVIDER_AUTH_ERROR: "providerKeyRejected",
+            AI_PROVIDER_REQUEST_REJECTED: "providerRequestRejected",
+            AI_INCOMPLETE_WEBSITE: "websiteIncomplete",
+            AI_INVALID_WEBSITE_RESPONSE: "websiteIncomplete",
+            AI_WEBSITE_OUTPUT_TRUNCATED: "websiteIncomplete",
+            AI_INVALID_CSS_EDIT: "websiteUnsafeEdit",
+            AI_CSS_EDIT_ADDED_RULES: "websiteUnsafeEdit",
+            AI_CSS_EDIT_VALIDATION_FAILED: "websiteUnsafeEdit", AI_REPAIR_EXHAUSTED: "repairExhausted"
+        };
+        const key = messages[payload?.error_code];
+        if (!key) return payload?.error || "";
+        let message = t(key);
+        if (payload?.error_code === "AI_REPAIR_EXHAUSTED") {
+            const componentKey = { format: "repairExhaustedFormat", html: "repairExhaustedHtml", css: "repairExhaustedCss", js: "repairExhaustedJs", bundle: "repairExhaustedBundle" }[payload?.repair_component];
+            if (componentKey) message = t(componentKey);
+        }
+        const preservedComponents = payload?.validated_components;
+        if (preservedComponents && typeof preservedComponents === "object" && Object.keys(preservedComponents).length) {
+            message += " " + t("repairContinuation");
+        }
+        const retryAfter = Number(payload?.retry_after);
+        if (Number.isFinite(retryAfter) && retryAfter > 0) {
+            if (retryAfter < 120) {
+                message += t("retryAfterSeconds").replace("{seconds}", String(retryAfter));
+            } else {
+                message += t("retryAfterMinutes").replace("{minutes}", String(Math.ceil(retryAfter / 60)));
+            }
+        }
+        return message;
+    }
+
     const starterDesignText = {
         en: {
             brand: "Your Brand",
@@ -2691,6 +3111,7 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
         blueprint_summary: starterDesignText.summary,
         visual_prompt: "A premium abstract website hero visual, modern composition, refined lighting, no text, no logos."
     };
+    const starterDesign = JSON.parse(JSON.stringify(design));
 
     let generatedImageDataUrl = "";
     let isSending = false;
@@ -2699,6 +3120,1059 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
     let hasAiDesign = false;
     let currentPreviewHtml = "";
     let currentSite = { html: "", css: "", js: "" };
+    let pendingValidatedComponents = {};
+    let localDraftDbPromise = null;
+    let localDraftRecords = [];
+    let currentLocalDraftId = "";
+    let previewDiagnostics = "";
+    let previewPages = [{ path: "/", title: "Home" }];
+    let previewLocation = "/";
+    let previewHistory = ["/"];
+    let previewHistoryIndex = 0;
+    let lastPreviewBundle = { html: "", css: "", js: "" };
+    let pendingRestoredPreviewRoute = "";
+    let draftInitializationComplete = false;
+    let draftSaveTimer = 0;
+    let serverDraftSaveTimer = 0;
+    let serverDraftMigrationRequired = false;
+    let isDraftOperationActive = false;
+
+    const LOCAL_DRAFT_DB_NAME = "knowme-start-project-drafts-v1";
+    const LOCAL_DRAFT_STORE_NAME = "drafts";
+    const LOCAL_DRAFT_VERSION_LIMIT = 12;
+    const LOCAL_DRAFT_RECORD_LIMIT = 10;
+
+    function setLocalDraftStatus(key) {
+        if (draftStatus) draftStatus.textContent = t(key);
+    }
+
+    function draftDatabase() {
+        if (!window.indexedDB) return Promise.reject(new Error("IndexedDB is unavailable"));
+        if (!localDraftDbPromise) {
+            localDraftDbPromise = new Promise((resolve, reject) => {
+                const request = window.indexedDB.open(LOCAL_DRAFT_DB_NAME, 1);
+                request.onupgradeneeded = () => {
+                    const database = request.result;
+                    if (!database.objectStoreNames.contains(LOCAL_DRAFT_STORE_NAME)) {
+                        const store = database.createObjectStore(LOCAL_DRAFT_STORE_NAME, { keyPath: "id" });
+                        store.createIndex("updatedAt", "updatedAt", { unique: false });
+                    }
+                };
+                request.onsuccess = () => {
+                    request.result.onversionchange = () => request.result.close();
+                    resolve(request.result);
+                };
+                request.onerror = () => reject(request.error || new Error("Draft storage could not be opened"));
+                request.onblocked = () => reject(new Error("Draft storage is busy in another KNOWME tab"));
+            }).catch((error) => {
+                localDraftDbPromise = null;
+                throw error;
+            });
+        }
+        return localDraftDbPromise;
+    }
+
+    async function getAllLocalDrafts() {
+        const database = await draftDatabase();
+        return new Promise((resolve, reject) => {
+            const request = database.transaction(LOCAL_DRAFT_STORE_NAME, "readonly")
+                .objectStore(LOCAL_DRAFT_STORE_NAME).getAll();
+            request.onsuccess = () => resolve(
+                (Array.isArray(request.result) ? request.result : [])
+                    .map(sanitizeStoredDraftRecord)
+                    .filter(Boolean)
+                    .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))
+                    .slice(0, LOCAL_DRAFT_RECORD_LIMIT)
+            );
+            request.onerror = () => reject(request.error || new Error("Saved websites could not be listed"));
+        });
+    }
+
+    async function loadDraftRecords() {
+        let localRecords = [];
+        try {
+            localRecords = await getAllLocalDrafts();
+        } catch (_) {
+            setLocalDraftStatus("draftStorageUnavailable");
+        }
+        const collectionUrl = root.dataset.draftStorageUrl;
+        if (!collectionUrl || serverDraftMigrationRequired) return localRecords;
+        try {
+            const response = await fetch(collectionUrl, { credentials: "same-origin", headers: { Accept: "application/json" } });
+            const payload = await response.json().catch(() => ({}));
+            if (!response.ok || !payload.success || !Array.isArray(payload.drafts)) {
+                if (payload.error_code === "AI_DRAFT_MIGRATION_REQUIRED") {
+                    serverDraftMigrationRequired = true;
+                    setLocalDraftStatus("draftMigrationRequired");
+                } else {
+                    setLocalDraftStatus("draftServerUnavailable");
+                }
+                return localRecords;
+            }
+            const combined = [...localRecords];
+            payload.drafts.slice(0, LOCAL_DRAFT_RECORD_LIMIT).forEach((remote) => {
+                if (!remote || !/^[0-9a-f-]{36}$/i.test(String(remote.id || ""))) return;
+                const serverId = String(remote.id);
+                const remoteRevision = Math.max(0, Number(remote.revision) || 0);
+                const remoteVersions = (Array.isArray(remote.versions) ? remote.versions : []).slice(-LOCAL_DRAFT_VERSION_LIMIT).map((item) => ({
+                    id: String(item.id || ""),
+                    revision: Math.max(1, Number(item.revision) || 1),
+                    createdAt: String(item.created_at || ""),
+                    title: redactStoredText(item.title || remote.title, 100),
+                    serverVersion: true,
+                    files: null,
+                    design: {},
+                    projectContext: {},
+                    model: "",
+                    previewDevice: "desktop",
+                    recentConversation: []
+                })).filter((item) => /^[0-9a-f-]{36}$/i.test(item.id));
+                let record = combined.find((item) => item.serverId === serverId);
+                if (record) {
+                    const knownIds = new Set(record.versions.map((item) => item.id));
+                    record.versions = [...record.versions, ...remoteVersions.filter((item) => !knownIds.has(item.id))]
+                        .sort((a, b) => a.revision - b.revision || String(a.createdAt).localeCompare(String(b.createdAt)))
+                        .slice(-LOCAL_DRAFT_VERSION_LIMIT);
+                    record.remoteRevision = remoteRevision;
+                    record.serverConflict = record.serverRevision > 0 && record.serverRevision < remoteRevision;
+                    record.title = redactStoredText(remote.title || record.title, 100);
+                } else {
+                    record = {
+                        id: `server-${serverId}`,
+                        serverId,
+                        serverRevision: remoteRevision,
+                        remoteRevision,
+                        serverConflict: false,
+                        title: redactStoredText(remote.title || t("draftUntitled"), 100),
+                        createdAt: String(remote.updated_at || ""),
+                        updatedAt: String(remote.updated_at || ""),
+                        generationStage: "ready",
+                        current: null,
+                        previewRoute: "/",
+                        design: {},
+                        projectContext: {},
+                        model: "",
+                        previewDevice: "desktop",
+                        recentConversation: [],
+                        recoveryComponents: {},
+                        memory: {},
+                        lastSuccessfulAt: String(remote.updated_at || ""),
+                        versions: remoteVersions
+                    };
+                    combined.push(record);
+                }
+            });
+            return combined.sort((a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || "")))
+                .slice(0, LOCAL_DRAFT_RECORD_LIMIT * 2);
+        } catch (_) {
+            setLocalDraftStatus("draftServerUnavailable");
+            return localRecords;
+        }
+    }
+
+    async function serverDraftRequest(url, options = {}) {
+        const controller = new AbortController();
+        const timeoutId = window.setTimeout(() => controller.abort(), 8000);
+        try {
+            const response = await fetch(url, {
+                credentials: "same-origin",
+                ...options,
+                signal: controller.signal,
+                headers: {
+                    Accept: "application/json",
+                    ...(options.headers || {})
+                }
+            });
+            const payload = await response.json().catch(() => ({}));
+            return { response, payload };
+        } finally {
+            window.clearTimeout(timeoutId);
+        }
+    }
+
+    async function fetchServerDraftVersion(record, versionId) {
+        const collectionUrl = root.dataset.draftStorageUrl;
+        if (!collectionUrl || !record?.serverId || !versionId) throw new Error("Server draft version is unavailable");
+        const url = `${collectionUrl}/${encodeURIComponent(record.serverId)}/versions/${encodeURIComponent(versionId)}`;
+        const { response, payload } = await serverDraftRequest(url);
+        if (!response.ok || !payload.success) throw new Error("Server draft version is unavailable");
+        return payload;
+    }
+
+    async function syncDraftToServer(record, context, safeDesign, stage) {
+        const collectionUrl = root.dataset.draftStorageUrl;
+        if (serverDraftMigrationRequired) {
+            setLocalDraftStatus("draftMigrationRequired");
+            return false;
+        }
+        const files = normalizeWebsiteFiles(record?.current);
+        const recoveryComponents = sanitizeRecoveryComponents(record?.recoveryComponents);
+        if (!collectionUrl || ((!files || !files.html) && !Object.keys(recoveryComponents).length)
+            || !["ready", "design_edit", "project_preferences", "restored", "awaiting_approval", "repair_pending", "recovering"].includes(stage)) {
+            return false;
+        }
+        const payload = {
+            draft_id: record.serverId || null,
+            expected_revision: record.serverId ? Math.max(1, Number(record.serverRevision) || 1) : 0,
+            title: record.title,
+            project_context: context,
+            design: safeDesign,
+            project_memory: record.memory,
+            generation_stage: stage,
+            recovery_components: recoveryComponents,
+            site: files?.html ? files : null
+        };
+        window.clearTimeout(serverDraftSaveTimer);
+        try {
+            const { response, payload: result } = await serverDraftRequest(collectionUrl, {
+                method: "POST",
+                headers: { "Content-Type": "application/json", "X-CSRFToken": csrfToken },
+                body: JSON.stringify(payload)
+            });
+            if (response.ok && result.success && /^[0-9a-f-]{36}$/i.test(String(result.draft_id || ""))) {
+                const synced = {
+                    serverId: String(result.draft_id),
+                    serverRevision: Math.max(1, Number(result.revision) || 1),
+                    remoteRevision: Math.max(1, Number(result.revision) || 1),
+                    serverConflict: false
+                };
+                Object.assign(record, synced);
+                try {
+                    await updateLocalDraftAtomically(record.id, (previous) => ({
+                        ...(previous || record),
+                        ...synced,
+                        updatedAt: previous?.updatedAt || record.updatedAt
+                    }));
+                } catch (_) {
+                    // The verified server copy remains recoverable if browser storage is unavailable.
+                }
+                localDraftRecords = await loadDraftRecords();
+                refreshDraftHistory(record.id, record.versions?.at(-1)?.id || "");
+                setLocalDraftStatus("draftSavedServer");
+                return true;
+            }
+            if (response.status === 409 && result.error_code === "AI_DRAFT_VERSION_CONFLICT") {
+                const conflict = {
+                    serverConflict: true,
+                    remoteRevision: Math.max(0, Number(result.current_revision) || record.remoteRevision || 0)
+                };
+                Object.assign(record, conflict);
+                try {
+                    await updateLocalDraftAtomically(record.id, (previous) => ({ ...(previous || record), ...conflict }));
+                } catch (_) {
+                    // Keep the browser's in-memory version and report the conflict without replacing it.
+                }
+                localDraftRecords = await loadDraftRecords();
+                setLocalDraftStatus("draftServerConflict");
+                return false;
+            }
+            if (result.error_code === "AI_DRAFT_MIGRATION_REQUIRED") {
+                serverDraftMigrationRequired = true;
+                setLocalDraftStatus("draftMigrationRequired");
+            } else {
+                setLocalDraftStatus("draftServerUnavailable");
+            }
+            return false;
+        } catch (_) {
+            setLocalDraftStatus(serverDraftMigrationRequired ? "draftMigrationRequired" : "draftServerUnavailable");
+            return false;
+        }
+    }
+
+    function scheduleServerDraftSync(record, context, safeDesign, stage) {
+        window.clearTimeout(serverDraftSaveTimer);
+        setLocalDraftStatus("draftSyncPending");
+        serverDraftSaveTimer = window.setTimeout(() => {
+            if (isSending || isSubmitting || isDraftOperationActive) return;
+            void syncDraftToServer(record, context, safeDesign, stage);
+        }, 1800);
+    }
+
+    async function updateLocalDraftAtomically(id, buildRecord) {
+        const database = await draftDatabase();
+        return new Promise((resolve, reject) => {
+            const transaction = database.transaction(LOCAL_DRAFT_STORE_NAME, "readwrite");
+            const store = transaction.objectStore(LOCAL_DRAFT_STORE_NAME);
+            const recordRequest = store.get(id);
+            const countRequest = store.count();
+            let recordReady = false;
+            let countReady = false;
+            let previous = null;
+            let count = 0;
+            let result = { ok: false, record: null };
+            const tryWrite = () => {
+                if (!recordReady || !countReady || result.ok) return;
+                if (!previous && count >= LOCAL_DRAFT_RECORD_LIMIT) {
+                    result = { ok: false, record: null, limitReached: true };
+                    return;
+                }
+                try {
+                    const record = buildRecord(previous);
+                    store.put(record);
+                    result = { ok: true, record };
+                } catch (error) {
+                    result = { ok: false, record: null, error };
+                    transaction.abort();
+                }
+            };
+            recordRequest.onsuccess = () => {
+                previous = sanitizeStoredDraftRecord(recordRequest.result);
+                recordReady = true;
+                tryWrite();
+            };
+            countRequest.onsuccess = () => {
+                count = Number(countRequest.result) || 0;
+                countReady = true;
+                tryWrite();
+            };
+            transaction.oncomplete = () => resolve(result);
+            transaction.onerror = () => reject(transaction.error || result.error || new Error("Draft transaction failed"));
+            transaction.onabort = () => result.error
+                ? reject(result.error)
+                : resolve(result);
+        });
+    }
+
+    async function deleteLocalDraftRecord(id) {
+        const database = await draftDatabase();
+        return new Promise((resolve, reject) => {
+            const transaction = database.transaction(LOCAL_DRAFT_STORE_NAME, "readwrite");
+            transaction.objectStore(LOCAL_DRAFT_STORE_NAME).delete(id);
+            transaction.oncomplete = () => resolve(true);
+            transaction.onerror = () => reject(transaction.error || new Error("Saved website could not be deleted"));
+            transaction.onabort = () => reject(transaction.error || new Error("Saved website deletion was interrupted"));
+        });
+    }
+
+    function newLocalDraftId() {
+        return `local-${createAgentTaskId()}`;
+    }
+
+    function activeDraftStorageKey() {
+        const projectId = String(root.dataset.agentProjectId || "").match(/^\d{1,12}$/)?.[0];
+        return projectId ? `knowme-start-project-draft:project-${projectId}` : "knowme-start-project-draft:active";
+    }
+
+    function readActiveDraftId() {
+        try {
+            const existing = window.localStorage.getItem(activeDraftStorageKey());
+            return typeof existing === "string" && /^(?:local-[0-9a-f-]{36}|server-[0-9a-f-]{36}|project-\d{1,12})$/i.test(existing)
+                ? existing
+                : (projectIdForDraft() || newLocalDraftId());
+        } catch (_) {
+            return projectIdForDraft() || newLocalDraftId();
+        }
+    }
+
+    function projectIdForDraft() {
+        const projectId = String(root.dataset.agentProjectId || "").match(/^\d{1,12}$/)?.[0];
+        return projectId ? `project-${projectId}` : "";
+    }
+
+    function writeActiveDraftId() {
+        try {
+            window.localStorage.setItem(activeDraftStorageKey(), currentLocalDraftId);
+            return true;
+        } catch (_) {
+            return false;
+        }
+    }
+
+    function redactStoredText(value, limit = 700) {
+        return String(value || "").slice(0, limit)
+            .replace(/\b(api[_ -]?key|password|secret|token|cookie)\s*(?:[:=]|\bis\b)\s*[^\s,;]+/gi, "$1=[redacted]")
+            .replace(/\bBearer\s+[A-Za-z0-9._~+/-]+=*/gi, "Bearer [redacted]")
+            .replace(/\b(?:sk|rk|pk)-[A-Za-z0-9_-]{16,}\b/gi, "[redacted credential]");
+    }
+
+    function sanitizeDraftContext(context) {
+        const safe = {};
+        ["website_type", "website_goal", "design_style", "layout_style", "font_style", "animation_level", "pages_scope",
+            "preferred_domain", "company", "target_audience", "description"].forEach((key) => {
+            if (typeof context?.[key] === "string") safe[key] = redactStoredText(context[key], key === "description" ? 1200 : 300);
+        });
+        if (Array.isArray(context?.selected_3d_models)) {
+            safe.selected_3d_models = context.selected_3d_models.slice(0, 12).filter((item) => item && typeof item === "object").map((item) => ({
+                id: redactStoredText(item.id, 80),
+                title: redactStoredText(item.title, 160),
+                provider: item.provider === "sketchfab" ? "sketchfab" : "knowme"
+            }));
+        }
+        return safe;
+    }
+
+    function sanitizeDraftDesign(value) {
+        if (!value || typeof value !== "object" || Array.isArray(value)) {
+            return JSON.parse(JSON.stringify(starterDesign));
+        }
+        const normalized = normalizeDesign({ ...starterDesign, ...value }) || JSON.parse(JSON.stringify(starterDesign));
+        ["brand_name", "hero_title", "hero_subtitle", "cta_label", "blueprint_summary", "visual_prompt"].forEach((key) => {
+            normalized[key] = redactStoredText(normalized[key], key === "visual_prompt" ? 700 : 500);
+        });
+        normalized.sections = (Array.isArray(normalized.sections) ? normalized.sections : []).slice(0, 5).map((item) => ({
+            title: redactStoredText(item?.title, 70),
+            description: redactStoredText(item?.description, 180)
+        }));
+        return normalized;
+    }
+
+    function sanitizeRecoveryComponents(value) {
+        if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+        const safe = {};
+        let size = 0;
+        ["html", "css", "js"].forEach((key) => {
+            const limit = key === "html" ? 65000 : key === "css" ? 80000 : 30000;
+            const part = value[key];
+            if (typeof part !== "string" || !part.trim() || part.length > limit || size + part.length > 32000) return;
+            safe[key] = part;
+            size += part.length;
+        });
+        return safe;
+    }
+
+    function sanitizeRecentConversation(value) {
+        if (!Array.isArray(value)) return [];
+        return value.slice(-6).filter((item) => (
+            item && ["user", "assistant"].includes(item.role) && typeof item.content === "string"
+        )).map((item) => ({
+            role: item.role,
+            content: redactStoredText(item.content, 1800)
+        })).filter((item) => item.content.trim());
+    }
+
+    function sanitizeStoredFiles(value) {
+        if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+        const files = {};
+        for (const [key, limit] of [["html", 65000], ["css", 80000], ["js", 30000]]) {
+            const part = value[key];
+            if (typeof part !== "string" || part.length > limit) return null;
+            files[key] = part;
+        }
+        return files.html.trim() && files.css.trim() && files.html.length + files.css.length + files.js.length <= 160000
+            ? files
+            : null;
+    }
+
+    function sanitizeProjectMemory(value) {
+        if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+        return {
+            purpose: redactStoredText(value.purpose, 500),
+            target_audience: redactStoredText(value.target_audience, 240),
+            design_direction: Array.isArray(value.design_direction) ? value.design_direction.slice(0, 4).map((item) => redactStoredText(item, 60)) : [],
+            palette: {
+                primary: validColor(value.palette?.primary, "#5a9cff"),
+                accent: validColor(value.palette?.accent, "#a17bff")
+            },
+            typography: redactStoredText(value.typography, 60),
+            sections: Array.isArray(value.sections) ? value.sections.slice(0, 8).map((item) => ({
+                title: redactStoredText(item?.title, 70),
+                purpose: redactStoredText(item?.purpose, 180)
+            })) : [],
+            implemented_features: Array.isArray(value.implemented_features) ? value.implemented_features.slice(0, 13).map((item) => redactStoredText(item, 60)) : [],
+            last_successful_version: Math.max(0, Math.min(1000000, Number(value.last_successful_version) || 0)),
+            outstanding_preview_diagnostic: redactStoredText(value.outstanding_preview_diagnostic, 300)
+        };
+    }
+
+    function sanitizeStoredDraftRecord(value) {
+        if (!value || typeof value !== "object" || !/^(?:local-[0-9a-f-]{36}|server-[0-9a-f-]{36}|project-\d{1,12})$/i.test(String(value.id || ""))) return null;
+        const versions = (Array.isArray(value.versions) ? value.versions : []).slice(-LOCAL_DRAFT_VERSION_LIMIT).map((item) => {
+            const files = sanitizeStoredFiles(item?.files);
+            const serverVersion = item?.serverVersion === true;
+            if (!files && !serverVersion) return null;
+            return {
+                id: String(item.id || "").slice(0, 50),
+                revision: Math.max(1, Math.min(1000000, Number(item.revision) || 1)),
+                createdAt: String(item.createdAt || "").slice(0, 64),
+                restoredFrom: String(item.restoredFrom || "").slice(0, 50),
+                title: redactStoredText(item.title, 100),
+                serverVersion,
+                generationStage: String(item.generationStage || "ready").slice(0, 24),
+                recoveryComponents: sanitizeRecoveryComponents(item.recoveryComponents),
+                design: sanitizeDraftDesign(item.design),
+                projectContext: sanitizeDraftContext(item.projectContext),
+                model: typeof item.model === "string" ? item.model.slice(0, 160) : "",
+                previewDevice: ["desktop", "tablet", "mobile"].includes(item.previewDevice) ? item.previewDevice : "desktop",
+                recentConversation: sanitizeRecentConversation(item.recentConversation),
+                files: files || null
+            };
+        }).filter((item) => item && item.id);
+        return {
+            id: String(value.id),
+            serverId: /^[0-9a-f-]{36}$/i.test(String(value.serverId || "")) ? String(value.serverId) : "",
+            serverRevision: Math.max(0, Math.min(1000000, Number(value.serverRevision) || 0)),
+            remoteRevision: Math.max(0, Math.min(1000000, Number(value.remoteRevision) || 0)),
+            serverConflict: value.serverConflict === true,
+            title: redactStoredText(value.title || t("draftUntitled"), 100),
+            createdAt: String(value.createdAt || "").slice(0, 64),
+            updatedAt: String(value.updatedAt || "").slice(0, 64),
+            generationStage: String(value.generationStage || "").slice(0, 30),
+            current: sanitizeStoredFiles(value.current),
+            previewRoute: normalizePreviewPagePath(value.previewRoute) || "/",
+            design: sanitizeDraftDesign(value.design),
+            projectContext: sanitizeDraftContext(value.projectContext),
+            model: typeof value.model === "string" ? value.model.slice(0, 160) : "",
+            previewDevice: ["desktop", "tablet", "mobile"].includes(value.previewDevice) ? value.previewDevice : "desktop",
+            recentConversation: sanitizeRecentConversation(value.recentConversation),
+            recoveryComponents: sanitizeRecoveryComponents(value.recoveryComponents),
+            memory: sanitizeProjectMemory(value.memory),
+            lastSuccessfulAt: String(value.lastSuccessfulAt || "").slice(0, 64),
+            versions
+        };
+    }
+
+    function makeProjectMemory(context, version) {
+        const safeDesign = sanitizeDraftDesign(design);
+        return {
+            purpose: redactStoredText(context.description, 500),
+            target_audience: redactStoredText(context.target_audience, 240),
+            design_direction: [safeDesign.website_type, safeDesign.design_style, safeDesign.layout_style].filter(Boolean),
+            palette: { primary: safeDesign.primary_color, accent: safeDesign.secondary_color },
+            typography: safeDesign.font_style,
+            sections: (safeDesign.sections || []).slice(0, 8).map((section) => ({
+                title: redactStoredText(section.title, 70),
+                purpose: redactStoredText(section.description, 180)
+            })),
+            implemented_features: (safeDesign.features || []).slice(0, 13),
+            last_successful_version: version,
+            outstanding_preview_diagnostic: redactStoredText(previewDiagnostics, 300)
+        };
+    }
+
+    function projectMemoryForAgent(record) {
+        const safeRecordMemory = sanitizeProjectMemory(record?.memory);
+        const derived = makeProjectMemory(
+            sanitizeDraftContext(currentFormContext()),
+            Math.max(Number(safeRecordMemory.last_successful_version) || 0,
+                Number(record?.versions?.at(-1)?.revision) || 0)
+        );
+        const uniqueText = (values, limit, maximum) => Array.from(new Set(values
+            .filter((item) => typeof item === "string" && item.trim())
+            .map((item) => redactStoredText(item, limit)))).slice(0, maximum);
+        return {
+            ...derived,
+            purpose: derived.purpose || safeRecordMemory.purpose,
+            target_audience: derived.target_audience || safeRecordMemory.target_audience,
+            design_direction: uniqueText([...(safeRecordMemory.design_direction || []), ...(derived.design_direction || [])], 60, 4),
+            palette: {
+                primary: validColor(derived.palette?.primary, safeRecordMemory.palette?.primary || "#5a9cff"),
+                accent: validColor(derived.palette?.accent, safeRecordMemory.palette?.accent || "#a17bff")
+            },
+            typography: derived.typography || safeRecordMemory.typography,
+            sections: [...(derived.sections || []), ...(safeRecordMemory.sections || [])]
+                .filter((item, index, all) => all.findIndex((candidate) => candidate.title === item.title) === index).slice(0, 8),
+            implemented_features: uniqueText([...(safeRecordMemory.implemented_features || []), ...(derived.implemented_features || [])], 60, 13),
+            last_successful_version: Math.max(Number(derived.last_successful_version) || 0,
+                Number(safeRecordMemory.last_successful_version) || 0),
+            outstanding_preview_diagnostic: derived.outstanding_preview_diagnostic || safeRecordMemory.outstanding_preview_diagnostic
+        };
+    }
+
+    function updateDraftVersionPicker(record, selectedVersionId = "") {
+        if (!draftVersionSelect) return;
+        draftVersionSelect.replaceChildren();
+        const versions = Array.isArray(record?.versions) ? [...record.versions].reverse() : [];
+        if (!versions.length) {
+            const empty = document.createElement("option");
+            empty.value = "";
+            empty.textContent = t("draftNoVersions");
+            draftVersionSelect.appendChild(empty);
+        } else {
+            versions.forEach((version) => {
+                const option = document.createElement("option");
+                option.value = String(version.id || "");
+                const date = new Date(version.createdAt || "");
+                const dateText = Number.isNaN(date.getTime()) ? "" : date.toLocaleString(langCode);
+                option.textContent = `${t("draftVersionPrefix")} ${version.revision}${dateText ? ` · ${dateText}` : ""}${version.serverVersion ? ` · ${t("draftServerVersion")}` : ""}`;
+                draftVersionSelect.appendChild(option);
+            });
+        }
+        if (selectedVersionId && versions.some((version) => version.id === selectedVersionId)) {
+            draftVersionSelect.value = selectedVersionId;
+        }
+        const canRestore = Boolean(record && versions.length);
+        const operationBusy = isSending || isSubmitting || isDraftOperationActive;
+        if (draftRestoreButton) draftRestoreButton.disabled = !canRestore || operationBusy;
+        if (draftVersionSelect) draftVersionSelect.disabled = !versions.length || operationBusy;
+        if (draftNewButton) draftNewButton.disabled = operationBusy;
+        if (draftProjectSelect) draftProjectSelect.disabled = operationBusy;
+        if (draftDeleteButton) draftDeleteButton.disabled = !record || operationBusy;
+        if (draftCompareButton) draftCompareButton.disabled = !canRestore || !currentSite.html || operationBusy;
+        updatePreviewNavigationControls(record);
+    }
+
+    function refreshDraftHistory(selectedId = currentLocalDraftId, selectedVersionId = "") {
+        if (!draftProjectSelect) return;
+        draftProjectSelect.replaceChildren();
+        const sorted = [...localDraftRecords].sort((a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || "")));
+        if (!sorted.length) {
+            const empty = document.createElement("option");
+            empty.value = "";
+            empty.textContent = t("draftNoSavedWebsites");
+            draftProjectSelect.appendChild(empty);
+        } else {
+            sorted.forEach((record) => {
+                const option = document.createElement("option");
+                option.value = record.id;
+                option.textContent = redactStoredText(record.title || t("draftUntitled"), 100);
+                draftProjectSelect.appendChild(option);
+            });
+        }
+        if (selectedId && sorted.some((record) => record.id === selectedId)) draftProjectSelect.value = selectedId;
+        const selected = sorted.find((record) => record.id === draftProjectSelect.value);
+        updateDraftVersionPicker(selected, selectedVersionId);
+        return selected || null;
+    }
+
+    async function persistLocalDraft({ stage = "ready", restoredFrom = "", syncServer = true } = {}) {
+        if (!currentLocalDraftId) currentLocalDraftId = readActiveDraftId();
+        const draftId = currentLocalDraftId;
+        try {
+            const context = sanitizeDraftContext(currentFormContext());
+            const files = normalizeWebsiteFiles(currentSite);
+            const knownRecord = localDraftRecords.find((item) => item.id === draftId);
+            let saved;
+            try {
+                saved = await updateLocalDraftAtomically(draftId, (previous) => {
+                const versions = Array.isArray(previous?.versions) ? [...previous.versions] : [];
+                let lastSuccessfulAt = previous?.lastSuccessfulAt || "";
+                if (files) {
+                    const latest = versions[versions.length - 1];
+                    const unchanged = latest && ["html", "css", "js"].every((key) => latest.files?.[key] === files[key]);
+                    const safeDesign = sanitizeDraftDesign(design);
+                    const metadataChanged = latest && (
+                        JSON.stringify(latest.design) !== JSON.stringify(safeDesign)
+                        || JSON.stringify(latest.projectContext) !== JSON.stringify(context)
+                    );
+                    const metadataCheckpoint = ["design_edit", "project_preferences", "restored"].includes(stage);
+                    if (!unchanged || (metadataChanged && metadataCheckpoint)) {
+                        versions.push({
+                            id: createAgentTaskId(),
+                            revision: (versions.reduce((maximum, item) => Math.max(maximum, Number(item.revision) || 0), 0) + 1),
+                            createdAt: new Date().toISOString(),
+                            generationStage: stage,
+                            restoredFrom: restoredFrom || "",
+                            title: redactStoredText(design.brand_name || context.company || context.description || t("draftUntitled"), 100),
+                            design: safeDesign,
+                            projectContext: context,
+                            model: modelSelect?.value || "",
+                            previewDevice: root.querySelector(".sp-live-preview")?.dataset.previewDevice || "desktop",
+                            recentConversation: sanitizeRecentConversation(conversation),
+                            recoveryComponents: sanitizeRecoveryComponents(pendingValidatedComponents),
+                            files
+                        });
+                        lastSuccessfulAt = new Date().toISOString();
+                    }
+                }
+                const retainedVersions = versions.slice(-LOCAL_DRAFT_VERSION_LIMIT);
+                const title = redactStoredText(design.brand_name || context.company || context.description || previous?.title || t("draftUntitled"), 100);
+                return {
+                    id: draftId,
+                    serverId: previous?.serverId || knownRecord?.serverId || "",
+                    serverRevision: previous?.serverRevision || knownRecord?.serverRevision || 0,
+                    remoteRevision: previous?.remoteRevision || knownRecord?.remoteRevision || 0,
+                    serverConflict: previous?.serverConflict === true || knownRecord?.serverConflict === true,
+                    title,
+                    previewRoute: normalizePreviewLocation(previewLocation) || "/",
+                    createdAt: previous?.createdAt || new Date().toISOString(),
+                    updatedAt: new Date().toISOString(),
+                    generationStage: stage,
+                    current: files || previous?.current || null,
+                    design: sanitizeDraftDesign(design),
+                    projectContext: context,
+                    model: modelSelect?.value || previous?.model || "",
+                    previewDevice: root.querySelector(".sp-live-preview")?.dataset.previewDevice || previous?.previewDevice || "desktop",
+                    recentConversation: sanitizeRecentConversation(conversation),
+                    recoveryComponents: sanitizeRecoveryComponents(pendingValidatedComponents),
+                    memory: makeProjectMemory(context, retainedVersions.at(-1)?.revision || 0),
+                    lastSuccessfulAt,
+                    versions: retainedVersions
+                };
+                });
+            } catch (_) {
+                setLocalDraftStatus("draftStorageUnavailable");
+                const fallbackRecord = {
+                    id: draftId,
+                    serverId: knownRecord?.serverId || "",
+                    serverRevision: knownRecord?.serverRevision || 0,
+                    remoteRevision: knownRecord?.remoteRevision || 0,
+                    current: files || knownRecord?.current || null,
+                    title: redactStoredText(design.brand_name || context.company || context.description || t("draftUntitled"), 100),
+                    memory: makeProjectMemory(context, knownRecord?.versions?.at(-1)?.revision || 0),
+                    versions: knownRecord?.versions || [],
+                    updatedAt: new Date().toISOString()
+                };
+                if (syncServer && await syncDraftToServer(fallbackRecord, context, sanitizeDraftDesign(design), stage)) return true;
+                return false;
+            }
+            if (!saved.ok) {
+                if (saved.limitReached) setLocalDraftStatus("draftLimitReached");
+                const fallbackRecord = {
+                    id: draftId,
+                    serverId: knownRecord?.serverId || "",
+                    serverRevision: knownRecord?.serverRevision || 0,
+                    remoteRevision: knownRecord?.remoteRevision || 0,
+                    current: files || knownRecord?.current || null,
+                    title: redactStoredText(design.brand_name || context.company || context.description || t("draftUntitled"), 100),
+                    memory: makeProjectMemory(context, knownRecord?.versions?.at(-1)?.revision || 0),
+                    versions: knownRecord?.versions || [],
+                    updatedAt: new Date().toISOString()
+                };
+                if (syncServer && await syncDraftToServer(fallbackRecord, context, sanitizeDraftDesign(design), stage)) return true;
+                return false;
+            }
+            const localRecords = await getAllLocalDrafts();
+            const remoteOnly = localDraftRecords.filter((item) => item.id.startsWith("server-")
+                && !localRecords.some((local) => local.serverId && local.serverId === item.serverId));
+            localDraftRecords = [...localRecords, ...remoteOnly].slice(0, LOCAL_DRAFT_RECORD_LIMIT * 2);
+            refreshDraftHistory(draftId, saved.record.versions.at(-1)?.id || "");
+            setLocalDraftStatus(writeActiveDraftId() ? "draftSavedLocally" : "draftSavedNeedsManualRestore");
+            if (syncServer) {
+                if (stage === "project_preferences") {
+                    scheduleServerDraftSync(saved.record, context, sanitizeDraftDesign(design), stage);
+                } else {
+                    await syncDraftToServer(saved.record, context, sanitizeDraftDesign(design), stage);
+                }
+            }
+            return true;
+        } catch (_) {
+            setLocalDraftStatus("draftStorageUnavailable");
+            return false;
+        }
+    }
+
+    async function validateRestoredFiles(files) {
+        const url = root.dataset.draftValidationUrl;
+        if (!url) throw new Error(t("draftRestoreFailed"));
+        const response = await fetch(url, {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json", "X-CSRFToken": csrfToken, "Accept": "application/json" },
+            body: JSON.stringify({ site: files })
+        });
+        const payload = await response.json().catch(() => ({}));
+        const safe = response.ok && payload.success ? normalizeWebsiteFiles(payload.site) : null;
+        if (!safe) throw new Error(t("draftRestoreFailed"));
+        return safe;
+    }
+
+    function applyStoredProjectContext(context) {
+        const safe = sanitizeDraftContext(context);
+        Object.entries(safe).forEach(([name, value]) => {
+            if (name === "selected_3d_models") return;
+            const fields = Array.from(projectForm.querySelectorAll(`[name="${CSS.escape(name)}"]`));
+            fields.forEach((field) => {
+                if (field.type === "radio") field.checked = field.value === value;
+                else if ("value" in field) field.value = value;
+            });
+        });
+        if (safe.selected_3d_models) {
+            const selectedIds = new Set(safe.selected_3d_models.filter((item) => item.provider === "knowme").map((item) => item.id));
+            document.querySelectorAll('input[name="selected_3d_models"]').forEach((input) => {
+                input.checked = selectedIds.has(input.value);
+            });
+        }
+    }
+
+    async function restoreLocalDraft(record, versionId = "") {
+        if (!record || isSending || isSubmitting) return false;
+        const version = (Array.isArray(record.versions) ? record.versions : []).find((item) => item.id === versionId)
+            || record.versions?.at(-1);
+        let serverSnapshot = null;
+        if (version?.serverVersion) {
+            try {
+                serverSnapshot = await fetchServerDraftVersion(record, version.id);
+            } catch (_) {
+                setLocalDraftStatus("draftServerUnavailable");
+                return false;
+            }
+        }
+        const storedFiles = version?.files || serverSnapshot?.site || record.current;
+        let safeFiles = { html: "", css: "", js: "" };
+        try {
+            if (storedFiles) safeFiles = await validateRestoredFiles(storedFiles);
+        } catch (error) {
+            setLocalDraftStatus("draftRestoreFailed");
+            return false;
+        }
+        if (version?.serverVersion && Number(version.revision) < Number(record.remoteRevision || 0)) {
+            try {
+                const collectionUrl = root.dataset.draftStorageUrl;
+                const restoreUrl = `${collectionUrl}/${encodeURIComponent(record.serverId)}/restore/${encodeURIComponent(version.id)}`;
+                const { response, payload } = await serverDraftRequest(restoreUrl, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json", "X-CSRFToken": csrfToken },
+                    body: JSON.stringify({ expected_revision: Number(record.remoteRevision) })
+                });
+                if (!response.ok || !payload.success) {
+                    if (response.status === 409) setLocalDraftStatus("draftServerConflict");
+                    else setLocalDraftStatus("draftServerUnavailable");
+                    return false;
+                }
+                record.serverRevision = Math.max(1, Number(payload.revision) || 1);
+                record.remoteRevision = record.serverRevision;
+                record.serverConflict = false;
+                await updateLocalDraftAtomically(record.id, (previous) => ({
+                    ...(previous || record),
+                    serverId: record.serverId,
+                    serverRevision: record.serverRevision,
+                    remoteRevision: record.remoteRevision,
+                    serverConflict: false
+                }));
+            } catch (_) {
+                setLocalDraftStatus("draftServerUnavailable");
+                return false;
+            }
+        }
+        currentLocalDraftId = record.id;
+        const pointerSaved = writeActiveDraftId();
+        currentSite = safeFiles;
+        record.generationStage = serverSnapshot?.generation_stage || version?.generationStage || record.generationStage || "ready";
+        if (version?.serverVersion && record.remoteRevision) {
+            record.serverRevision = record.remoteRevision;
+            record.serverConflict = false;
+        }
+        const restoringLatest = !version || version.id === record.versions?.at(-1)?.id;
+        pendingRestoredPreviewRoute = restoringLatest
+            ? (normalizePreviewLocation(record.previewRoute) || "/")
+            : "/";
+        const storedDesign = serverSnapshot?.design || (restoringLatest ? record.design : version?.design);
+        const storedContext = serverSnapshot?.project_context || (restoringLatest ? record.projectContext : version?.projectContext);
+        design = sanitizeDraftDesign(storedDesign);
+        applyStoredProjectContext(storedContext);
+        if (serverSnapshot?.project_memory) record.memory = sanitizeProjectMemory(serverSnapshot.project_memory);
+        const storedModel = version?.model || record.model;
+        if (storedModel && modelSelect && Array.from(modelSelect.options).some((option) => option.value === storedModel)) {
+            modelSelect.value = storedModel;
+            modelSelect.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+        const livePreview = root.querySelector(".sp-live-preview");
+        const storedDevice = restoringLatest ? record.previewDevice : version?.previewDevice;
+        if (livePreview && ["desktop", "tablet", "mobile"].includes(storedDevice)) {
+            livePreview.dataset.previewDevice = storedDevice;
+            livePreview.classList.toggle("is-desktop", storedDevice === "desktop");
+            livePreview.classList.toggle("is-tablet", storedDevice === "tablet");
+            livePreview.classList.toggle("is-mobile", storedDevice === "mobile");
+            livePreview.querySelectorAll("[data-sp-preview-device]").forEach((button) => {
+                const active = button.dataset.spPreviewDevice === storedDevice;
+                button.classList.toggle("is-active", active);
+                button.setAttribute("aria-pressed", active ? "true" : "false");
+            });
+        }
+        pendingValidatedComponents = sanitizeRecoveryComponents(
+            serverSnapshot?.recovery_components || (restoringLatest ? record.recoveryComponents : version?.recoveryComponents)
+        );
+        previewDiagnostics = "";
+        hasAiDesign = Boolean(currentSite.html);
+        conversation = sanitizeRecentConversation(restoringLatest ? record.recentConversation : version?.recentConversation);
+        messagesNode?.querySelectorAll("[data-sp-ai-draft-id]").forEach((message) => message.remove());
+        conversation.forEach((item) => {
+            const article = addMessage(item.role, item.content);
+            if (article) article.dataset.spAiDraftMessage = "true";
+        });
+        syncActionModeAvailability();
+        syncVortexSubmitState();
+        renderBlueprint();
+        renderPreview();
+        localDraftRecords = await loadDraftRecords().catch(() => localDraftRecords);
+        const refreshedRecord = localDraftRecords.find((item) => item.id === record.id);
+        if (refreshedRecord && record.serverRevision > 0) {
+            refreshedRecord.serverRevision = record.serverRevision;
+            refreshedRecord.remoteRevision = record.remoteRevision;
+            refreshedRecord.serverConflict = false;
+        }
+        refreshDraftHistory(record.id, version?.id || "");
+        setLocalDraftStatus(record.serverConflict ? "draftServerConflict" : (pointerSaved ? "draftRestored" : "draftSavedNeedsManualRestore"));
+        if (!root.dataset.spDraftRestoreNoticeShown) {
+            root.dataset.spDraftRestoreNoticeShown = "true";
+            const notice = addMessage("assistant", t("draftRestoredNotice"));
+            if (notice) notice.dataset.spAiDraftMessage = "true";
+        }
+        return true;
+    }
+
+    async function compareDraftVersion(record, versionId) {
+        const version = record?.versions?.find((item) => item.id === versionId);
+        if (!version || !currentSite.html) return;
+        if (!version.files && version.serverVersion) {
+            try {
+                const snapshot = await fetchServerDraftVersion(record, version.id);
+                version.files = sanitizeStoredFiles(snapshot.site);
+            } catch (_) {
+                setLocalDraftStatus("draftServerUnavailable");
+                return;
+            }
+        }
+        if (!version.files) return;
+        const changed = ["html", "css", "js"].filter((key) => version.files?.[key] !== currentSite[key]);
+        const summary = changed.length
+            ? changed.map((key) => `${key.toUpperCase()} ${t("draftChanged")} (${(version.files[key] || "").length.toLocaleString()} → ${(currentSite[key] || "").length.toLocaleString()} ${t("draftCharacters")})`).join(" · ")
+            : t("draftNoChanges");
+        if (draftCompare) {
+            draftCompare.textContent = summary;
+            draftCompare.hidden = false;
+        }
+    }
+
+    async function initializeLocalDraftStorage() {
+        currentLocalDraftId = readActiveDraftId();
+        const pointerSaved = writeActiveDraftId();
+        isDraftOperationActive = true;
+        if (sendButton) sendButton.disabled = true;
+        if (chatInput) chatInput.disabled = true;
+        try {
+            localDraftRecords = await loadDraftRecords();
+            refreshDraftHistory(currentLocalDraftId);
+            const active = localDraftRecords.find((record) => record.id === currentLocalDraftId);
+            if (active) await restoreLocalDraft(active, active.versions?.at(-1)?.id || "");
+            else setLocalDraftStatus(pointerSaved ? "draftAutosaveReady" : "draftSavedNeedsManualRestore");
+        } catch (_) {
+            setLocalDraftStatus("draftStorageUnavailable");
+        } finally {
+            draftInitializationComplete = true;
+            isDraftOperationActive = false;
+            updateDraftVersionPicker(localDraftRecords.find((item) => item.id === draftProjectSelect?.value), draftVersionSelect?.value || "");
+            if (sendButton && !isSending) sendButton.disabled = false;
+            if (chatInput) chatInput.disabled = false;
+        }
+    }
+
+    function scheduleLocalDraftSave(stage = "editing") {
+        window.clearTimeout(draftSaveTimer);
+        draftSaveTimer = window.setTimeout(() => {
+            if (draftInitializationComplete && !isSending && !isSubmitting && !isDraftOperationActive) void persistLocalDraft({ stage });
+        }, 450);
+    }
+
+    draftProjectSelect?.addEventListener("change", () => {
+        const selected = localDraftRecords.find((record) => record.id === draftProjectSelect.value);
+        updateDraftVersionPicker(selected);
+        if (draftCompare) draftCompare.hidden = true;
+    });
+
+    draftCompareButton?.addEventListener("click", () => {
+        const record = localDraftRecords.find((item) => item.id === draftProjectSelect?.value);
+        void compareDraftVersion(record, draftVersionSelect?.value || "");
+    });
+
+    draftRestoreButton?.addEventListener("click", async () => {
+        if (draftRestoreButton.disabled || isDraftOperationActive || !draftInitializationComplete) return;
+        isDraftOperationActive = true;
+        updateDraftVersionPicker(localDraftRecords.find((item) => item.id === draftProjectSelect?.value), draftVersionSelect?.value || "");
+        const record = localDraftRecords.find((item) => item.id === draftProjectSelect?.value);
+        const versionId = draftVersionSelect?.value || "";
+        const selectedVersion = record?.versions?.find((item) => item.id === versionId);
+        try {
+            const restored = await restoreLocalDraft(record, versionId);
+            if (restored) await persistLocalDraft({
+                stage: "restored",
+                restoredFrom: versionId,
+                syncServer: !selectedVersion?.serverVersion
+            });
+        } finally {
+            isDraftOperationActive = false;
+            updateDraftVersionPicker(localDraftRecords.find((item) => item.id === draftProjectSelect?.value), draftVersionSelect?.value || "");
+        }
+    });
+
+    draftNewButton?.addEventListener("click", async () => {
+        if (isSending || isSubmitting || isDraftOperationActive || !draftInitializationComplete || root.dataset.spAiRequestActive === "true") return;
+        isDraftOperationActive = true;
+        updateDraftVersionPicker(localDraftRecords.find((item) => item.id === draftProjectSelect?.value), draftVersionSelect?.value || "");
+        try {
+            await persistLocalDraft({ stage: "ready" });
+            localDraftRecords = await loadDraftRecords().catch(() => localDraftRecords);
+            if ((await getAllLocalDrafts()).length >= LOCAL_DRAFT_RECORD_LIMIT) {
+                setLocalDraftStatus("draftLimitReached");
+                return;
+            }
+            messagesNode?.querySelectorAll("[data-sp-ai-draft-id]").forEach((message) => message.remove());
+            currentLocalDraftId = newLocalDraftId();
+            const pointerSaved = writeActiveDraftId();
+            currentSite = { html: "", css: "", js: "" };
+            pendingValidatedComponents = {};
+            previewDiagnostics = "";
+            conversation = [];
+            design = JSON.parse(JSON.stringify(starterDesign));
+            ["preferred_domain", "company", "target_audience", "description"].forEach((name) => setFieldValue(name, ""));
+            hasAiDesign = false;
+            syncActionModeAvailability();
+            syncVortexSubmitState();
+            renderBlueprint();
+            renderPreview();
+            refreshDraftHistory(currentLocalDraftId);
+            if (draftCompare) draftCompare.hidden = true;
+            setLocalDraftStatus(pointerSaved ? "draftNewReady" : "draftSavedNeedsManualRestore");
+            addMessage("assistant", t("draftNewNotice"));
+        } finally {
+            isDraftOperationActive = false;
+            updateDraftVersionPicker(localDraftRecords.find((item) => item.id === draftProjectSelect?.value), draftVersionSelect?.value || "");
+        }
+    });
+
+    draftDeleteButton?.addEventListener("click", async () => {
+        if (isSending || isSubmitting || isDraftOperationActive || !draftInitializationComplete || root.dataset.spAiRequestActive === "true") return;
+        const selectedId = draftProjectSelect?.value || "";
+        const record = localDraftRecords.find((item) => item.id === selectedId);
+        if (!record || !window.confirm(t("draftDeleteConfirm"))) return;
+        isDraftOperationActive = true;
+        updateDraftVersionPicker(record);
+        try {
+            if (record.serverId) {
+                const collectionUrl = root.dataset.draftStorageUrl;
+                if (!collectionUrl) throw new Error("Server draft storage is unavailable");
+                const { response, payload } = await serverDraftRequest(`${collectionUrl}/${encodeURIComponent(record.serverId)}`, {
+                    method: "DELETE",
+                    headers: { "X-CSRFToken": csrfToken }
+                });
+                if (!response.ok || !payload.success) throw new Error("Server draft could not be deleted");
+            }
+            await deleteLocalDraftRecord(selectedId);
+            localDraftRecords = await loadDraftRecords();
+            if (selectedId === currentLocalDraftId) {
+                messagesNode?.querySelectorAll("[data-sp-ai-draft-id]").forEach((message) => message.remove());
+                currentLocalDraftId = newLocalDraftId();
+                writeActiveDraftId();
+                currentSite = { html: "", css: "", js: "" };
+                pendingValidatedComponents = {};
+                previewDiagnostics = "";
+                conversation = [];
+                design = JSON.parse(JSON.stringify(starterDesign));
+                ["preferred_domain", "company", "target_audience", "description"].forEach((name) => setFieldValue(name, ""));
+                hasAiDesign = false;
+                syncActionModeAvailability();
+                syncVortexSubmitState();
+                renderBlueprint();
+                renderPreview();
+            }
+            refreshDraftHistory(currentLocalDraftId);
+            if (draftCompare) draftCompare.hidden = true;
+            setLocalDraftStatus("draftDeleted");
+        } catch (_) {
+            setLocalDraftStatus(record.serverId ? "draftServerUnavailable" : "draftStorageUnavailable");
+        } finally {
+            isDraftOperationActive = false;
+            updateDraftVersionPicker(localDraftRecords.find((item) => item.id === draftProjectSelect?.value), draftVersionSelect?.value || "");
+        }
+    });
+
+    function lockStartProjectRequest() {
+        // The root-level lock also covers accidental duplicate module setup,
+        // where two closures would otherwise each have their own isSending flag.
+        if (root.dataset.spAiRequestActive === "true") return false;
+        root.dataset.spAiRequestActive = "true";
+        isSending = true;
+        if (sendButton) sendButton.disabled = true;
+        updateDraftVersionPicker(localDraftRecords.find((item) => item.id === draftProjectSelect?.value), draftVersionSelect?.value || "");
+        return true;
+    }
+
+    function unlockStartProjectRequest() {
+        root.dataset.spAiRequestActive = "false";
+        isSending = false;
+        if (sendButton) sendButton.disabled = false;
+        updateDraftVersionPicker(localDraftRecords.find((item) => item.id === draftProjectSelect?.value), draftVersionSelect?.value || "");
+    }
 
     function syncActionModeAvailability() {
         if (!actionModeSelect) return;
@@ -2887,7 +4361,12 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
             colorAttribute.needsUpdate = true;
             geometry.setDrawRange(0, visibleCount);
             material.opacity = visibleCount ? Math.min(0.92, opacityTotal / visibleCount) : 0;
+            const renderStartedAt = performance.now();
             renderer.render(scene, camera);
+            window.KnowmePerformance?.sample(
+                renderer, scene, delta * 1000, performance.now() - renderStartedAt,
+                builderLowPower ? "low" : "high"
+            );
 
             if (particles.length) {
                 animationFrame = window.requestAnimationFrame(animate);
@@ -2901,7 +4380,9 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
             button.addEventListener("click", () => {
                 if (button.disabled) return;
                 triggerCssFallback(button);
-                if (createRenderer()) emitBurst(button);
+                if (builderDeviceClass === "desktop" && !builderSaveData && !builderLowPower && createRenderer()) {
+                    emitBurst(button);
+                }
             });
         });
 
@@ -2987,6 +4468,7 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
         if (!messagesNode) return;
         const article = document.createElement("article");
         article.className = `sp-ai-message ${role === "user" ? "sp-ai-message-user" : "sp-ai-message-assistant"}${extra ? ` ${extra}` : ""}`;
+        if (currentLocalDraftId) article.dataset.spAiDraftId = currentLocalDraftId;
         const avatar = document.createElement("span");
         avatar.className = "sp-ai-message-avatar";
         avatar.textContent = role === "user" ? "YOU" : "K";
@@ -3226,15 +4708,319 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
         });
     }
 
+    function normalizePreviewPagePath(value) {
+        if (typeof value !== "string" || !value.startsWith("/") || value.startsWith("//")
+            || value.length > 160 || value.includes("%") || value.includes("\\")
+            || /[?#\u0000-\u0020]/.test(value)) return null;
+        let path = value.endsWith("/") && value !== "/" ? value.slice(0, -1) : value;
+        if (path === "/") return path;
+        const segments = path.slice(1).split("/");
+        if (!segments.length || segments.some((segment) => !/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(segment))) return null;
+        if (["admin", "api", "auth", "dashboard", "integrations", "login", "logout", "oauth", "projects", "settings", "start-project", "static"].includes(segments[0].toLowerCase())) return null;
+        return `/${segments.join("/")}`;
+    }
+
+    function normalizePreviewLocation(value) {
+        if (typeof value !== "string" || !value.startsWith("/") || value.length > 300
+            || value.includes("\\") || /[\u0000-\u0020]/.test(value)) return null;
+        const rawPath = value.split(/[?#]/, 1)[0];
+        if (rawPath.includes("%") || rawPath.split("/").some((segment) => segment === "." || segment === "..")) return null;
+        try {
+            const parsed = new URL(value, "https://knowme-preview.invalid/");
+            if (parsed.origin !== "https://knowme-preview.invalid") return null;
+            const path = normalizePreviewPagePath(parsed.pathname);
+            if (!path || parsed.search.length > 161 || !/^[A-Za-z0-9._~=&+%\-]*$/.test(parsed.search.slice(1))) return null;
+            if (parsed.search && /%(?![A-Fa-f0-9]{2})/.test(parsed.search)) return null;
+            if (parsed.hash && !/^#[A-Za-z][A-Za-z0-9_-]{0,80}$/.test(parsed.hash)) return null;
+            return path + parsed.search + parsed.hash;
+        } catch (_) {
+            return null;
+        }
+    }
+
+    function resolvePreviewDestination(value) {
+        if (typeof value !== "string" || !value || value.length > 300
+            || value.includes("\\") || /[\u0000-\u0020]/.test(value)) return null;
+        if (/^(?:https?:\/\/|mailto:|tel:)/i.test(value)) return { external: true };
+        if (value.startsWith("//") || /^[A-Za-z][A-Za-z0-9+.-]*:/.test(value)) return null;
+        const rawPath = value.split(/[?#]/, 1)[0];
+        const segments = rawPath.split("/");
+        if (rawPath.includes("%") || segments.some((segment) => segment === "." || segment === "..")
+            || segments.some((segment, index) => !segment && index > 0 && index < segments.length - 1)) return null;
+        const base = normalizePreviewLocation(previewLocation) || "/";
+        try {
+            const parsed = new URL(value, `https://knowme-preview.invalid${base}`);
+            if (parsed.origin !== "https://knowme-preview.invalid") return { external: true };
+            const route = normalizePreviewPagePath(parsed.pathname);
+            if (!route || parsed.search.length > 161 || !/^[A-Za-z0-9._~=&+%\-]*$/.test(parsed.search.slice(1))) return null;
+            if (parsed.search && /%(?![A-Fa-f0-9]{2})/.test(parsed.search)) return null;
+            if (parsed.hash && !/^#[A-Za-z][A-Za-z0-9_-]{0,80}$/.test(parsed.hash)) return null;
+            return { external: false, location: route + parsed.search + parsed.hash };
+        } catch (_) {
+            return null;
+        }
+    }
+
+    function currentPreviewPath() {
+        const path = normalizePreviewPagePath(String(previewLocation || "/").split(/[?#]/, 1)[0]);
+        return path || "/";
+    }
+
+    function extractPreviewPages(source) {
+        try {
+            const parsed = new DOMParser().parseFromString(source, "text/html");
+            const containers = Array.from(parsed.querySelectorAll("[data-page-route]"));
+            if (!containers.length) return [{ path: "/", title: t("previewHome") }];
+            if (containers.length > 20) return [{ path: "/", title: t("previewHome") }];
+            const pages = [];
+            const seen = new Set();
+            containers.forEach((node) => {
+                const path = normalizePreviewPagePath(node.getAttribute("data-page-route") || "");
+                if (!path || seen.has(path)) return;
+                seen.add(path);
+                const heading = node.querySelector("h1, h2, h3")?.textContent || "";
+                const title = redactStoredText(node.getAttribute("data-page-title") || heading || path, 64) || path;
+                pages.push({ path, title });
+            });
+            if (!seen.has("/")) return [{ path: "/", title: t("previewHome") }];
+            return pages;
+        } catch (_) {
+            return [{ path: "/", title: t("previewHome") }];
+        }
+    }
+
+    function updatePreviewAddress() {
+        if (!previewUrl) return;
+        const domain = projectForm.elements.preferred_domain?.value?.trim() || "your-domain.com";
+        previewUrl.textContent = domain + (previewLocation || "/");
+    }
+
+    function updatePreviewNavigationControls(record = null) {
+        const busy = isSending || isSubmitting || isDraftOperationActive;
+        const currentPath = currentPreviewPath();
+        if (previewBackButton) previewBackButton.disabled = !currentSite.html || previewHistoryIndex <= 0 || busy;
+        if (previewForwardButton) previewForwardButton.disabled = !currentSite.html || previewHistoryIndex >= previewHistory.length - 1 || busy;
+        if (previewHomeButton) previewHomeButton.disabled = !currentSite.html || (currentPath === "/" && previewLocation === "/") || busy;
+        const latestVersion = record?.versions?.at(-1);
+        if (previewRestoreButton) previewRestoreButton.disabled = !record || !latestVersion || busy;
+        if (previewDeletePageButton) previewDeletePageButton.disabled = !currentSite.html || currentPath === "/" || previewPages.length <= 1 || busy;
+        if (!previewPageList) return;
+        previewPageList.replaceChildren();
+        previewPages.forEach((page) => {
+            const item = document.createElement("li");
+            const button = document.createElement("button");
+            button.type = "button";
+            button.title = page.path;
+            button.disabled = busy;
+            button.setAttribute("aria-current", currentPath === page.path ? "page" : "false");
+            button.classList.toggle("is-active", currentPath === page.path);
+            button.setAttribute("aria-label", `${page.title}, ${t("previewPageReady")}`);
+            const name = document.createElement("span");
+            name.textContent = page.title;
+            const status = document.createElement("small");
+            status.textContent = `${page.path} · ${t("previewPageReady")}`;
+            button.append(name, status);
+            button.addEventListener("click", () => navigatePreview(page.path));
+            item.appendChild(button);
+            previewPageList.appendChild(item);
+        });
+    }
+
+    function resetPreviewNavigation() {
+        previewLocation = "/";
+        previewHistory = ["/"];
+        previewHistoryIndex = 0;
+        if (previewRouteStatus) previewRouteStatus.textContent = "";
+    }
+
+    function sendPreviewRouteToFrame() {
+        if (!previewFrame?.contentWindow) return;
+        const path = currentPreviewPath();
+        const found = previewPages.some((page) => page.path === path);
+        const hash = previewLocation.match(/#[A-Za-z][A-Za-z0-9_-]{0,80}$/)?.[0] || "";
+        try {
+            previewFrame.contentWindow.postMessage({ type: "knowme-preview-route", path, found, hash }, "*");
+        } catch (_) {
+            // Navigation remains controlled by the parent if the preview is loading.
+        }
+    }
+
+    function navigatePreview(value, { addHistory = true } = {}) {
+        if (isSending || isSubmitting || isDraftOperationActive) return false;
+        const resolved = resolvePreviewDestination(value);
+        if (!resolved) {
+            if (previewRouteStatus) previewRouteStatus.textContent = t("previewExternalBlocked");
+            return false;
+        }
+        if (resolved.external) {
+            if (previewRouteStatus) previewRouteStatus.textContent = t("previewExternalBlocked");
+            return false;
+        }
+        const next = normalizePreviewLocation(resolved.location);
+        if (!next) return false;
+        if (addHistory && next !== previewLocation) {
+            previewHistory = previewHistory.slice(0, previewHistoryIndex + 1);
+            previewHistory.push(next);
+            if (previewHistory.length > 50) previewHistory.shift();
+            previewHistoryIndex = previewHistory.length - 1;
+        }
+        previewLocation = next;
+        const found = previewPages.some((page) => page.path === currentPreviewPath());
+        if (previewRouteStatus) previewRouteStatus.textContent = found ? "" : t("previewNotFound");
+        updatePreviewAddress();
+        updatePreviewNavigationControls(localDraftRecords.find((item) => item.id === draftProjectSelect?.value));
+        sendPreviewRouteToFrame();
+        void persistLocalDraft({ stage: "ready", syncServer: false });
+        return true;
+    }
+
+    function movePreviewHistory(delta) {
+        const nextIndex = previewHistoryIndex + delta;
+        if (nextIndex < 0 || nextIndex >= previewHistory.length) return;
+        previewHistoryIndex = nextIndex;
+        previewLocation = normalizePreviewLocation(previewHistory[previewHistoryIndex]) || "/";
+        const found = previewPages.some((page) => page.path === currentPreviewPath());
+        if (previewRouteStatus) previewRouteStatus.textContent = found ? "" : t("previewNotFound");
+        updatePreviewAddress();
+        updatePreviewNavigationControls(localDraftRecords.find((item) => item.id === draftProjectSelect?.value));
+        sendPreviewRouteToFrame();
+        void persistLocalDraft({ stage: "ready", syncServer: false });
+    }
+
+    function refreshPreviewPages() {
+        const bundleChanged = lastPreviewBundle.html !== currentSite.html
+            || lastPreviewBundle.css !== currentSite.css
+            || lastPreviewBundle.js !== currentSite.js;
+        previewPages = extractPreviewPages(currentSite.html);
+        if (bundleChanged) {
+            lastPreviewBundle = { html: currentSite.html, css: currentSite.css, js: currentSite.js };
+            resetPreviewNavigation();
+        }
+        if (pendingRestoredPreviewRoute) {
+            const restored = normalizePreviewLocation(pendingRestoredPreviewRoute);
+            const route = restored?.split(/[?#]/, 1)[0];
+            previewLocation = route && previewPages.some((page) => page.path === route) ? restored : "/";
+            previewHistory = [previewLocation];
+            previewHistoryIndex = 0;
+            pendingRestoredPreviewRoute = "";
+        }
+        updatePreviewAddress();
+        updatePreviewNavigationControls(localDraftRecords.find((item) => item.id === draftProjectSelect?.value));
+    }
+
     function renderGeneratedSitePreview() {
         if (!previewFrame || !currentSite.html) return;
 
+        refreshPreviewPages();
         const primary = validColor(design.primary_color, "#5a9cff");
         const secondary = validColor(design.secondary_color, "#a17bff");
         const previewLanguage = ["en", "hy", "ru"].includes(langCode) ? langCode : "en";
+        const previewDocument = new DOMParser().parseFromString(currentSite.html, "text/html");
+        previewDocument.querySelectorAll("a[href]").forEach((anchor) => {
+            const originalHref = anchor.getAttribute("href") || "";
+            anchor.setAttribute("data-knowme-preview-href", originalHref.slice(0, 300));
+            // srcdoc inherits the embedding page's base URL. Even a hash-only
+            // href can therefore resolve to /start-project#... and navigate the
+            // sandboxed iframe out of the generated document. Keep the original
+            // destination only as inert data; the parent performs routing.
+            anchor.removeAttribute("href");
+            anchor.setAttribute("role", "link");
+            anchor.setAttribute("tabindex", "0");
+        });
+        const previewBodyHtml = previewDocument.body.innerHTML;
         const css = currentSite.css.replace(/<\/style/gi, "<\\/style");
         const script = currentSite.js.replace(/<\/script/gi, "<\\/script");
-        const scriptTag = script ? `<script>${script}<\/script>` : "";
+        const pagePaths = JSON.stringify(previewPages.map((page) => page.path));
+        const initialPath = JSON.stringify(currentPreviewPath());
+        const initialHash = JSON.stringify(previewLocation.match(/#[A-Za-z][A-Za-z0-9_-]{0,80}$/)?.[0] || "");
+        const initialFound = previewPages.some((page) => page.path === currentPreviewPath());
+        const diagnosticScript = "<script>(() => {\n"
+            + "let failed = false;\n"
+            + "const send = (kind, details = {}) => { try { parent.postMessage({ type: \"knowme-preview-diagnostic\", kind, details }, \"*\"); } catch (_) {} };\n"
+            + "addEventListener(\"error\", (event) => { failed = true; send(\"runtime-error\", { message: String(event.message || \"Script error\").slice(0, 160) }); });\n"
+            + "addEventListener(\"unhandledrejection\", () => { failed = true; send(\"runtime-error\", { message: \"Unhandled promise rejection\" }); });\n"
+            + "const inspect = () => requestAnimationFrame(() => { const viewportWidth = document.documentElement.clientWidth || innerWidth; const contentWidth = Math.max(document.documentElement.scrollWidth, document.body?.scrollWidth || 0); send(\"layout\", { viewportWidth, contentWidth, overflow: contentWidth > viewportWidth + 2 }); });\n"
+            + "addEventListener(\"resize\", inspect, { passive: true }); addEventListener(\"load\", inspect, { once: true }); setTimeout(() => { inspect(); if (!failed) send(\"ready\"); }, 350);\n"
+            + "})();</script>";
+        const routeScript = `<script>(() => {
+const paths = ${pagePaths};
+const initialPath = ${initialPath};
+const initialHash = ${initialHash};
+const initialFound = ${initialFound ? "true" : "false"};
+const canonicalPath = (value) => {
+    if (typeof value !== "string" || !value.startsWith("/") || value.startsWith("//") || value.includes("%") || value.includes("\\\\") || /[?#\\u0000-\\u0020]/.test(value)) return null;
+    const path = value.endsWith("/") && value !== "/" ? value.slice(0, -1) : value;
+    return path === "/" || path.slice(1).split("/").every((part) => /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(part)) ? path : null;
+};
+const sections = Array.from(document.querySelectorAll("[data-page-route]"));
+const fallback = document.getElementById("knowmePreviewNotFound");
+const pagePathForHref = (href, currentPath) => {
+    if (typeof href !== "string" || !href || href.startsWith("#") || href.startsWith("?")) return null;
+    try {
+        const url = new URL(href, "https://knowme-preview.invalid" + (currentPath || "/"));
+        return url.origin === "https://knowme-preview.invalid" ? canonicalPath(url.pathname) : null;
+    } catch (_) {
+        return null;
+    }
+};
+const applyRoute = (path, found, hash) => {
+    const route = canonicalPath(path);
+    const page = sections.find((item) => canonicalPath(item.getAttribute("data-page-route")) === route);
+    const valid = Boolean(route && found && paths.includes(route) && (!sections.length || page));
+    sections.forEach((item) => {
+        const active = valid && item === page;
+        item.dataset.knowmeActive = active ? "true" : "false";
+        item.setAttribute("aria-hidden", active ? "false" : "true");
+        item.hidden = !active;
+    });
+    document.body.dataset.knowmeNotFound = valid ? "false" : "true";
+    if (fallback) fallback.hidden = valid;
+    if (valid && page?.getAttribute("data-page-title")) document.title = page.getAttribute("data-page-title").slice(0, 120);
+    else if (!valid) document.title = "Page not found";
+    document.querySelectorAll("a[data-knowme-preview-href]").forEach((anchor) => {
+        const href = anchor.getAttribute("data-knowme-preview-href") || "";
+        const linkPath = pagePathForHref(href, route);
+        if (linkPath && paths.includes(linkPath)) {
+            if (linkPath === route) anchor.setAttribute("aria-current", "page");
+            else if (anchor.getAttribute("aria-current") === "page") anchor.removeAttribute("aria-current");
+        }
+    });
+    if (valid && hash && /^[A-Za-z][A-Za-z0-9_-]{0,80}$/.test(hash.slice(1))) {
+        requestAnimationFrame(() => document.getElementById(hash.slice(1))?.scrollIntoView({ block: "start" }));
+    }
+    document.dispatchEvent(new CustomEvent("knowme:preview-route-change", { detail: { path: route || "/", found: valid } }));
+    requestAnimationFrame(() => {
+        const viewportWidth = document.documentElement.clientWidth || innerWidth;
+        const contentWidth = Math.max(document.documentElement.scrollWidth, document.body?.scrollWidth || 0);
+        try { parent.postMessage({ type: "knowme-preview-diagnostic", kind: "layout", details: { viewportWidth, contentWidth, overflow: contentWidth > viewportWidth + 2 } }, "*"); } catch (_) {}
+    });
+};
+const activatePreviewLink = (event) => {
+    const target = event.composedPath().find((node) => node instanceof Element && node.matches("a[data-knowme-preview-href]"));
+    if (!target) return;
+    const href = target.getAttribute("data-knowme-preview-href");
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (!href || href.length > 300) return;
+    try { parent.postMessage({ type: "knowme-preview-navigation", href }, "*"); } catch (_) {}
+};
+document.addEventListener("click", activatePreviewLink, true);
+document.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") activatePreviewLink(event);
+}, true);
+addEventListener("message", (event) => {
+    if (event.source !== parent || !event.data || event.data.type !== "knowme-preview-route") return;
+    const data = event.data;
+    if (typeof data.path !== "string" || data.path.length > 160 || typeof data.found !== "boolean") return;
+    const path = canonicalPath(data.path);
+    if (!path || (data.found && !paths.includes(path))) return;
+    const hash = typeof data.hash === "string" && /^#[A-Za-z][A-Za-z0-9_-]{0,80}$/.test(data.hash) ? data.hash : "";
+    applyRoute(path, data.found, hash);
+});
+applyRoute(initialPath, initialFound, ${initialHash});
+})();</script>`;
+        const fallbackMarkup = `<main id="knowmePreviewNotFound" hidden><span>KNOWME WEBSITE</span><h1>${escapeHtml(t("previewNotFound"))}</h1><a data-knowme-preview-href="/" role="link" tabindex="0">${escapeHtml(t("previewHome"))}</a></main>`;
+        const scriptTag = diagnosticScript + routeScript + (script ? "<script>" + script + "</script>" : "");
         const documentHtml = `<!doctype html>
 <html lang="${previewLanguage}">
 <head>
@@ -3242,16 +5028,58 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; media-src data: blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; font-src data:; connect-src 'none'; form-action 'none'; object-src 'none'; base-uri 'none'">
 <style>${css}</style>
-<style>:root{--brand-primary:${primary};--brand-accent:${secondary}}</style>
+<style>:root{--brand-primary:${primary};--brand-accent:${secondary}}[data-page-route]:not([data-knowme-active="true"]){display:none!important}body[data-knowme-not-found="true"]>:not(#knowmePreviewNotFound):not(script){display:none!important}#knowmePreviewNotFound{box-sizing:border-box;min-height:70vh;padding:10vh 8vw;place-content:center;text-align:center;color:#dce9fb;background:#0b1526}#knowmePreviewNotFound[hidden]{display:none!important}#knowmePreviewNotFound a{display:inline-block;margin-top:18px}</style>
 </head>
-<body>${currentSite.html}${scriptTag}</body>
+<body>${previewBodyHtml}${fallbackMarkup}${scriptTag}</body>
 </html>`;
 
         currentPreviewHtml = documentHtml;
         previewFrame.setAttribute("sandbox", "allow-scripts");
         previewFrame.srcdoc = documentHtml;
-        const domain = projectForm.elements.preferred_domain?.value?.trim();
-        if (previewUrl) previewUrl.textContent = domain || "your-domain.com";
+        if (previewReviewStatus) {
+            previewReviewStatus.dataset.state = "checking";
+            previewReviewStatus.textContent = t("previewChecking");
+        }
+        updatePreviewAddress();
+    }
+
+    if (previewFrame && root.dataset.spPreviewDiagnosticListener !== "true") {
+        root.dataset.spPreviewDiagnosticListener = "true";
+        window.addEventListener("message", (event) => {
+            if (event.source !== previewFrame.contentWindow || !event.data || typeof event.data !== "object") return;
+            if (event.data.type === "knowme-preview-navigation") {
+                if (Object.keys(event.data).length !== 2 || typeof event.data.href !== "string" || event.data.href.length > 300) return;
+                navigatePreview(event.data.href);
+                return;
+            }
+            if (event.data.type !== "knowme-preview-diagnostic") return;
+            const details = event.data.details && typeof event.data.details === "object" ? event.data.details : {};
+            if (event.data.kind === "runtime-error") {
+                previewDiagnostics = "runtime_error: " + redactStoredText(details.message || "Script error", 160);
+                if (previewReviewStatus) {
+                    previewReviewStatus.dataset.state = "error";
+                    previewReviewStatus.textContent = t("previewRuntimeError");
+                }
+                return;
+            }
+            if (event.data.kind === "layout" && Number.isFinite(details.viewportWidth) && Number.isFinite(details.contentWidth)) {
+                if (details.overflow === true) {
+                    const viewportWidth = Math.max(1, Math.min(4096, details.viewportWidth));
+                    const contentWidth = Math.max(1, Math.min(8192, details.contentWidth));
+                    previewDiagnostics = "horizontal_overflow: viewport " + viewportWidth + "px, content " + contentWidth + "px";
+                    if (previewReviewStatus) {
+                        previewReviewStatus.dataset.state = "warning";
+                        previewReviewStatus.textContent = t("previewOverflow");
+                    }
+                } else if (!previewDiagnostics.startsWith("runtime_error:")) {
+                    previewDiagnostics = "";
+                    if (previewReviewStatus) {
+                        previewReviewStatus.dataset.state = "ready";
+                        previewReviewStatus.textContent = t("previewNoRuntimeIssues");
+                    }
+                }
+            }
+        });
     }
 
     function renderPreview() {
@@ -3260,6 +5088,12 @@ import { GLTFLoader } from "./vendor/GLTFLoader.js";
             renderGeneratedSitePreview();
             return;
         }
+
+        previewPages = [{ path: "/", title: t("previewHome") }];
+        lastPreviewBundle = { html: "", css: "", js: "" };
+        pendingRestoredPreviewRoute = "";
+        resetPreviewNavigation();
+        updatePreviewNavigationControls(localDraftRecords.find((item) => item.id === draftProjectSelect?.value));
 
         const waitingCopy = {
             en: "Your generated website will appear here after the first AI response.",
@@ -3288,9 +5122,50 @@ p{margin:0;color:#a8bad3}
         currentPreviewHtml = "";
         previewFrame.setAttribute("sandbox", "allow-scripts");
         previewFrame.srcdoc = documentHtml;
-        const domain = projectForm.elements.preferred_domain?.value?.trim();
-        if (previewUrl) previewUrl.textContent = domain || "your-domain.com";
+        if (previewReviewStatus) {
+            previewReviewStatus.textContent = "";
+            previewReviewStatus.removeAttribute("data-state");
+        }
+        updatePreviewAddress();
     }
+
+    previewBackButton?.addEventListener("click", () => movePreviewHistory(-1));
+    previewForwardButton?.addEventListener("click", () => movePreviewHistory(1));
+    previewHomeButton?.addEventListener("click", () => navigatePreview("/"));
+
+    previewRestoreButton?.addEventListener("click", async () => {
+        if (previewRestoreButton.disabled || isDraftOperationActive || !draftInitializationComplete) return;
+        const record = localDraftRecords.find((item) => item.id === draftProjectSelect?.value);
+        const latest = record?.versions?.at(-1);
+        if (!record || !latest) return;
+        isDraftOperationActive = true;
+        updateDraftVersionPicker(record, latest.id);
+        try {
+            const restored = await restoreLocalDraft(record, latest.id);
+            if (restored) await persistLocalDraft({
+                stage: "restored",
+                restoredFrom: latest.id,
+                syncServer: !latest.serverVersion
+            });
+        } finally {
+            isDraftOperationActive = false;
+            updateDraftVersionPicker(localDraftRecords.find((item) => item.id === draftProjectSelect?.value), draftVersionSelect?.value || "");
+        }
+    });
+
+    previewDeletePageButton?.addEventListener("click", () => {
+        if (previewDeletePageButton.disabled || isSending || isSubmitting || isDraftOperationActive) return;
+        const page = previewPages.find((item) => item.path === currentPreviewPath());
+        if (!page || page.path === "/" || !chatForm || !chatInput) return;
+        if (chatInput.value.trim()) {
+            if (previewRouteStatus) previewRouteStatus.textContent = t("previewFinishMessage");
+            return;
+        }
+        const fill = (key) => t(key).replace(/\{title\}/g, () => page.title);
+        if (!window.confirm(fill("previewDeleteConfirm"))) return;
+        chatInput.value = fill("previewDeletePrompt");
+        chatForm.requestSubmit();
+    });
 
     function renderBlueprint() {
         if (blueprintSummary) blueprintSummary.textContent = design.blueprint_summary || t("structureEmpty");
@@ -3327,6 +5202,7 @@ p{margin:0;color:#a8bad3}
         design.primary_color = validColor(controls.primary?.value, design.primary_color);
         design.secondary_color = validColor(controls.secondary?.value, design.secondary_color);
         renderPreview();
+        scheduleLocalDraftSave("design_edit");
     }
 
     function classifyBuilderIntent(message) {
@@ -3369,10 +5245,12 @@ p{margin:0;color:#a8bad3}
         if (!negatedWebsiteIntent && !asksForInstructions && websiteTopic && (buildAction || russianBuildAction || needPhrase)) return "build";
 
         if (currentSite?.html) {
-            const editAction = /\b(?:change|edit|modify|update|replace|add|remove|delete|fix|improve|redesign|make\s+it|move|resize|rewrite|shorten|expand|translate|poxir|poxel|avelacru|avelacnel|hanir|jnjir|lavacru)\b/u.test(value)
-                || /(փոխիր|փոխել|փոփոխիր|ավելացրու|ավելացնել|հեռացրու|հանել|ջնջիր|կրճատիր|երկարացրու|մեծացրու|փոքրացրու|դարձրու|վերաձևավորիր|լավացրու|թարգմանիր)/u.test(value)
-                || /(измени|изменить|добавь|добавить|убери|удали|замени|исправь|улучши|переделай|переведи)/u.test(value);
-            const questionOnly = /^(?:what|why|how|what can|what do|do you|is it|does it)\b/u.test(value)
+            const makeOutcomeRequest = /\bmake\b.{0,80}\b(?:premium|polished|better|cleaner|faster|mobile|responsive|smoother|smooth|accessib(?:le|ility)|seo|navigation|color|colours?|palette|animation|animations)\b/u.test(value);
+            const editAction = /\b(?:change|edit|modify|update|replace|add|remove|delete|fix|improve|optimi[sz]e|redesign|make\s+it|refine|polish|smooth|enhance|move|resize|rewrite|shorten|expand|translate|poxir|poxel|avelacru|avelacnel|hanir|jnjir|lavacru)\b/u.test(value)
+                || makeOutcomeRequest
+                || /(փոխիր|փոխել|փոփոխիր|ավելացրու|ավելացնել|հեռացրու|հանել|ջնջիր|կրճատիր|երկարացրու|մեծացրու|փոքրացրու|դարձրու|վերաձևավորիր|լավացրու|օպտիմալացրու|թարգմանիր)/u.test(value)
+                || /(измени|изменить|добавь|добавить|убери|удали|замени|исправь|улучши|оптимизируй|сделай|сделать|переделай|переведи)/u.test(value);
+            const questionOnly = /^(?:what|why|how|what can|what do|do you|is it|is the|does it|does this|is this)\b/u.test(value)
                 || /^(?:ինչ|ինչու|ինչպես|հնարավո՞ր է|ինչ կարող ես|ինչպես կարող եմ|что|почему|как|что можешь|можно ли)/u.test(value);
             const negativeEdit = /^(?:don't|do not|never|մի\s|չ|не\s|не\s+надо)/u.test(value);
             if (editAction && !questionOnly && !negativeEdit) return "build";
@@ -3421,15 +5299,15 @@ p{margin:0;color:#a8bad3}
         if (messagesNode) messagesNode.scrollTop = messagesNode.scrollHeight;
 
         const decide = async (decision) => {
-            if (approve.disabled || reject.disabled) return;
+            if (approve.disabled || reject.disabled || root.dataset.spAiRequestActive === "true") return;
+            if (!lockStartProjectRequest()) return;
             let keepTaskActive = false;
             approve.disabled = true;
             reject.disabled = true;
             status.textContent = decision === "approve" ? t("agentApprovalRunning") : t("agentApprovalRejecting");
-            isSending = true;
-            if (sendButton) sendButton.disabled = true;
             const followupBody = {
                 ...requestBody,
+                request_id: createAgentTaskId(),
                 approved_job_id: approval.job_id,
                 approval_decision: decision,
                 current_site: requestMode === "build" && currentSite.html && requestBody.task_mode !== "create" ? currentSite : requestBody.current_site,
@@ -3456,13 +5334,19 @@ p{margin:0;color:#a8bad3}
                     addMessage("assistant", payload.reply || t("agentApprovalRejected"));
                     return;
                 }
-                const reply = typeof payload.reply === "string" && payload.reply.trim() ? payload.reply.trim() : t("chatFailed");
+                let reply = typeof payload.reply === "string" && payload.reply.trim() ? payload.reply.trim() : t("chatFailed");
                 if (payload.mode !== "chat" && payload.site) {
                     const generatedSite = normalizeWebsiteFiles(payload.site);
                     if (!generatedSite) throw new Error(t("progressInvalidFiles"));
                     currentSite = generatedSite;
                     const normalized = normalizeDesign(payload.design);
-                    design = normalized || design;
+                    const recovery = payload.recovery && typeof payload.recovery === "object" ? payload.recovery : {};
+            if (recovery.javascript_omitted) {
+                reply = reply + "\n\n" + t("repairJsOmitted");
+            } else if (Number(recovery.attempts) > 0) {
+                reply = reply + "\n\n" + t("repairSucceeded");
+            }
+            design = normalized || design;
                     syncActionModeAvailability();
                     hasAiDesign = true;
                     syncVortexSubmitState();
@@ -3473,6 +5357,7 @@ p{margin:0;color:#a8bad3}
                 const operationSummary = (payload.operations || []).map((item) => `${item.tool}: ${item.status}`).join(" · ");
                 conversation.push({ role: "assistant", content: reply });
                 conversation = conversation.slice(-6);
+                await persistLocalDraft({ stage: "ready" });
                 addMessage("assistant", operationSummary ? `${reply}\n\n${t("agentCompletedActions")}: ${operationSummary}` : reply);
             } catch (error) {
                 if (error?.name === "AbortError") {
@@ -3485,8 +5370,7 @@ p{margin:0;color:#a8bad3}
             } finally {
                 activeAgentRequestController = null;
                 if (!keepTaskActive) clearActiveAgentTask(null, "");
-                isSending = false;
-                if (sendButton) sendButton.disabled = false;
+                unlockStartProjectRequest();
             }
         };
         approve.addEventListener("click", () => decide("approve"));
@@ -3495,7 +5379,7 @@ p{margin:0;color:#a8bad3}
 
     async function sendChatMessage(message) {
         const text = String(message || "").trim();
-        if (!text || isSending) return;
+        if (!text || !draftInitializationComplete || isSending || root.dataset.spAiRequestActive === "true") return;
         if (text.length > 1800) {
             addMessage("assistant", t("failed"), "sp-ai-message-error");
             return;
@@ -3512,14 +5396,13 @@ p{margin:0;color:#a8bad3}
             : ["create", "edit", "css"].includes(selectedTaskMode)
                 ? "build"
                 : classifyBuilderIntent(text);
+        if (!lockStartProjectRequest()) return;
         if (requestMode === "build") {
             // A new build must finish successfully before the handoff can be sent.
-            hasAiDesign = false;
+            if (!currentSite.html) hasAiDesign = false;
             syncVortexSubmitState();
         }
         dismissInitialGuide();
-        isSending = true;
-        if (sendButton) sendButton.disabled = true;
         addMessage("user", text);
         conversation.push({ role: "user", content: text });
         conversation = conversation.slice(-6);
@@ -3531,16 +5414,26 @@ p{margin:0;color:#a8bad3}
             // Build-mode progress describes website work only. Ordinary chat
             // uses the small typing bubble above and never mentions website prep.
             progress?.setActive(0);
+            await persistLocalDraft({ stage: requestMode === "build" ? "generating" : "chat" });
             const requestBody = {
+                request_id: createAgentTaskId(),
                 mode: requestMode,
                 task_mode: selectedTaskMode,
                 has_current_site: Boolean(currentSite.html),
                 model: modelSelect?.value || root.dataset.defaultModel,
                 language: langCode,
                 messages: conversation,
-                project_context: currentFormContext(),
+                project_context: {
+                    ...currentFormContext(),
+                    project_memory: JSON.stringify(projectMemoryForAgent(localDraftRecords
+                        .find((record) => record.id === currentLocalDraftId))).slice(0, 1800),
+                    ...(previewDiagnostics ? { preview_diagnostics: previewDiagnostics } : {})
+                },
                 current_design: design,
                 current_site: requestMode === "build" && selectedTaskMode !== "create" && currentSite.html ? currentSite : null,
+                recovery_components: requestMode === "build" && Object.keys(pendingValidatedComponents).length
+                    ? pendingValidatedComponents
+                    : undefined,
                 task_id: createAgentTaskId()
             };
             if (internalAgentSelect?.value && root.dataset.agentProjectId) {
@@ -3571,11 +5464,26 @@ p{margin:0;color:#a8bad3}
             const response = await requestPromise;
             const payload = await response.json().catch(() => ({}));
             if (!response.ok || !payload.success) {
+                const returnedComponents = payload.validated_components;
+                if (returnedComponents && typeof returnedComponents === "object" && !Array.isArray(returnedComponents)) {
+                    const safeComponents = {};
+                    ["html", "css", "js"].forEach((name) => {
+                        if (typeof returnedComponents[name] === "string" && returnedComponents[name].length <= 32_000) {
+                            safeComponents[name] = returnedComponents[name];
+                        }
+                    });
+                    pendingValidatedComponents = { ...pendingValidatedComponents, ...safeComponents };
+                }
+                if (requestMode === "build") await persistLocalDraft({ stage: "repair_pending" });
+                const errorPayload = Object.keys(pendingValidatedComponents).length
+                    ? { ...payload, validated_components: pendingValidatedComponents }
+                    : payload;
+                const errorMessage = localizedAssistantError(errorPayload);
                 if (requestMode === "chat") {
                     chatTyping?.remove();
-                    addMessage("assistant", payload.error || t("chatFailed"), "sp-ai-message-error");
+                    addMessage("assistant", errorMessage || t("chatFailed"), "sp-ai-message-error");
                 }
-                else progress?.fail(payload.error || t("failed"));
+                else progress?.fail(errorMessage || t("failed"));
                 return;
             }
 
@@ -3588,6 +5496,7 @@ p{margin:0;color:#a8bad3}
                     currentSite = approvedSite;
                     syncActionModeAvailability();
                     renderPreview();
+                    await persistLocalDraft({ stage: "awaiting_approval" });
                 }
                 createAgentApprovalMessage(payload.approval, requestBody, requestMode);
                 return;
@@ -3605,6 +5514,7 @@ p{margin:0;color:#a8bad3}
                 conversation = conversation.slice(-6);
                 const operationSummary = (payload.operations || []).map((item) => `${item.tool}: ${item.status}`).join(" · ");
                 addMessage("assistant", operationSummary ? `${chatReply}\n\n${t("agentCompletedActions")}: ${operationSummary}` : chatReply);
+                await persistLocalDraft({ stage: currentSite.html ? "ready" : "chat" });
                 return;
             }
 
@@ -3620,34 +5530,45 @@ p{margin:0;color:#a8bad3}
 
             // Stage 5: apply those same HTML/CSS/JS files to the isolated preview.
             progress?.setActive(4);
-            const reply = typeof payload.reply === "string" && payload.reply.trim()
+            let reply = typeof payload.reply === "string" && payload.reply.trim()
                 ? payload.reply.trim()
                 : "The website preview has been updated.";
+            const recovery = payload.recovery && typeof payload.recovery === "object" ? payload.recovery : {};
+            if (recovery.javascript_omitted) {
+                reply = reply + "\n\n" + t("repairJsOmitted");
+            } else if (Number(recovery.attempts) > 0) {
+                reply = reply + "\n\n" + t("repairSucceeded");
+            }
             design = normalized || design;
             currentSite = generatedSite;
+            pendingValidatedComponents = {};
             syncActionModeAvailability();
             hasAiDesign = true;
             syncVortexSubmitState();
             renderBlueprint();
             renderPreview();
+            previewDiagnostics = "";
             progress?.complete();
 
             conversation.push({ role: "assistant", content: reply });
             conversation = conversation.slice(-6);
             const operationSummary = (payload.operations || []).map((item) => `${item.tool}: ${item.status}`).join(" · ");
             addMessage("assistant", operationSummary ? `${reply}\n\n${t("agentCompletedActions")}: ${operationSummary}` : reply);
+            await persistLocalDraft({ stage: "ready" });
         } catch (error) {
             const messageText = error?.name === "AbortError"
                 ? t("agentCancelled")
                 : error instanceof Error && error.message ? error.message : t("failed");
-            if (requestMode === "chat") chatTyping?.fail();
-            else progress?.fail(messageText);
-            if (error?.name === "AbortError") addMessage("assistant", messageText);
+            if (requestMode === "chat") {
+                chatTyping?.remove();
+                addMessage("assistant", messageText, "sp-ai-message-error");
+            } else {
+                progress?.fail(messageText);
+            }
         } finally {
             activeAgentRequestController = null;
             if (!keepTaskActive) clearActiveAgentTask(null, "");
-            isSending = false;
-            if (sendButton) sendButton.disabled = false;
+            unlockStartProjectRequest();
             chatInput?.focus({ preventScroll: true });
         }
     }
@@ -3655,7 +5576,7 @@ p{margin:0;color:#a8bad3}
     chatForm?.addEventListener("submit", (event) => {
         event.preventDefault();
         const message = chatInput?.value || "";
-        if (!message.trim() || isSending) return;
+        if (!message.trim() || !draftInitializationComplete || isSending) return;
         // Empty the composer immediately; the next message can be typed while
         // the previous request is running (sending remains guarded).
         chatInput.value = "";
@@ -3711,8 +5632,10 @@ p{margin:0;color:#a8bad3}
     }
 
     projectForm.addEventListener("change", syncDesignFromProjectForm);
+    projectForm.addEventListener("change", () => scheduleLocalDraftSave("project_preferences"));
+    projectForm.addEventListener("input", () => scheduleLocalDraftSave("project_preferences"));
     projectForm.elements.preferred_domain?.addEventListener("input", () => {
-        if (previewUrl) previewUrl.textContent = projectForm.elements.preferred_domain.value.trim() || "your-domain.com";
+        updatePreviewAddress();
     });
 
 
@@ -3808,6 +5731,7 @@ p{margin:0;color:#a8bad3}
         if (!currentPreviewHtml) renderPreview();
         prepareVortexPayload();
         isSubmitting = true;
+        updateDraftVersionPicker(localDraftRecords.find((item) => item.id === draftProjectSelect?.value), draftVersionSelect?.value || "");
         syncVortexSubmitState();
         if (vortexButton) {
             const label = vortexButton.querySelector("[data-sp-ai-i18n='vortexSubmit']");
@@ -3851,6 +5775,7 @@ p{margin:0;color:#a8bad3}
             }
         } finally {
             isSubmitting = false;
+            updateDraftVersionPicker(localDraftRecords.find((item) => item.id === draftProjectSelect?.value), draftVersionSelect?.value || "");
             syncVortexSubmitState();
         }
     });
@@ -4113,6 +6038,7 @@ p{margin:0;color:#a8bad3}
     syncDesignFromProjectForm();
     renderBlueprint();
     renderPreview();
+    initializeLocalDraftStorage();
 })();
 
 /* Sketchfab discovery and project selection. Import/download happens only after
@@ -4323,9 +6249,9 @@ p{margin:0;color:#a8bad3}
         }
     }
 
-    searchButton.addEventListener("click", runSearch);
+    searchButton.addEventListener("click", () => { void runSearch(); });
     searchInput.addEventListener("keydown", (event) => {
-        if (event.key === "Enter") { event.preventDefault(); runSearch(); }
+        if (event.key === "Enter") { event.preventDefault(); void runSearch(); }
     });
     if ("MutationObserver" in window) {
         new MutationObserver(refreshLanguage).observe(document.documentElement, {

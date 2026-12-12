@@ -7,6 +7,18 @@ import { RoomEnvironment } from
     "./vendor/RoomEnvironment.js";
 (() => {
     "use strict";
+    const homeProfile = window.KnowmeHomePerformance || {};
+    const eyeWidth = Math.max(1, window.innerWidth || 1);
+    const eyeCoarsePointer = window.matchMedia?.("(pointer: coarse)").matches ?? false;
+    const eyeDeviceClass = eyeCoarsePointer && eyeWidth <= 700 ? "phone"
+        : eyeWidth <= 1024 ? "tablet" : "desktop";
+    const eyePixelRatio = Number(homeProfile.eyePixelRatio)
+        || (eyeDeviceClass === "phone" ? 0.82 : eyeDeviceClass === "tablet" ? 1.0 : 1.25);
+    const eyeAntialias = typeof homeProfile.eyeAntialias === "boolean"
+        ? homeProfile.eyeAntialias : eyeDeviceClass === "desktop";
+    const eyePowerPreference = homeProfile.eyePowerPreference || "low-power";
+    const eyeEnvironmentMap = typeof homeProfile.eyeEnvironmentMap === "boolean"
+        ? homeProfile.eyeEnvironmentMap : eyeDeviceClass === "desktop";
 
     const canvas = document.getElementById("roboticEyeCanvas");
     if (!canvas) {
@@ -46,8 +58,8 @@ import { RoomEnvironment } from
         renderer = new THREE.WebGLRenderer({
             canvas,
             alpha: true,
-            antialias: true,
-            powerPreference: "high-performance"
+            antialias: eyeAntialias,
+            powerPreference: eyePowerPreference
         });
     } catch (error) {
         console.error("[KNOWME Eye] WebGL renderer could not initialize:", error);
@@ -56,7 +68,7 @@ import { RoomEnvironment } from
         return;
     }
 
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.6));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, eyePixelRatio));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.12;
@@ -76,14 +88,16 @@ camera.lookAt(0, 0, 0);
     // metallic and glass-like PBR materials, similar to a model viewer HDRI.
     let pmremGenerator;
     let environmentTarget;
-    try {
-        pmremGenerator = new THREE.PMREMGenerator(renderer);
-        const room = new RoomEnvironment();
-        environmentTarget = pmremGenerator.fromScene(room, 0.04);
-        scene.environment = environmentTarget.texture;
-        room.dispose();
-    } catch (error) {
-        console.warn("[KNOWME Eye] Studio environment setup failed; using direct lights.", error);
+    if (eyeEnvironmentMap) {
+        try {
+            pmremGenerator = new THREE.PMREMGenerator(renderer);
+            const room = new RoomEnvironment();
+            environmentTarget = pmremGenerator.fromScene(room, 0.04);
+            scene.environment = environmentTarget.texture;
+            room.dispose();
+        } catch (error) {
+            console.warn("[KNOWME Eye] Studio environment setup failed; using direct lights.", error);
+        }
     }
 
     scene.add(new THREE.HemisphereLight(0xdbe5ff, 0x15131c, 1.55));
@@ -160,209 +174,215 @@ scene.add(blueRim);
     const loader = new GLTFLoader();
     setStatus("LOADING ROBOTIC EYE");
 
-    loader.load(
-        modelUrl,
-        (gltf) => {
-            if (disposed) return;
-            try {
-            const model = gltf.scene;
-            loadedModel = model;
-            model.updateMatrixWorld(true);
+    let modelLoadStarted = false;
+    const startModelLoad = () => {
+        if (modelLoadStarted || disposed) return;
+        modelLoadStarted = true;
+        loader.load(
+            modelUrl,
+            (gltf) => {
+                if (disposed) return;
+                try {
+                const model = gltf.scene;
+                loadedModel = model;
+                model.updateMatrixWorld(true);
 
-            const bounds = new THREE.Box3().setFromObject(model);
-            if (bounds.isEmpty()) {
-                canvas.setAttribute("aria-busy", "false");
-                setStatus("MODEL HAS NO VISIBLE MESH", true);
-                console.error("[KNOWME Eye] The GLB loaded but contains no measurable geometry.");
-                return;
+                const bounds = new THREE.Box3().setFromObject(model);
+                if (bounds.isEmpty()) {
+                    canvas.setAttribute("aria-busy", "false");
+                    setStatus("MODEL HAS NO VISIBLE MESH", true);
+                    console.error("[KNOWME Eye] The GLB loaded but contains no measurable geometry.");
+                    return;
+                }
+
+                const size = bounds.getSize(new THREE.Vector3());
+                const center = bounds.getCenter(new THREE.Vector3());
+                const maxDimension = Math.max(size.x, size.y, size.z);
+                if (!Number.isFinite(maxDimension) || maxDimension <= 0) {
+                    canvas.setAttribute("aria-busy", "false");
+                    setStatus("INVALID MODEL DIMENSIONS", true);
+                    return;
+                }
+
+                // The Sketchfab GLB has a small root transform. Normalize its
+                // overall size without changing its internal mesh/material setup.
+                model.position.sub(center);
+                const targetSize = 2.65;
+                const normalizationScale = targetSize / maxDimension;
+                model.scale.multiplyScalar(normalizationScale);
+                modelPivot.add(model);
+                model.updateMatrixWorld(true);
+
+                // Add the core model before optional LED/material polish.
+                // A cosmetic material issue must never leave the entire eye invisible.
+                try {
+    model.traverse((object) => {
+
+        if (!object.isMesh) return;
+
+        object.frustumCulled = true;
+        object.castShadow = false;
+        object.receiveShadow = false;
+
+        const materials = Array.isArray(object.material)
+            ? object.material
+            : [object.material];
+
+        for (const material of materials) {
+
+            if (!material) continue;
+
+            if ("envMapIntensity" in material) {
+                material.envMapIntensity =
+                    material.metalness > 0.35 ? 1.35 : 1.0;
             }
 
-            const size = bounds.getSize(new THREE.Vector3());
-            const center = bounds.getCenter(new THREE.Vector3());
-            const maxDimension = Math.max(size.x, size.y, size.z);
-            if (!Number.isFinite(maxDimension) || maxDimension <= 0) {
-                canvas.setAttribute("aria-busy", "false");
-                setStatus("INVALID MODEL DIMENSIONS", true);
-                return;
-            }
-
-            // The Sketchfab GLB has a small root transform. Normalize its
-            // overall size without changing its internal mesh/material setup.
-            model.position.sub(center);
-            const targetSize = 2.65;
-            const normalizationScale = targetSize / maxDimension;
-            model.scale.multiplyScalar(normalizationScale);
-            modelPivot.add(model);
-            model.updateMatrixWorld(true);
-
-            // Add the core model before optional LED/material polish.
-            // A cosmetic material issue must never leave the entire eye invisible.
-            try {
-model.traverse((object) => {
-
-    if (!object.isMesh) return;
-
-    object.frustumCulled = true;
-    object.castShadow = false;
-    object.receiveShadow = false;
-
-    const materials = Array.isArray(object.material)
-        ? object.material
-        : [object.material];
-
-    for (const material of materials) {
-
-        if (!material) continue;
-
-        if ("envMapIntensity" in material) {
-            material.envMapIntensity =
-                material.metalness > 0.35 ? 1.35 : 1.0;
+            material.needsUpdate = true;
         }
 
-        material.needsUpdate = true;
-    }
+    });
+    // =====================================================
+    // RESTORE ORIGINAL RED LED TEXTURE
+    // =====================================================
 
-});
-// =====================================================
-// RESTORE ORIGINAL RED LED TEXTURE
-// =====================================================
+    // =====================================================
+    // FIND AND RESTORE ORIGINAL RED LED MESH
+    // =====================================================
 
-// =====================================================
-// FIND AND RESTORE ORIGINAL RED LED MESH
-// =====================================================
-
-const ledMeshes = [];
-
-model.traverse((object) => {
-
-    if (!object.isMesh) return;
-
-    const materials = Array.isArray(object.material)
-        ? object.material
-        : [object.material];
-
-    // Find the original LED material instead of relying
-    // on an exact mesh name.
-    const ledMaterial = materials.find(
-        material =>
-            material &&
-            String(material.name || "").trim().toLowerCase() === "light"
-    );
-
-    if (!ledMaterial) return;
-
-    ledMeshes.push(object);
-
-    object.visible = true;
-    object.frustumCulled = false;
-
-    if (ledMaterial.emissiveMap) {
-
-    // Preserve original embedded red LED texture.
-    ledMaterial.emissiveMap.colorSpace =
-        THREE.SRGBColorSpace;
-
-    ledMaterial.emissiveMap.needsUpdate = true;
-
-} else {
-
-    console.error(
-        "[KNOWME Eye] Light material has no emissive texture."
-    );
-
-}
-
-if (ledMaterial.emissive) {
-    ledMaterial.emissive.setRGB(1, 1, 1);
-    ledMaterial.emissiveIntensity = 2.5;
-    ledMaterial.toneMapped = false;
-    // Draw LED geometry above the dark lens geometry.
-    ledMaterial.depthTest = false;
-    ledMaterial.depthWrite = false;
-    ledMaterial.needsUpdate = true;
-}
-object.renderOrder = 100;
-
-
-});
-
-if (ledMeshes.length > 0) {
-
-    console.info(
-        "[KNOWME Eye] Original LED meshes restored:",
-        ledMeshes.map(mesh => ({
-            name: mesh.name,
-            material: "Light",
-            textureLoaded: !!ledMeshes.length
-        }))
-    );
-
-} else {
-
-    console.error(
-        "[KNOWME Eye] No mesh using the Light material was found."
-    );
+    const ledMeshes = [];
 
     model.traverse((object) => {
 
         if (!object.isMesh) return;
 
-        console.log(
-            "[KNOWME Eye] Available mesh:",
-            object.name,
-            Array.isArray(object.material)
-                ? object.material.map(m => m?.name)
-                : object.material?.name
+        const materials = Array.isArray(object.material)
+            ? object.material
+            : [object.material];
+
+        // Find the original LED material instead of relying
+        // on an exact mesh name.
+        const ledMaterial = materials.find(
+            material =>
+                material &&
+                String(material.name || "").trim().toLowerCase() === "light"
         );
+
+        if (!ledMaterial) return;
+
+        ledMeshes.push(object);
+
+        object.visible = true;
+        object.frustumCulled = false;
+
+        if (ledMaterial.emissiveMap) {
+
+        // Preserve original embedded red LED texture.
+        ledMaterial.emissiveMap.colorSpace =
+            THREE.SRGBColorSpace;
+
+        ledMaterial.emissiveMap.needsUpdate = true;
+
+    } else {
+
+        console.error(
+            "[KNOWME Eye] Light material has no emissive texture."
+        );
+
+    }
+
+    if (ledMaterial.emissive) {
+        ledMaterial.emissive.setRGB(1, 1, 1);
+        ledMaterial.emissiveIntensity = 2.5;
+        ledMaterial.toneMapped = false;
+        // Draw LED geometry above the dark lens geometry.
+        ledMaterial.depthTest = false;
+        ledMaterial.depthWrite = false;
+        ledMaterial.needsUpdate = true;
+    }
+    object.renderOrder = 100;
+
 
     });
 
-}
+    if (ledMeshes.length > 0) {
 
-            } catch (materialError) {
-                console.warn("[KNOWME Eye] Optional LED/material enhancement failed; showing the base model.", materialError);
-            }
+        console.info(
+            "[KNOWME Eye] Original LED meshes restored:",
+            ledMeshes.map(mesh => ({
+                name: mesh.name,
+                material: "Light",
+                textureLoaded: !!ledMeshes.length
+            }))
+        );
 
-            model.updateMatrixWorld(true);
-            const normalizedBounds = new THREE.Box3().setFromObject(model);
-            const normalizedSphere = normalizedBounds.getBoundingSphere(new THREE.Sphere());
-            buildDeformationTargets(model);
-            modelReady = true;
-            modelRadius = Number.isFinite(normalizedSphere.radius) && normalizedSphere.radius > 0
-                ? normalizedSphere.radius
-                : targetSize * 0.5;
-            fitCamera();
-            canvas.setAttribute("aria-busy", "false");
-            setStatus("KNOWME · VISUAL INTELLIGENCE");
-            renderOnce();
-            startRendering();
-            console.info("[KNOWME Eye] GLB loaded successfully.", {
-                url: modelUrl,
-                meshes: countMeshes(model),
-                materials: countMaterials(model),
-                sourceDimensions: size.toArray(),
-                normalizationScale,
-                normalizedRadius: modelRadius
-            });
-            } catch (error) {
+    } else {
+
+        console.error(
+            "[KNOWME Eye] No mesh using the Light material was found."
+        );
+
+        model.traverse((object) => {
+
+            if (!object.isMesh) return;
+
+            console.log(
+                "[KNOWME Eye] Available mesh:",
+                object.name,
+                Array.isArray(object.material)
+                    ? object.material.map(m => m?.name)
+                    : object.material?.name
+            );
+
+        });
+
+    }
+
+                } catch (materialError) {
+                    console.warn("[KNOWME Eye] Optional LED/material enhancement failed; showing the base model.", materialError);
+                }
+
+                model.updateMatrixWorld(true);
+                const normalizedBounds = new THREE.Box3().setFromObject(model);
+                const normalizedSphere = normalizedBounds.getBoundingSphere(new THREE.Sphere());
+                buildDeformationTargets(model);
+                modelReady = true;
+                modelRadius = Number.isFinite(normalizedSphere.radius) && normalizedSphere.radius > 0
+                    ? normalizedSphere.radius
+                    : targetSize * 0.5;
+                fitCamera();
                 canvas.setAttribute("aria-busy", "false");
-                setStatus("3D MODEL INITIALIZATION FAILED", true);
-                console.error("[KNOWME Eye] Model initialization failed:", error);
+                setStatus("KNOWME · VISUAL INTELLIGENCE");
+                renderOnce();
+                startRendering();
+                console.info("[KNOWME Eye] GLB loaded successfully.", {
+                    url: modelUrl,
+                    meshes: countMeshes(model),
+                    materials: countMaterials(model),
+                    sourceDimensions: size.toArray(),
+                    normalizationScale,
+                    normalizedRadius: modelRadius
+                });
+                } catch (error) {
+                    canvas.setAttribute("aria-busy", "false");
+                    setStatus("3D MODEL INITIALIZATION FAILED", true);
+                    console.error("[KNOWME Eye] Model initialization failed:", error);
+                }
+            },
+            (event) => {
+                if (event.total > 0) {
+                    const percent = Math.round((event.loaded / event.total) * 100);
+                    setStatus(`LOADING ROBOTIC EYE · ${percent}%`);
+                }
+            },
+            (error) => {
+                if (disposed) return;
+                canvas.setAttribute("aria-busy", "false");
+                setStatus("3D MODEL COULD NOT LOAD", true);
+                console.error("[KNOWME Eye] GLB load failed. Check the URL and Network tab:", modelUrl, error);
             }
-        },
-        (event) => {
-            if (event.total > 0) {
-                const percent = Math.round((event.loaded / event.total) * 100);
-                setStatus(`LOADING ROBOTIC EYE · ${percent}%`);
-            }
-        },
-        (error) => {
-            if (disposed) return;
-            canvas.setAttribute("aria-busy", "false");
-            setStatus("3D MODEL COULD NOT LOAD", true);
-            console.error("[KNOWME Eye] GLB load failed. Check the URL and Network tab:", modelUrl, error);
-        }
-    );
+        );
+
+    };
 
     function countMeshes(root) {
         let count = 0;
@@ -650,10 +670,21 @@ if (ledMeshes.length > 0) {
     });
 
 
+    let lastMeasuredRenderTime = 0;
+    function renderWithMetrics(frameTimeMs = 1000 / 60) {
+        if (disposed || !renderer || !scene || !camera) return;
+        const startedAt = performance.now();
+        renderer.render(scene, camera);
+        const renderTimeMs = performance.now() - startedAt;
+        window.KnowmePerformance?.sample(
+            renderer, scene, frameTimeMs, renderTimeMs,
+            homeProfile.quality || "adaptive"
+        );
+        lastMeasuredRenderTime = renderTimeMs;
+    }
+
     function renderOnce() {
-        if (!disposed && isPageVisible && isIntersecting) {
-            renderer.render(scene, camera);
-        }
+        if (!disposed && isPageVisible && isIntersecting) renderWithMetrics();
     }
 
     let previousAnimationTime = 0;
@@ -676,7 +707,7 @@ if (ledMeshes.length > 0) {
             updateLocalDeformation(deltaSeconds);
         }
 
-        renderer.render(scene, camera);
+        renderWithMetrics(deltaSeconds * 1000);
         animationFrame = requestAnimationFrame(animate);
     }
 
@@ -698,6 +729,7 @@ if (ledMeshes.length > 0) {
         intersectionObserver = new IntersectionObserver(([entry]) => {
             isIntersecting = Boolean(entry?.isIntersecting);
             if (isIntersecting) {
+                startModelLoad();
                 renderOnce();
                 startRendering();
             } else {
@@ -707,6 +739,7 @@ if (ledMeshes.length > 0) {
         intersectionObserver.observe(stage);
     } else {
         isIntersecting = true;
+        startModelLoad();
     }
 
     document.addEventListener("visibilitychange", () => {
@@ -751,6 +784,7 @@ if (ledMeshes.length > 0) {
         if (!event.persisted || disposed) return;
         isPageVisible = !document.hidden;
         isIntersecting = true;
+        startModelLoad();
         resize();
         renderOnce();
         startRendering();

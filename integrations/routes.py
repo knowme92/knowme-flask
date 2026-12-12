@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
-from functools import wraps
 from html import escape as html_escape
 from pathlib import Path, PurePosixPath
 import base64
@@ -25,14 +24,13 @@ import zipfile
 
 from flask import Response, abort, current_app, flash, g, jsonify, redirect, render_template, render_template_string, request, send_file, session, url_for
 from sqlalchemy import func, select, update
-from sqlalchemy.exc import SQLAlchemyError
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 from cryptography.fernet import Fernet, InvalidToken
 
 from database import SessionLocal
 from models import ProjectRequest
 
-from .claims import ClaimError, consume_login_link, consume_project_claim, issue_login_link, send_project_claim_invitation
+from .claims import ClaimError, consume_project_claim, issue_login_link, send_project_claim_invitation
 from .config import settings
 from .email_service import EmailDeliveryUnavailable
 from .models import (
@@ -350,7 +348,6 @@ def _safe_extract_sketchfab_archive(archive_bytes: bytes, target_dir: Path) -> t
     entry = entries[0]
 
     def validate_gltf_document(document: dict, base_path: PurePosixPath) -> None:
-        references = []
         for group in (document.get("buffers", []), document.get("images", [])):
             if isinstance(group, list):
                 for record in group:
@@ -818,7 +815,7 @@ def _deploy_cloudflare_worker(project_id: int, draft: AgentWebsiteDraft) -> tupl
         for digest in bucket:
             if digest not in by_hash:
                 raise RuntimeError("Cloudflare requested an unknown website asset")
-            _asset_path, asset_bytes = by_hash[digest]
+            _, asset_bytes = by_hash[digest]
             # Cloudflare's static asset endpoint expects one multipart field per
             # manifest hash; each value is base64 when base64=true is specified.
             upload_parts.append((digest, "text/plain; charset=utf-8", None, base64.b64encode(asset_bytes)))
@@ -987,6 +984,12 @@ def _agent_provider_key(client_name: str, client_id: str = "", client_id_url: st
     return "other"
 
 
+def _canonical_agent_model_id(model_id: str) -> str:
+    aliases = current_app.config.get("KNOWME_AGENT_MODEL_ALIASES", {})
+    value = str(model_id or "").strip()
+    return aliases.get(value, value) if isinstance(aliases, dict) else value
+
+
 def _profile_payload(row: InternalAgentProfile) -> dict:
     return {
         "id": row.id,
@@ -994,7 +997,7 @@ def _profile_payload(row: InternalAgentProfile) -> dict:
         "description": row.description,
         "role": row.role,
         "instructions": row.instructions,
-        "model_id": row.model_id,
+        "model_id": _canonical_agent_model_id(row.model_id),
         "default_language": row.default_language,
         "temperature": row.temperature,
         "max_output_tokens": row.max_output_tokens,
@@ -1038,7 +1041,7 @@ def _parse_internal_profile_input(data: dict, identity_id: str) -> dict:
     if _boolean_input(data.get("memory_reset"), False):
         memory_text = ""
         memory_enabled = False
-    model_id = str(data.get("model_id", "")).strip()
+    model_id = _canonical_agent_model_id(data.get("model_id", ""))
     language = str(data.get("default_language", "en")).strip().lower()
     role_fallback = {
         "en": "Website development assistant",

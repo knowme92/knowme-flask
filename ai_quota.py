@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import hashlib
+import importlib
 import hmac
 import math
 import os
@@ -10,7 +10,7 @@ import re
 import uuid
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta, timezone
-from typing import Callable
+from typing import Callable, Protocol, cast
 
 from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert as postgresql_insert
@@ -42,6 +42,8 @@ def _positive_int(name: str, default: int) -> int:
 class AIQuotaLimits:
     visitor_daily_requests: int = 20
     visitor_daily_tokens: int = 150_000
+    # Retained for deployment-config compatibility; daily IP totals are
+    # pseudonymous observations and never deny a shared network's requests.
     ip_daily_requests: int = 200
     ip_daily_tokens: int = 500_000
     global_daily_requests: int = 10_000
@@ -51,6 +53,7 @@ class AIQuotaLimits:
     max_output_tokens: int = 2_048
     max_total_tokens_per_request: int = 42_048
     max_concurrent_requests: int = 20
+    max_concurrent_requests_per_visitor: int = 2
     reservation_ttl_seconds: int = 180
 
     @classmethod
@@ -67,6 +70,9 @@ class AIQuotaLimits:
             max_output_tokens=_positive_int("AI_MAX_OUTPUT_TOKENS", 2_048),
             max_total_tokens_per_request=_positive_int("AI_MAX_TOTAL_TOKENS_PER_REQUEST", 42_048),
             max_concurrent_requests=_positive_int("AI_MAX_CONCURRENT_REQUESTS", 20),
+            max_concurrent_requests_per_visitor=_positive_int(
+                "AI_MAX_CONCURRENT_REQUESTS_PER_VISITOR", 2,
+            ),
             reservation_ttl_seconds=_positive_int("AI_QUOTA_RESERVATION_TTL_SECONDS", 180),
         )
 
@@ -124,11 +130,11 @@ class ContextTooLarge(ValueError):
 
 
 _TOKEN_PART_RE = re.compile(
-    r"https?://[^\s]+|www\.[^\s]+|[\w]+|[^\w\s]",
+    r"https?://\S+|www\.\S+|\w+|[^\w\s]",
     re.UNICODE | re.IGNORECASE,
 )
 _CODE_HINT_RE = re.compile(
-    r"\x60{3}|(?:\b(?:def|class|function|const|let|var|return|import|from)\b)|"
+    r"\x60{3}|\b(?:def|class|function|const|let|var|return|import|from)\b|"
     r"[{}();=<>\[\]]",
     re.IGNORECASE,
 )
@@ -145,10 +151,14 @@ _TIKTOKEN_MODELS = (
     "o1-mini",
     "o3-mini",
 )
-_TOKENIZER_CACHE: dict[str, object | None] = {}
+class _TokenEncoder(Protocol):
+    def encode(self, text: str) -> list[int]: ...
 
 
-def _supported_tiktoken_encoder(model: str | None):
+_TOKENIZER_CACHE: dict[str, _TokenEncoder | None] = {}
+
+
+def _supported_tiktoken_encoder(model: str | None) -> _TokenEncoder | None:
     """Return an installed, known-compatible OpenAI tokenizer, without network IO."""
     if not model or model.strip().lower() in {"openrouter/free", "openrouter/auto", "auto"}:
         return None
@@ -161,8 +171,8 @@ def _supported_tiktoken_encoder(model: str | None):
     if normalized in _TOKENIZER_CACHE:
         return _TOKENIZER_CACHE[normalized]
     try:
-        import tiktoken
-        encoder = tiktoken.encoding_for_model(model_name)
+        tiktoken = importlib.import_module("tiktoken")
+        encoder = cast(_TokenEncoder, tiktoken.encoding_for_model(model_name))
     except (ImportError, KeyError, ValueError):
         encoder = None
     _TOKENIZER_CACHE[normalized] = encoder
@@ -232,6 +242,63 @@ def estimate_input_tokens(
     content_tokens = sum(_heuristic_content_tokens(item["content"]) for item in messages)
     raw = content_tokens + (8 * len(messages))
     return TokenEstimate(math.ceil(raw * 1.20), "multilingual-heuristic", False, 1.20)
+
+
+def estimate_request_reservation(
+    input_tokens: int,
+    model_output_cap: int,
+    request_mode: str,
+    task_mode: str = "auto",
+    current_site_bytes: int = 0,
+    historical_completion_tokens: int | None = None,
+) -> int:
+    """Estimate a bounded reservation without treating max_tokens as expected use.
+
+    The caller supplies the selected model's output ceiling. Mode, edit scope,
+    current draft size, and recent successful completions shape the expected
+    output estimate; provider-reported usage replaces it at settlement.
+    """
+    input_tokens = max(0, int(input_tokens))
+    output_cap = max(0, int(model_output_cap))
+    site_bytes = max(0, min(int(current_site_bytes), 160_000))
+    if output_cap == 0:
+        return input_tokens
+
+    if request_mode == "chat" or task_mode == "chat":
+        base_output = 900
+        input_factor = 0.10
+        site_factor = 0.0
+    elif task_mode == "css":
+        base_output = 6_000
+        input_factor = 0.16
+        site_factor = 1 / 4
+    elif task_mode == "edit":
+        base_output = 10_000
+        input_factor = 0.16
+        site_factor = 1 / 3
+    else:
+        base_output = 12_000
+        input_factor = 0.16
+        site_factor = 1 / 3
+
+    candidates = [
+        base_output,
+        math.ceil(input_tokens * input_factor),
+        math.ceil(site_bytes * site_factor),
+    ]
+    if historical_completion_tokens is not None:
+        try:
+            historical = max(0, int(historical_completion_tokens))
+        except (TypeError, ValueError, OverflowError):
+            historical = None
+        # General visitor history is not tagged by task type. Let it raise an
+        # estimate, but cap its influence so an earlier large build does not
+        # make ordinary chat unexpectedly expensive.
+        if historical is not None:
+            candidates.append(min(math.ceil(historical * 1.20), base_output * 2))
+
+    completion_estimate = min(output_cap, math.ceil(max(candidates) * 1.15))
+    return input_tokens + completion_estimate
 
 
 def build_chat_context(
@@ -322,7 +389,32 @@ class AIQuotaManager:
 
     def hash_identity(self, kind: str, value: str) -> str:
         payload = f"knowme-ai:{kind}:{value}".encode("utf-8")
-        return hmac.new(self.hmac_secret, payload, hashlib.sha256).hexdigest()
+        return hmac.new(self.hmac_secret, payload, "sha256").hexdigest()
+
+    def recent_completion_average_tokens(self, visitor_id: str, sample_size: int = 5) -> int | None:
+        """Read a small, content-free sample of recent successful visitor usage."""
+        if not visitor_id:
+            return None
+        visitor_hash = self.hash_identity("visitor", visitor_id)
+        try:
+            with self.session_factory() as session:
+                values = session.scalars(
+                    select(AIUsageRequest.completion_tokens)
+                    .where(
+                        AIUsageRequest.visitor_hash == visitor_hash,
+                        AIUsageRequest.status == "success",
+                        AIUsageRequest.completion_tokens.is_not(None),
+                    )
+                    .order_by(AIUsageRequest.created_at.desc())
+                    .limit(max(1, min(int(sample_size), 10)))
+                ).all()
+        except SQLAlchemyError:
+            # Historical sampling is an optimization hint. The authoritative
+            # reservation still fails closed if its transaction cannot commit.
+            return None
+        if not values:
+            return None
+        return max(0, math.ceil(sum(int(value) for value in values) / len(values)))
 
     @staticmethod
     def _db_insert(session, model, values: dict):
@@ -373,6 +465,7 @@ class AIQuotaManager:
     def _ensure_buckets(self, session, quota_date: date, visitor_hash: str, ip_hash: str) -> None:
         keys = [
             self._bucket_values("concurrency", CONCURRENCY_DATE),
+            self._bucket_values("visitor_gate", CONCURRENCY_DATE, visitor_hash),
             self._bucket_values("global", quota_date),
             self._bucket_values("visitor", quota_date, visitor_hash),
             self._bucket_values("ip", quota_date, ip_hash),
@@ -454,22 +547,51 @@ class AIQuotaManager:
             )
             if result.rowcount != 1:
                 raise QuotaStorageUnavailable("Concurrency reservation could not be recovered")
+            result = session.execute(
+                update(AIQuotaBucket)
+                .where(
+                    AIQuotaBucket.scope == "visitor_gate",
+                    AIQuotaBucket.quota_date == CONCURRENCY_DATE,
+                    AIQuotaBucket.subject_hash == usage.visitor_hash,
+                    AIQuotaBucket.current_concurrent > 0,
+                )
+                .values(current_concurrent=AIQuotaBucket.current_concurrent - 1)
+            )
+            # Pre-deployment reservations have no visitor_gate row/count. Their
+            # global concurrency lease remains authoritative during rollout.
             usage.status = "expired_unknown"
             usage.completed_at = now
 
-    def reserve(self, visitor_id: str, client_ip: str, expected_tokens: int) -> Reservation:
+    def reserve(
+        self,
+        visitor_id: str,
+        client_ip: str,
+        expected_tokens: int,
+        request_id: str | None = None,
+    ) -> Reservation:
         now = _as_utc(self.clock())
         quota_date = now.date()
         visitor_hash = self.hash_identity("visitor", visitor_id)
         ip_hash = self.hash_identity("ip", client_ip)
-        request_id = str(uuid.uuid4())
+        if request_id is None:
+            request_id = str(uuid.uuid4())
+        else:
+            try:
+                request_id = str(uuid.UUID(str(request_id)))
+            except (AttributeError, TypeError, ValueError):
+                raise ValueError("request_id must be a UUID") from None
         retry_after = seconds_until_utc_reset(now)
-        failure: tuple[str, str, int] | None = None
 
         try:
             with self.session_factory() as session, session.begin():
                 self._ensure_buckets(session, quota_date, visitor_hash, ip_hash)
                 self._reap_expired_reservations(session, now)
+
+                # Reuse the existing primary key as a durable idempotency token.
+                # The serialized concurrency bucket makes this check atomic for
+                # simultaneous requests without adding a table or schema column.
+                if session.get(AIUsageRequest, request_id) is not None:
+                    raise QuotaRejected("AI_DUPLICATE_REQUEST", 0, "idempotency")
 
                 result = session.execute(
                     update(AIQuotaBucket)
@@ -482,8 +604,20 @@ class AIQuotaManager:
                     .values(current_concurrent=AIQuotaBucket.current_concurrent + 1)
                 )
                 if result.rowcount != 1:
-                    failure = ("AI_QUOTA_TEMPORARY_FAILURE", 5, "concurrency")
-                    raise QuotaRejected(*failure)
+                    raise QuotaRejected("AI_QUOTA_TEMPORARY_FAILURE", 5, "concurrency")
+
+                result = session.execute(
+                    update(AIQuotaBucket)
+                    .where(
+                        AIQuotaBucket.scope == "visitor_gate",
+                        AIQuotaBucket.quota_date == CONCURRENCY_DATE,
+                        AIQuotaBucket.subject_hash == visitor_hash,
+                        AIQuotaBucket.current_concurrent < self.limits.max_concurrent_requests_per_visitor,
+                    )
+                    .values(current_concurrent=AIQuotaBucket.current_concurrent + 1)
+                )
+                if result.rowcount != 1:
+                    raise QuotaRejected("AI_VISITOR_CONCURRENCY_LIMITED", 5, "visitor_gate")
 
                 scopes = [
                     (
@@ -492,11 +626,10 @@ class AIQuotaManager:
                     ),
                     (
                         "visitor", visitor_hash, self.limits.visitor_daily_requests,
-                        self.limits.visitor_daily_tokens, "AI_VISITOR_DAILY_QUOTA_EXCEEDED",
-                    ),
-                    (
-                        "ip", ip_hash, self.limits.ip_daily_requests,
-                        self.limits.ip_daily_tokens, "AI_IP_DAILY_QUOTA_EXCEEDED",
+                        self.limits.visitor_daily_tokens,
+                        "AI_ACCOUNT_DAILY_QUOTA_EXCEEDED"
+                        if str(visitor_id).startswith("account:")
+                        else "AI_VISITOR_DAILY_QUOTA_EXCEEDED",
                     ),
                 ]
                 for scope, subject_hash, request_limit, token_limit, error_code in scopes:
@@ -515,8 +648,24 @@ class AIQuotaManager:
                         )
                     )
                     if result.rowcount != 1:
-                        failure = (error_code, retry_after, scope)
-                        raise QuotaRejected(*failure)
+                        raise QuotaRejected(error_code, retry_after, scope)
+
+                # Keep pseudonymous IP totals for abuse monitoring and reports,
+                # but do not make a shared network's daily total a user quota.
+                result = session.execute(
+                    update(AIQuotaBucket)
+                    .where(
+                        AIQuotaBucket.scope == "ip",
+                        AIQuotaBucket.quota_date == quota_date,
+                        AIQuotaBucket.subject_hash == ip_hash,
+                    )
+                    .values(
+                        request_count=AIQuotaBucket.request_count + 1,
+                        reserved_tokens=AIQuotaBucket.reserved_tokens + expected_tokens,
+                    )
+                )
+                if result.rowcount != 1:
+                    raise QuotaStorageUnavailable("IP usage observation could not be recorded")
 
                 session.add(AIUsageRequest(
                     request_id=request_id,
@@ -531,9 +680,10 @@ class AIQuotaManager:
 
             return Reservation(request_id, quota_date, visitor_hash, ip_hash, expected_tokens)
         except QuotaRejected as rejected:
-            self._record_exhaustion(
-                quota_date, visitor_hash, ip_hash, rejected.error_code, rejected.scope, now,
-            )
+            if rejected.scope != "idempotency":
+                self._record_exhaustion(
+                    quota_date, visitor_hash, ip_hash, rejected.error_code, rejected.scope, now,
+                )
             raise
         except SQLAlchemyError as error:
             raise QuotaStorageUnavailable(type(error).__name__) from None
@@ -552,6 +702,105 @@ class AIQuotaManager:
         if result.rowcount != 1:
             raise QuotaStorageUnavailable("Concurrency reservation is inconsistent")
 
+    @staticmethod
+    def _release_visitor_concurrency(session, visitor_hash: str) -> None:
+        session.execute(
+            update(AIQuotaBucket)
+            .where(
+                AIQuotaBucket.scope == "visitor_gate",
+                AIQuotaBucket.quota_date == CONCURRENCY_DATE,
+                AIQuotaBucket.subject_hash == visitor_hash,
+                AIQuotaBucket.current_concurrent > 0,
+            )
+            .values(current_concurrent=AIQuotaBucket.current_concurrent - 1)
+        )
+        # Old requests created before visitor_gate was introduced are released
+        # by the global gate and may have no visitor-specific slot to decrement.
+
+    def extend_reservation(
+        self,
+        request_id: str,
+        additional_tokens: int,
+        visitor_error_code: str = "AI_VISITOR_DAILY_QUOTA_EXCEEDED",
+    ) -> int:
+        """Atomically reserve repair-call tokens under the existing task slot.
+
+        Repair calls extend the original task's token reservation without
+        incrementing daily request counts or opening another concurrency slot.
+        """
+        try:
+            additional_tokens = int(additional_tokens)
+        except (TypeError, ValueError, OverflowError):
+            raise ValueError("additional_tokens must be a positive integer") from None
+        if additional_tokens <= 0:
+            raise ValueError("additional_tokens must be a positive integer")
+        if visitor_error_code not in {
+            "AI_VISITOR_DAILY_QUOTA_EXCEEDED",
+            "AI_ACCOUNT_DAILY_QUOTA_EXCEEDED",
+        }:
+            raise ValueError("visitor_error_code is not supported")
+
+        now = _as_utc(self.clock())
+        quota_date = now.date()
+        visitor_hash = ""
+        ip_hash = ""
+        extended_total = 0
+        try:
+            with self.session_factory() as session, session.begin():
+                row = session.scalar(
+                    select(AIUsageRequest)
+                    .where(AIUsageRequest.request_id == request_id)
+                    .with_for_update()
+                )
+                if row is None or row.status != "reserved" or _as_utc(row.reservation_expires_at) <= now:
+                    raise QuotaRejected("AI_QUOTA_TEMPORARY_FAILURE", 5, "reservation")
+
+                quota_date = row.quota_date
+                visitor_hash = row.visitor_hash
+                ip_hash = row.ip_hash
+                for scope, subject_hash, token_limit, error_code in (
+                    ("global", "", self.limits.global_daily_tokens, "AI_GLOBAL_DAILY_QUOTA_EXCEEDED"),
+                    ("visitor", visitor_hash, self.limits.visitor_daily_tokens, visitor_error_code),
+                ):
+                    result = session.execute(
+                        update(AIQuotaBucket)
+                        .where(
+                            AIQuotaBucket.scope == scope,
+                            AIQuotaBucket.quota_date == quota_date,
+                            AIQuotaBucket.subject_hash == subject_hash,
+                            AIQuotaBucket.used_tokens + AIQuotaBucket.reserved_tokens + additional_tokens <= token_limit,
+                        )
+                        .values(reserved_tokens=AIQuotaBucket.reserved_tokens + additional_tokens)
+                    )
+                    if result.rowcount != 1:
+                        raise QuotaRejected(error_code, seconds_until_utc_reset(now), scope)
+
+                ip_update = session.execute(
+                    update(AIQuotaBucket)
+                    .where(
+                        AIQuotaBucket.scope == "ip",
+                        AIQuotaBucket.quota_date == quota_date,
+                        AIQuotaBucket.subject_hash == ip_hash,
+                    )
+                    .values(reserved_tokens=AIQuotaBucket.reserved_tokens + additional_tokens)
+                )
+                if ip_update.rowcount != 1:
+                    raise QuotaStorageUnavailable("IP usage observation could not be extended")
+
+                row.reserved_tokens += additional_tokens
+                row.reservation_expires_at = now + timedelta(seconds=self.limits.reservation_ttl_seconds)
+                extended_total = row.reserved_tokens
+
+            return extended_total
+        except QuotaRejected as rejected:
+            if rejected.scope != "reservation":
+                self._record_exhaustion(
+                    quota_date, visitor_hash, ip_hash, rejected.error_code, rejected.scope, now,
+                )
+            raise
+        except SQLAlchemyError as error:
+            raise QuotaStorageUnavailable(type(error).__name__) from None
+
     def reconcile(
         self,
         request_id: str,
@@ -569,7 +818,16 @@ class AIQuotaManager:
                 if row is None or row.status != "reserved":
                     return
 
-                charged_tokens = row.reserved_tokens if usage is None else usage["total_tokens"]
+                # A reservation is a ceiling, not evidence that an unsuccessful
+                # provider call used every reserved token. Keep unknown failures
+                # at zero token usage; request_count still records the attempt for
+                # abuse protection. Successful responses without provider usage
+                # remain conservatively charged at the reservation amount.
+                charged_tokens = (
+                    usage["total_tokens"]
+                    if usage is not None
+                    else row.reserved_tokens if status == "success" else 0
+                )
                 for scope, subject_hash in (
                     ("global", ""),
                     ("visitor", row.visitor_hash),
@@ -592,6 +850,7 @@ class AIQuotaManager:
                         raise QuotaStorageUnavailable("Quota reservation is inconsistent")
 
                 self._release_concurrency(session)
+                self._release_visitor_concurrency(session, row.visitor_hash)
                 row.status = status if usage is not None or status != "success" else "success_usage_unknown"
                 row.prompt_tokens = None if usage is None else usage["prompt_tokens"]
                 row.completion_tokens = None if usage is None else usage["completion_tokens"]

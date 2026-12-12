@@ -1,4 +1,5 @@
 from datetime import date, datetime, timezone
+import uuid
 
 from sqlalchemy import (
     String,
@@ -9,6 +10,7 @@ from sqlalchemy import (
     Date,
     Integer,
     BigInteger,
+    ForeignKey,
     Index,
     UniqueConstraint,
     CheckConstraint,
@@ -114,6 +116,63 @@ class ProjectRequest(Base):
         default=lambda: datetime.now(timezone.utc),
         nullable=False,
     )
+
+
+class StartProjectDraft(Base):
+    """Owner-isolated, last-known-good Start Project website snapshot."""
+
+    __tablename__ = "start_project_drafts"
+    __table_args__ = (
+        Index("ix_start_project_drafts_owner_updated", "owner_hash", "updated_at"),
+        CheckConstraint("current_revision >= 0", name="ck_start_project_draft_revision_nonnegative"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    # HMAC of a verified account principal or signed guest session ID; never an IP.
+    owner_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    title: Mapped[str] = mapped_column(String(120), nullable=False, default="Untitled website")
+    description: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    project_context: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict, server_default=text("'{}'"))
+    design: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict, server_default=text("'{}'"))
+    project_memory: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict, server_default=text("'{}'"))
+    validation: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict, server_default=text("'{}'"))
+    recovery_components: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict, server_default=text("'{}'"))
+    generation_stage: Mapped[str] = mapped_column(String(24), nullable=False, default="ready", server_default="ready")
+    html: Mapped[str] = mapped_column(Text, nullable=False)
+    css: Mapped[str] = mapped_column(Text, nullable=False)
+    js: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    current_revision: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default=text("0"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+
+
+class StartProjectDraftVersion(Base):
+    """Immutable validated checkpoint used for safe restore and comparison."""
+
+    __tablename__ = "start_project_draft_versions"
+    __table_args__ = (
+        UniqueConstraint("draft_id", "revision", name="uq_start_project_draft_version_revision"),
+        Index("ix_start_project_draft_versions_draft_created", "draft_id", "created_at"),
+        CheckConstraint("revision > 0", name="ck_start_project_draft_version_positive"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    draft_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("start_project_drafts.id", ondelete="CASCADE"), nullable=False
+    )
+    revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    title: Mapped[str] = mapped_column(String(120), nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    project_context: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict, server_default=text("'{}'"))
+    design: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict, server_default=text("'{}'"))
+    project_memory: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict, server_default=text("'{}'"))
+    validation: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict, server_default=text("'{}'"))
+    recovery_components: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict, server_default=text("'{}'"))
+    generation_stage: Mapped[str] = mapped_column(String(24), nullable=False, default="ready", server_default="ready")
+    html: Mapped[str] = mapped_column(Text, nullable=False)
+    css: Mapped[str] = mapped_column(Text, nullable=False)
+    js: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
 
 
 class AIQuotaBucket(Base):

@@ -6,8 +6,6 @@ from datetime import timedelta
 import os
 
 from sqlalchemy import select
-from sqlalchemy.exc import SQLAlchemyError
-
 from database import SessionLocal
 from models import ProjectRequest
 

@@ -31,7 +31,7 @@ from .models import (
     OAuthClient, OAuthRefreshToken,
 )
 from .security import (
-    as_utc, normalize_email, pkce_s256_matches, random_token, safe_client_name,
+    as_utc, pkce_s256_matches, random_token, safe_client_name,
     token_digest, utcnow, valid_scope_list, validate_redirect_uri, redirect_uri_matches,
 )
 from knowme_mcp.tools import MCP_TOOL_CATALOG

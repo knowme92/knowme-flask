@@ -441,6 +441,31 @@
 .start-project-page .sp-ai-live-preview.is-mobile .sp-ai-preview-screen { width: 100%; min-height: 650px; border: 5px solid #25344b; border-radius: 23px; }
 .start-project-page .sp-ai-live-preview.is-mobile .sp-ai-preview-iframe { height: 650px; }
 .start-project-page .sp-ai-live-preview .sp-preview-meta { margin: 10px 4px 2px; color: rgba(178, 198, 226, .55); }
+.start-project-page .sp-ai-draft-history { margin: 12px 4px 0; padding: 10px 12px; border: 1px solid rgba(137, 171, 219, .16); border-radius: 10px; background: rgba(8, 15, 26, .58); }
+.start-project-page .sp-ai-draft-history > summary { color: rgba(208, 226, 249, .84); cursor: pointer; font-size: 11px; font-weight: 700; }
+.start-project-page .sp-ai-draft-history-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
+.start-project-page .sp-ai-draft-history-controls label { display: grid; gap: 5px; color: rgba(178, 198, 226, .68); font-size: 10px; }
+.start-project-page .sp-ai-draft-history-controls select { min-width: 0; padding: 8px 10px; border: 1px solid rgba(137, 171, 219, .2); border-radius: 7px; background: #101a29; color: #edf4ff; font: inherit; }
+.start-project-page .sp-ai-draft-history-actions { display: flex; flex-wrap: wrap; grid-column: 1 / -1; gap: 7px; }
+.start-project-page .sp-ai-draft-history-actions button { padding: 7px 10px; border: 1px solid rgba(137, 171, 219, .2); border-radius: 7px; background: rgba(27, 43, 65, .82); color: #dce9fb; cursor: pointer; font: inherit; font-size: 10px; }
+.start-project-page .sp-ai-draft-history-actions button:disabled { cursor: not-allowed; opacity: .48; }
+.start-project-page .sp-ai-draft-compare,
+.start-project-page .sp-ai-draft-status,
+.start-project-page .sp-ai-preview-review-status { margin: 8px 4px 0; color: rgba(178, 198, 226, .7); font-size: 10px; line-height: 1.55; }
+.start-project-page .sp-ai-draft-status:empty,
+.start-project-page .sp-ai-preview-review-status:empty { display: none; }
+.start-project-page .sp-ai-preview-review-status[data-state="warning"] { color: #ffd18b; }
+.start-project-page .sp-ai-preview-review-status[data-state="error"] { color: #ff9d9d; }
+.start-project-page .sp-ai-draft-history :focus-visible { outline: 2px solid #8bd5ff; outline-offset: 3px; }
+.start-project-page .sp-ai-draft-history-controls select,
+.start-project-page .sp-ai-draft-history-actions button { min-height: 40px; }
+@media (max-width: 700px) {
+    .start-project-page .sp-ai-draft-history-controls select,
+    .start-project-page .sp-ai-draft-history-actions button { min-height: 44px; }
+}
+@media (max-width: 420px) {
+    .start-project-page .sp-ai-draft-history-controls { grid-template-columns: minmax(0, 1fr); }
+}
 
 .start-project-page .sp-ai-blueprint-panel {
     margin-top: 17px;
@@ -6293,4 +6318,137 @@ body.kn-ai-menu-is-open { overflow: hidden; overscroll-behavior: none; }
         transition: none !important;
         transform: none !important;
     }
+}
+
+
+/* Builder touch ergonomics and tablet sizing. These rules refine the existing
+   chat/composer/preview components without changing their DOM or behavior. */
+@media (min-width: 701px) and (max-width: 1024px) {
+    .start-project-page .sp-ai-builder { padding: clamp(18px, 2.6vw, 28px); }
+    .start-project-page .sp-ai-builder-grid { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+    .start-project-page .sp-ai-chat-panel { min-height: 460px; }
+    .start-project-page .sp-ai-messages { min-height: 210px; max-height: 330px; }
+    .start-project-page .sp-ai-preview-screen,
+    .start-project-page .sp-ai-preview-iframe { height: clamp(430px, 52vw, 570px); }
+    .start-project-page .sp-ai-chat-panel button,
+    .start-project-page .sp-ai-composer button,
+    .start-project-page .sp-ai-primary-button { min-height: 42px; }
+}
+
+@media (max-width: 700px) {
+    .start-project-page .sp-ai-builder-heading h2 { font-size: clamp(23px, 6.5vw, 34px); line-height: 1.08; }
+    .start-project-page .sp-ai-builder-heading p { max-width: 58ch; line-height: 1.55; }
+    .start-project-page .sp-ai-model-picker,
+    .start-project-page .sp-ai-model-picker select,
+    .start-project-page .sp-ai-chat-panel .sp-ai-select-control,
+    .start-project-page .sp-ai-chat-panel .sp-ai-select-trigger { width: 100%; max-width: 100%; }
+    .start-project-page .sp-ai-chat-panel { gap: 11px; }
+    .start-project-page .sp-ai-messages { overscroll-behavior: contain; scrollbar-gutter: stable; }
+    .start-project-page .sp-ai-composer textarea { width: 100%; max-width: 100%; font-size: 16px; }
+    .start-project-page .sp-ai-composer-bottom { gap: 8px; }
+    .start-project-page .sp-ai-composer-bottom button,
+    .start-project-page .sp-ai-chat-panel button,
+    .start-project-page .sp-ai-primary-button,
+    .start-project-page .sp-ai-image-button { min-height: 44px; }
+    .start-project-page .sp-ai-blueprint-grid { grid-template-columns: minmax(0, 1fr); }
+    .start-project-page .sp-ai-preview-screen,
+    .start-project-page .sp-ai-preview-iframe { max-width: 100%; }
+}
+
+.start-project-page .sp-preview-route-toolbar {
+    display: grid;
+    gap: 8px;
+    padding: 9px 10px;
+    border-bottom: 1px solid rgba(137, 175, 214, .14);
+    background: rgba(9, 19, 33, .78);
+}
+.start-project-page .sp-preview-route-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+.start-project-page .sp-preview-route-controls button,
+.start-project-page .sp-preview-page-list button {
+    min-height: 36px;
+    padding: 6px 11px;
+    border: 1px solid rgba(128, 176, 222, .22);
+    border-radius: 9px;
+    background: rgba(28, 48, 72, .72);
+    color: #d8e9fa;
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+    transition: border-color .16s ease, background-color .16s ease, color .16s ease;
+}
+.start-project-page .sp-preview-route-controls button:hover:not(:disabled),
+.start-project-page .sp-preview-page-list button:hover {
+    border-color: rgba(132, 197, 245, .62);
+    background: rgba(48, 83, 119, .72);
+}
+.start-project-page .sp-preview-route-controls button:focus-visible,
+.start-project-page .sp-preview-page-list button:focus-visible {
+    outline: 2px solid #9bd7ff;
+    outline-offset: 2px;
+}
+.start-project-page .sp-preview-route-controls button:disabled {
+    opacity: .46;
+    cursor: not-allowed;
+}
+.start-project-page #spPreviewDeletePageButton:not(:disabled) {
+    border-color: rgba(235, 143, 143, .3);
+    color: #ffc2c2;
+}
+.start-project-page .sp-preview-page-manager {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-width: 0;
+}
+.start-project-page .sp-preview-page-manager-label {
+    flex: 0 0 auto;
+    color: #9db5ce;
+    font-size: 11px;
+    font-weight: 750;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+}
+.start-project-page .sp-preview-page-list {
+    display: flex;
+    flex: 1 1 auto;
+    gap: 6px;
+    min-width: 0;
+    margin: 0;
+    padding: 0 2px 3px;
+    overflow-x: auto;
+    list-style: none;
+    scrollbar-width: thin;
+}
+.start-project-page .sp-preview-page-list li { flex: 0 0 auto; }
+.start-project-page .sp-preview-page-list button { display: grid; min-width: 88px; min-height: 42px; gap: 2px; padding: 5px 10px; text-align: left; }
+.start-project-page .sp-preview-page-list button small { color: #91a8c0; font-size: 9px; line-height: 1.2; }
+.start-project-page .sp-preview-page-list button.is-active,
+.start-project-page .sp-preview-page-list button[aria-current="page"] {
+    border-color: rgba(111, 190, 255, .66);
+    background: rgba(44, 112, 173, .28);
+    color: #eaf6ff;
+}
+.start-project-page .sp-preview-route-status {
+    min-height: 0;
+    margin: 0;
+    color: #9db5ce;
+    font-size: 11px;
+    line-height: 1.4;
+}
+.start-project-page .sp-preview-route-status:empty { display: none; }
+@media (max-width: 700px) {
+    .start-project-page .sp-preview-route-toolbar { padding: 8px; }
+    .start-project-page .sp-preview-route-controls button,
+    .start-project-page .sp-preview-page-list button { min-height: 44px; }
+    .start-project-page .sp-preview-page-manager { align-items: flex-start; flex-direction: column; gap: 5px; }
+    .start-project-page .sp-preview-page-list { width: 100%; flex-basis: auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .start-project-page .sp-preview-route-controls button,
+    .start-project-page .sp-preview-page-list button { transition: none; }
 }
