@@ -2739,6 +2739,30 @@ document.querySelectorAll(".admin-delete-form").forEach((form) => {
         };
 
         button.addEventListener("click", () => {
+            if (video.dataset.knPlaybackDisabled === "true") return;
+
+            // The homepage hero has a dedicated lifecycle controller. Route
+            // sound changes through it instead of calling load()/play() here;
+            // two independent controllers caused play/pause AbortError races.
+            if (video.matches(".km-hero-video")) {
+                const controller = video.__knowmeHeroVideoController;
+                if (typeof controller?.toggleSound === "function") {
+                    controller.toggleSound();
+                } else {
+                    const enableSound = video.muted;
+                    video.defaultMuted = !enableSound;
+                    video.muted = !enableSound;
+                    if (enableSound) {
+                        video.removeAttribute("muted");
+                        if (video.volume === 0) video.volume = 1;
+                    } else {
+                        video.setAttribute("muted", "");
+                    }
+                }
+                syncButton();
+                return;
+            }
+
             const enableSound = video.muted;
             if (enableSound) {
                 // A visitor may enable sound before the lazy loader has restored
@@ -2763,18 +2787,21 @@ document.querySelectorAll(".admin-delete-form").forEach((form) => {
                 video.defaultMuted = false;
                 video.removeAttribute("muted");
                 video.muted = false;
+                if (video.volume === 0) video.volume = 1;
                 syncButton();
 
                 let playback;
-                try {
-                    playback = video.play();
-                } catch (error) {
-                    video.muted = true;
-                    video.defaultMuted = true;
-                    video.setAttribute("muted", "");
-                    syncButton();
-                    console.warn("[KNOWME] Video audio playback could not start.", error);
-                    return;
+                if (video.paused && video.dataset.knHeroPlayPending !== "true") {
+                    try {
+                        playback = video.play();
+                    } catch (error) {
+                        video.muted = true;
+                        video.defaultMuted = true;
+                        video.setAttribute("muted", "");
+                        syncButton();
+                        console.warn("[KNOWME] Video audio playback could not start.", error);
+                        return;
+                    }
                 }
                 if (playback && typeof playback.catch === "function") {
                     playback.catch((error) => {
@@ -2803,7 +2830,16 @@ document.querySelectorAll(".admin-delete-form").forEach((form) => {
     }
 
     function initDeferredPageVideos() {
-        const videos = Array.from(document.querySelectorAll("video[data-kn-lazy-video]"));
+        const lazyVideos = Array.from(document.querySelectorAll("video[data-kn-lazy-video]"));
+        document.querySelectorAll("video[data-kn-audio-toggle]").forEach((video) => {
+            const mount = video.closest(".km-hero") || video.parentElement;
+            attachKnowmeVideoSoundToggle(video, mount);
+        });
+
+        // Homepage hero playback is owned by homepage_motion.js. Keeping it out
+        // of this generic controller prevents independent play/pause/visibility
+        // handlers from racing on the same media element.
+        const videos = lazyVideos.filter((video) => !video.matches(".km-hero-video"));
         if (!videos.length) return;
 
         const inView = new WeakMap();
@@ -2869,11 +2905,6 @@ document.querySelectorAll(".admin-delete-form").forEach((form) => {
             const bounds = video.getBoundingClientRect();
             inView.set(video, bounds.bottom >= -100 && bounds.top <= window.innerHeight + 100);
             if (!mediaAllowed) video.pause();
-        });
-
-        document.querySelectorAll("video[data-kn-audio-toggle]").forEach((video) => {
-            const mount = video.closest(".km-hero") || video.parentElement;
-            attachKnowmeVideoSoundToggle(video, mount);
         });
 
         if ("IntersectionObserver" in window) {

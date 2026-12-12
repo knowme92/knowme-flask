@@ -473,54 +473,62 @@ window.addEventListener("pageshow", scheduleDisplayCalibration);
   const $ = (selector, parent = root) => parent.querySelector(selector);
   const $$ = (selector, parent = root) => Array.from(parent.querySelectorAll(selector));
 
-  // The hero background video has its own playback controller. It is deliberately
-  // excluded from the adaptive performance / visibility policy so the main hero
-  // visual cannot be paused by Low, Data Saver, Reduced Motion or scroll state.
+  // The hero background video has its own playback controller. It stays enabled
+  // across graphics tiers, while Data Saver and Reduced Motion still suppress
+  // background motion. Visibility changes only pause playback outside the hero.
   function initAlwaysOnHeroVideo() {
     const video = $('video.km-hero-video');
-    if (!video) return;
+    if (!video || video.dataset.knHeroLifecycleReady === 'true') return;
+    video.dataset.knHeroLifecycleReady = 'true';
+
+    const hero = video.closest('.km-hero') || video;
+    const motionPreference = window.matchMedia?.('(prefers-reduced-motion: reduce)') || null;
+    let mediaAllowed = !dataSaver && !(motionPreference?.matches ?? reducedMotion);
+    const initialBounds = hero.getBoundingClientRect();
+    let heroInView = initialBounds.bottom > 0 && initialBounds.top < window.innerHeight;
+    let heroObserver = null;
+    let playRequestId = 0;
+    let pendingPlayId = null;
+    let autoplayBlocked = false;
+    let unexpectedPauseRetryUsed = false;
+    let recoveryLoads = 0;
+    let resumeFrame = 0;
+    let mediaFailed = false;
+    let destroyed = false;
+    let unlockAutoplay = null;
+
+    const sourceExists = () => Boolean(
+      video.getAttribute('src') || video.querySelector('source[src]') ||
+      video.dataset.src || video.querySelector('source[data-src]')
+    );
 
     const restoreSources = () => {
+      let changed = false;
       const lazyVideoSrc = video.dataset.src || video.dataset.lazySrc;
       if (!video.getAttribute('src') && lazyVideoSrc) {
         video.setAttribute('src', lazyVideoSrc);
+        changed = true;
       }
       video.querySelectorAll('source').forEach((source) => {
         const lazySource = source.dataset.src || source.dataset.lazySrc;
         if (!source.getAttribute('src') && lazySource) {
           source.setAttribute('src', lazySource);
+          changed = true;
         }
       });
+      if (changed) video.load();
     };
 
-    const suspendSources = () => {
-      const directSrc = video.getAttribute('src');
-      if (directSrc && !video.dataset.lazySrc) video.dataset.lazySrc = directSrc;
-      if (directSrc) video.removeAttribute('src');
-      video.querySelectorAll('source[src]').forEach((source) => {
-        if (!source.dataset.lazySrc) source.dataset.lazySrc = source.getAttribute('src');
-        source.removeAttribute('src');
-      });
-      video.preload = 'none';
-      video.setAttribute('preload', 'none');
-      video.load();
+    const setPlaybackDisabled = (disabled) => {
+      hero.classList.toggle('km-hero-video-disabled', disabled);
+      video.dataset.knPlaybackDisabled = String(disabled);
+      const soundToggle = hero.querySelector('.km-video-sound-toggle');
+      if (soundToggle) soundToggle.hidden = disabled;
     };
 
-    const sourceExists = () => Boolean(
-      video.getAttribute('src') || video.querySelector('source[src]') || video.currentSrc ||
-      video.dataset.lazySrc || video.querySelector('source[data-lazy-src]')
+    const shouldPlay = () => Boolean(
+      !destroyed && mediaAllowed && !mediaFailed && !document.hidden && heroInView && video.isConnected
     );
-
-    const heroMediaAllowed = !dataSaver && !reducedMotion && baseQuality !== "low";
-    const initialHeroBounds = video.getBoundingClientRect();
-    let heroInView = initialHeroBounds.bottom >= -120 &&
-      initialHeroBounds.top <= window.innerHeight + 120;
-    let heroObserver = null;
-    let playPending = false;
-    let autoplayBlocked = false;
-    let resumeFrame = 0;
-    let recoveryLoads = 0;
-    let unlockAutoplay = null;
 
     const removeAutoplayUnlockListeners = () => {
       if (!unlockAutoplay) return;
@@ -530,178 +538,295 @@ window.addEventListener("pageshow", scheduleDisplayCalibration);
       unlockAutoplay = null;
     };
 
+    const cancelPendingPlay = () => {
+      // Invalidate the pending Promise first. Calling pause() while the media
+      // element is still paused can reject play() with AbortError even though
+      // there is nothing to pause. Only pause when playback has actually begun.
+      playRequestId += 1;
+      pendingPlayId = null;
+      video.dataset.knHeroPlayPending = 'false';
+      if (video.isConnected && !video.paused) video.pause();
+    };
+
+    const queueResume = (reason) => {
+      if (!shouldPlay() || autoplayBlocked || unexpectedPauseRetryUsed || resumeFrame) return;
+      unexpectedPauseRetryUsed = true;
+      resumeFrame = requestAnimationFrame(() => {
+        resumeFrame = 0;
+        if (shouldPlay() && (video.paused || video.ended)) tryPlay(reason);
+      });
+    };
+
+    const tryPlay = (reason, fromUserGesture = false) => {
+      if (!shouldPlay()) return;
+      if (fromUserGesture) {
+        autoplayBlocked = false;
+        unexpectedPauseRetryUsed = false;
+      }
+      if (autoplayBlocked || pendingPlayId !== null || (!video.paused && !video.ended)) return;
+
+      restoreSources();
+      if (!sourceExists()) {
+        mediaFailed = true;
+        setPlaybackDisabled(true);
+        console.error('[KNOWME Hero Video] No video source is configured.', video);
+        return;
+      }
+
+      video.preload = 'metadata';
+      if (video.error) {
+        const recoverable = video.error.code === 2 || video.error.code === 3;
+        if (recoverable && recoveryLoads < 1) {
+          recoveryLoads += 1;
+          video.load();
+        } else {
+          mediaFailed = true;
+          video.classList.remove('km-video-ready');
+          setPlaybackDisabled(true);
+          console.error('[KNOWME Hero Video] Media resource error.', {
+            source: video.currentSrc || video.querySelector('source[src]')?.src || video.src,
+            mediaError: video.error
+          });
+          return;
+        }
+      }
+      if (video.networkState === HTMLMediaElement.NETWORK_EMPTY) video.load();
+
+      const requestId = ++playRequestId;
+      pendingPlayId = requestId;
+      video.dataset.knHeroPlayPending = 'true';
+      const failCurrentAttempt = (error) => {
+        if (requestId !== playRequestId || !shouldPlay()) return;
+        if (error?.name === 'NotAllowedError') {
+          // Muted autoplay can be denied by browser policy. The capture-phase
+          // gesture handler below retries once the visitor interacts.
+          autoplayBlocked = true;
+          return;
+        }
+        console.warn(`[KNOWME Hero Video] Playback attempt failed (${reason}).`, {
+          source: video.currentSrc || video.querySelector('source[src]')?.src || video.src,
+          readyState: video.readyState,
+          networkState: video.networkState,
+          error
+        });
+      };
+
+      let result;
+      try {
+        result = video.play();
+      } catch (error) {
+        failCurrentAttempt(error);
+        pendingPlayId = null;
+        video.dataset.knHeroPlayPending = 'false';
+        return;
+      }
+
+      if (!result || typeof result.then !== 'function') {
+        pendingPlayId = null;
+        video.dataset.knHeroPlayPending = 'false';
+        return;
+      }
+
+      Promise.resolve(result).then(() => {
+        // A play request may settle after the tab becomes hidden or the hero
+        // leaves the viewport. Do not leave a late-resolving request playing.
+        if (!shouldPlay()) {
+          if (!video.paused) video.pause();
+          return;
+        }
+        if (requestId !== playRequestId) return;
+        autoplayBlocked = false;
+        unexpectedPauseRetryUsed = false;
+        video.classList.add('km-video-ready');
+        setPlaybackDisabled(false);
+        removeAutoplayUnlockListeners();
+      }).catch(failCurrentAttempt).finally(() => {
+        if (pendingPlayId === requestId) {
+          pendingPlayId = null;
+          video.dataset.knHeroPlayPending = 'false';
+        }
+      });
+    };
+
+    const syncPlayback = (reason) => {
+      if (!mediaAllowed || mediaFailed) {
+        video.preload = 'none';
+        cancelPendingPlay();
+        setPlaybackDisabled(true);
+        return;
+      }
+      if (!heroInView || document.hidden || destroyed) {
+        video.preload = 'none';
+        cancelPendingPlay();
+        return;
+      }
+      setPlaybackDisabled(false);
+      restoreSources();
+      video.preload = 'metadata';
+      tryPlay(reason);
+    };
+
+    const onMediaError = () => {
+      const mediaError = video.error;
+      const recoverable = mediaError?.code === 2 || mediaError?.code === 3;
+      if (recoverable && !shouldPlay()) return;
+      if (shouldPlay() && recoverable && recoveryLoads < 1) {
+        recoveryLoads += 1;
+        cancelPendingPlay();
+        restoreSources();
+        video.preload = 'metadata';
+        video.load();
+        return;
+      }
+
+      mediaFailed = true;
+      video.classList.remove('km-video-ready');
+      setPlaybackDisabled(true);
+      cancelPendingPlay();
+      console.error('[KNOWME Hero Video] Media resource error.', {
+        source: video.currentSrc || video.querySelector('source[src]')?.src || video.src,
+        mediaError
+      });
+    };
+
+    const setHeroVisibility = (visible, reason) => {
+      heroInView = visible;
+      syncPlayback(reason);
+    };
+
+    const onReducedMotionChange = (event) => {
+      mediaAllowed = !dataSaver && !event.matches;
+      if (!mediaAllowed) {
+        video.preload = 'none';
+        cancelPendingPlay();
+        setPlaybackDisabled(true);
+        return;
+      }
+      syncPlayback('motion-preference-cleared');
+    };
+
     video.muted = true;
     video.defaultMuted = true;
-    video.volume = 0;
     video.playsInline = true;
     video.loop = true;
-    video.autoplay = heroMediaAllowed;
-    video.preload = heroMediaAllowed ? 'metadata' : 'none';
+    video.autoplay = false;
+    video.preload = 'none';
     video.controls = false;
     video.setAttribute('muted', '');
     video.setAttribute('playsinline', '');
     video.setAttribute('webkit-playsinline', '');
     video.setAttribute('loop', '');
-    if (heroMediaAllowed) video.setAttribute('autoplay', '');
-    else video.removeAttribute('autoplay');
+    video.removeAttribute('autoplay');
 
-    if (!heroMediaAllowed) {
-      video.pause();
-      suspendSources();
-      video.style.display = 'none';
-      video.closest('.km-hero')?.classList.add('km-hero-video-disabled');
-      return;
-    }
-    if (heroInView) restoreSources();
-    else suspendSources();
-
-    if (!sourceExists()) {
-      console.error('[KNOWME Hero Video] No video source is configured.', video);
-      return;
-    }
-
-    const tryPlay = (reason, fromUserGesture = false) => {
-      if (!video.isConnected || document.hidden || !heroInView) return;
-      restoreSources();
-      video.preload = 'metadata';
-      if (fromUserGesture) autoplayBlocked = false;
-      if (autoplayBlocked || playPending || (!video.paused && !video.ended)) return;
-
-      if (video.error && recoveryLoads < 1) {
-        recoveryLoads += 1;
-        // One guarded recovery attempt for a transient media/network error.
-        // The original source URL is retained; no src is removed or rewritten.
-        video.load();
-      } else if (video.readyState === 0 && video.networkState === HTMLMediaElement.NETWORK_EMPTY) {
-        video.load();
-      }
-
-      playPending = true;
-      let result;
-      try {
-        result = video.play();
-      } catch (error) {
-        playPending = false;
-        if (error?.name === 'NotAllowedError') autoplayBlocked = true;
-        console.warn(`[KNOWME Hero Video] Playback attempt failed (${reason}).`, error);
-        return;
-      }
-
-      if (result && typeof result.then === 'function') {
-        result.then(() => {
-          autoplayBlocked = false;
-          removeAutoplayUnlockListeners();
-        }).catch((error) => {
-          if (error?.name === 'NotAllowedError') autoplayBlocked = true;
-          console.warn(`[KNOWME Hero Video] Playback attempt failed (${reason}).`, {
-            source: video.currentSrc || video.querySelector('source[src]')?.src || video.src,
-            readyState: video.readyState,
-            networkState: video.networkState,
-            error
-          });
-        }).finally(() => {
-          playPending = false;
-        });
+    const toggleHeroSound = () => {
+      const enablingSound = video.muted;
+      if (enablingSound) {
+        video.defaultMuted = false;
+        video.removeAttribute('muted');
+        video.muted = false;
+        if (video.volume === 0) video.volume = 1;
+        autoplayBlocked = false;
+        unexpectedPauseRetryUsed = false;
+        // Keep play() inside the user-gesture call stack; this controller is
+        // the only code allowed to start or stop the hero media element.
+        if (video.paused) tryPlay('sound-toggle', true);
       } else {
-        playPending = false;
+        video.muted = true;
+        video.defaultMuted = true;
+        video.setAttribute('muted', '');
       }
+      return !video.muted;
     };
 
-    const queueResume = (reason) => {
-      if (document.hidden || autoplayBlocked || resumeFrame) return;
-      resumeFrame = requestAnimationFrame(() => {
-        resumeFrame = 0;
-        if (video.paused || video.ended) tryPlay(reason);
-      });
-    };
+    const heroVideoController = Object.freeze({
+      toggleSound: toggleHeroSound,
+      requestPlayback: () => tryPlay('user-gesture', true)
+    });
+    video.__knowmeHeroVideoController = heroVideoController;
 
-    // Do not pause this video from JavaScript. When a browser suspends media in
-    // a background tab, restart it as soon as the page becomes visible again.
-    video.addEventListener('loadedmetadata', () => tryPlay('loadedmetadata'));
-    video.addEventListener('loadeddata', () => tryPlay('loadeddata'));
-    video.addEventListener('canplay', () => tryPlay('canplay'));
+    video.addEventListener('loadedmetadata', () => syncPlayback('loadedmetadata'));
+    video.addEventListener('loadeddata', () => {
+      video.classList.add('km-video-ready');
+      syncPlayback('loadeddata');
+    });
+    video.addEventListener('canplay', () => syncPlayback('canplay'));
     video.addEventListener('pause', () => {
-      if (!video.ended) queueResume('unexpected-pause');
+      if (!video.ended && shouldPlay()) queueResume('unexpected-pause');
     });
-    video.addEventListener('ended', () => {
-      try { video.currentTime = 0; } catch (_) {}
-      queueResume('loop-fallback');
-    });
-    video.addEventListener('error', () => {
-      console.error('[KNOWME Hero Video] Media resource error.', {
-        source: video.currentSrc || video.querySelector('source[src]')?.src || video.src,
-        mediaError: video.error
-      });
-      if (recoveryLoads < 1 && !document.hidden) queueResume('media-error-recovery');
-    });
+    video.addEventListener('error', onMediaError);
 
     document.addEventListener('visibilitychange', () => {
-      if (!document.hidden) tryPlay('tab-visible');
-    });
-    window.addEventListener('pageshow', () => tryPlay('pageshow'));
-
-    // If a browser blocks autoplay even while muted, the first real user input
-    // retries playback within the gesture activation window.
-    unlockAutoplay = () => {
-      if (!video.paused && !video.ended) {
-        removeAutoplayUnlockListeners();
-        return;
+      if (document.hidden) {
+        cancelPendingPlay();
+      } else {
+        syncPlayback('tab-visible');
       }
-      // Keep listening until a gesture actually starts playback. A gesture that
-      // arrives while a previous play() promise is pending must not consume the
-      // only retry opportunity.
-      tryPlay('user-gesture', true);
+    });
+    window.addEventListener('pageshow', (event) => {
+      if (event.persisted) destroyed = false;
+      syncPlayback(event.persisted ? 'pageshow-restored' : 'pageshow');
+    });
+
+    unlockAutoplay = () => {
+      if (video.paused || video.ended) tryPlay('user-gesture', true);
+      else removeAutoplayUnlockListeners();
     };
     window.addEventListener('pointerdown', unlockAutoplay, { capture: true, passive: true });
     window.addEventListener('touchstart', unlockAutoplay, { capture: true, passive: true });
     window.addEventListener('keydown', unlockAutoplay, { capture: true });
 
-    if ('IntersectionObserver' in window) {
-      heroObserver = new IntersectionObserver(([entry]) => {
-        heroInView = Boolean(entry?.isIntersecting);
-        if (heroInView) {
-          restoreSources();
-          video.preload = 'metadata';
-          tryPlay('hero-entered-viewport');
-        } else {
-          video.pause();
-          suspendSources();
-        }
-      }, { threshold: 0.05, rootMargin: '120px 0px' });
-      heroObserver.observe(video);
+    if (motionPreference?.addEventListener) {
+      motionPreference.addEventListener('change', onReducedMotionChange);
+    } else if (motionPreference?.addListener) {
+      motionPreference.addListener(onReducedMotionChange);
     }
-    document.addEventListener('visibilitychange', () => {
-      if (document.hidden) video.pause();
-      else tryPlay('tab-visible');
-    });
-    window.addEventListener('pagehide', () => {
-      video.pause();
+
+    const onPageHide = (event) => {
+      cancelPendingPlay();
+      if (event.persisted) return;
+      destroyed = true;
+      if (video.__knowmeHeroVideoController === heroVideoController) {
+        delete video.__knowmeHeroVideoController;
+      }
       heroObserver?.disconnect();
       if (resumeFrame) cancelAnimationFrame(resumeFrame);
-      window.clearInterval(heroVideoWatchdog);
       removeAutoplayUnlockListeners();
-    }, { once: true });
-
-    // The hero video is started only while its viewport region is visible.
-    tryPlay('initialization');
-
-    // Narrow watchdog for the actual hero video only. It does not search for,
-    // pause, or modify any other video on the page.
-    const heroVideoWatchdog = window.setInterval(() => {
-      if (!document.hidden && heroInView && video.isConnected && (video.paused || video.ended)) {
-        if (video.ended) {
-          try { video.currentTime = 0; } catch (_) {}
-        }
-        tryPlay('hero-video-watchdog');
+      if (motionPreference?.removeEventListener) {
+        motionPreference.removeEventListener('change', onReducedMotionChange);
+      } else if (motionPreference?.removeListener) {
+        motionPreference.removeListener(onReducedMotionChange);
       }
-    }, 1200);
+    };
+    window.addEventListener('pagehide', onPageHide, { once: true });
+
+    if (!mediaAllowed) {
+      setPlaybackDisabled(true);
+      video.preload = 'none';
+      return;
+    }
+
+    if ('IntersectionObserver' in window) {
+      heroObserver = new IntersectionObserver(([entry]) => {
+        setHeroVisibility(Boolean(entry?.isIntersecting), 'hero-visibility-change');
+      }, { threshold: 0, rootMargin: '0px' });
+      heroObserver.observe(hero);
+    } else {
+      const updateVisibility = () => {
+        const bounds = hero.getBoundingClientRect();
+        setHeroVisibility(bounds.bottom > 0 && bounds.top < window.innerHeight, 'hero-viewport-fallback');
+      };
+      window.addEventListener('scroll', updateVisibility, { passive: true });
+      window.addEventListener('resize', updateVisibility, { passive: true });
+    }
+
+    syncPlayback('initialization');
   }
 
   function initHomepageMedia() {
     const videos = $$('.km-process-montage');
     if (!videos.length) return;
 
-    let mediaEnabled = !dataSaver && !reducedMotion && currentQuality !== 'low';
+    let mediaEnabled = !dataSaver && !reducedMotion && PROFILES[currentQuality]?.processVideo !== false;
     const inView = new WeakMap();
     let observer = null;
 
@@ -742,11 +867,11 @@ window.addEventListener("pageshow", scheduleDisplayCalibration);
       video.defaultMuted = true;
       video.playsInline = true;
       video.loop = true;
-      video.autoplay = true;
+      video.autoplay = false;
       video.setAttribute('muted', '');
       video.setAttribute('playsinline', '');
       video.setAttribute('loop', '');
-      video.setAttribute('autoplay', '');
+      video.removeAttribute('autoplay');
       video.preload = 'metadata';
       if (video.readyState === 0) video.load();
       if (!video.paused && !video.ended) return;
@@ -757,7 +882,7 @@ window.addEventListener("pageshow", scheduleDisplayCalibration);
     };
 
     function applyMediaPolicy(profile) {
-      mediaEnabled = !dataSaver && !reducedMotion && profile?.quality !== 'low';
+      mediaEnabled = !dataSaver && !reducedMotion && profile?.processVideo !== false;
       videos.forEach((video) => {
         video.closest('.km-process-film')?.classList.toggle('km-process-video-disabled', !mediaEnabled);
         if (!mediaEnabled) {
@@ -778,6 +903,8 @@ window.addEventListener("pageshow", scheduleDisplayCalibration);
       video.setAttribute('muted', '');
       video.setAttribute('playsinline', '');
       video.setAttribute('loop', '');
+      video.autoplay = false;
+      video.removeAttribute('autoplay');
       const bounds = video.getBoundingClientRect();
       const visibleNow = bounds.bottom >= -80 && bounds.top <= window.innerHeight + 80;
       inView.set(video, visibleNow);
@@ -807,13 +934,21 @@ window.addEventListener("pageshow", scheduleDisplayCalibration);
 
     videos.forEach((video) => {
       video.addEventListener('loadedmetadata', () => syncPlayback(video));
+      video.addEventListener('loadeddata', () => {
+        video.classList.add('km-video-ready');
+        syncPlayback(video);
+      });
       video.addEventListener('canplay', () => syncPlayback(video));
       video.addEventListener('pause', () => {
         if (mediaEnabled && !document.hidden && inView.get(video)) {
           window.setTimeout(() => syncPlayback(video), 250);
         }
       });
-      video.addEventListener('error', () => console.error('[KNOWME Process Video] Media resource failed.', video.error));
+      video.addEventListener('error', () => {
+        video.classList.remove('km-video-ready');
+        video.closest('.km-process-film')?.classList.add('km-process-video-disabled');
+        console.error('[KNOWME Process Video] Media resource failed.', video.error);
+      });
       syncPlayback(video);
     });
 

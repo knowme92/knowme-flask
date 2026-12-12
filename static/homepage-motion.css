@@ -115,7 +115,8 @@
     padding: 104px 0 76px;
     background: #03050a;
 }
-.km-home .km-hero-video { position: absolute; inset: 0; z-index: 0; width: 100%; height: 100%; object-fit: cover; object-position: center; filter: brightness(.33) contrast(1.16) saturate(.88); }
+.km-home .km-hero-video { position: absolute; inset: 0; z-index: 0; width: 100%; height: 100%; object-fit: cover; object-position: center; filter: brightness(.33) contrast(1.16) saturate(.88); opacity: 0; transition: opacity .35s ease; }
+.km-home .km-hero-video.km-video-ready { opacity: 1; }
 .km-home .km-hero-overlay { position: absolute; inset: 0; z-index: 1; pointer-events: none; background: linear-gradient(90deg, rgba(4,5,10,.94) 0%, rgba(4,7,14,.78) 43%, rgba(4,8,18,.40) 100%), linear-gradient(180deg, rgba(3,5,10,.18), rgba(3,5,10,.35) 70%, #05070d 100%); }
 .km-home .km-hero-overlay::before { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse at 18% 48%, rgba(188,23,53,.28), transparent 38%), radial-gradient(ellipse at 76% 48%, rgba(24,104,222,.24), transparent 39%); }
 .km-home .km-hero-grid { position: absolute; z-index: 1; inset: 0; opacity: .20; pointer-events: none; background-image: radial-gradient(rgba(190,210,241,.52) .7px, transparent .9px); background-size: 6px 6px; mask-image: linear-gradient(90deg, #000, transparent 75%); }
@@ -1502,11 +1503,13 @@
     height: 100%;
     object-fit: cover;
     object-position: center 48%;
-    opacity: .96;
+    opacity: 0;
+    transition: opacity .35s ease;
     filter: brightness(.78) contrast(1.10) saturate(.96);
     background: #030812;
     pointer-events: none;
 }
+.km-home .km-process-film video.km-process-montage.km-video-ready { opacity: .96; }
 .km-home .km-process-film-overlay {
     position: absolute !important;
     z-index: 1 !important;
@@ -3635,10 +3638,9 @@
 .km-home.km-performance-low .km-process-montage {
     display: block !important;
     visibility: visible !important;
-    opacity: 1 !important;
 }
 .km-home.km-performance-low .km-process-film {
-    background: #071329 url("videos/security-archive-poster.jpg") center / cover no-repeat;
+    background: #071329;
 }
 .km-home.km-performance-low .km-process-film-overlay {
     opacity: .82;
