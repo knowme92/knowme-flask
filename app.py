@@ -60,6 +60,7 @@ from ai_quota import (
     QuotaRejected,
     QuotaStorageUnavailable,
     build_chat_context,
+    estimate_input_tokens,
     estimate_request_reservation,
     seconds_until_utc_reset,
 )
@@ -2841,10 +2842,23 @@ def _session_ai_visitor_id():
 
 def _ai_quota_identity(account_identity_id=None):
     """Use a verified account principal when available, otherwise the signed guest session."""
-    if isinstance(account_identity_id, int) and not isinstance(account_identity_id, bool) and account_identity_id > 0:
-        return f"account:{account_identity_id}"
-    return _session_ai_visitor_id()
 
+    if (
+        isinstance(account_identity_id, int)
+        and not isinstance(account_identity_id, bool)
+        and account_identity_id > 0
+    ):
+        return f"account:{account_identity_id}"
+
+    if isinstance(account_identity_id, str):
+        try:
+            normalized_id = str(uuid.UUID(account_identity_id))
+        except (TypeError, ValueError, AttributeError):
+            pass
+        else:
+            return f"account:{normalized_id}"
+
+    return _session_ai_visitor_id()
 
 def _website_source_bytes(site):
     if not isinstance(site, dict):
@@ -4087,7 +4101,7 @@ def _internal_agent_tool_names(profile, task_mode):
 def _run_internal_agent_runtime(*, profile, identity_id, project_id, grant_scopes, task_mode,
                                 mode, context, current_site, current_design, project_context,
                                 validated_messages, data, reservation, model, language,
-                                max_output_tokens):
+                                max_output_tokens, max_input_tokens, max_total_tokens_per_request):
     """Tool-call loop for one owner-scoped internal agent task."""
     runtime_model_id = _canonical_start_project_model_id(profile.model_id)
     from integrations.models import AgentJob, AgentToolAudit
@@ -4141,10 +4155,6 @@ def _run_internal_agent_runtime(*, profile, identity_id, project_id, grant_scope
     if daily_token_remaining < 256:
         ai_quota_manager.reconcile(reservation.request_id, status="failure")
         return jsonify({"success": False, "error_code": "AI_AGENT_DAILY_LIMIT", "error": "This agent has reached its configured daily token limit."}), 429
-    max_output_tokens = min(max_output_tokens, daily_token_remaining // (max_calls + 1))
-    if max_output_tokens < 256:
-        ai_quota_manager.reconcile(reservation.request_id, status="failure")
-        return jsonify({"success": False, "error_code": "AI_AGENT_DAILY_LIMIT", "error": "This agent does not have enough daily token budget for another tool-call round."}), 429
 
     raw_task_id = data.get("task_id")
     try:
@@ -4294,12 +4304,8 @@ def _run_internal_agent_runtime(*, profile, identity_id, project_id, grant_scope
 
     def cancellation_response():
         ai_quota_manager.reconcile(reservation.request_id, status="failure", usage=usage_totals if has_usage else None)
+        record_agent_usage()
         return jsonify({"success": False, "error_code": "AI_AGENT_CANCELLED", "error": "This task was cancelled. No further actions were performed.", "operations": operations}), 409
-    fingerprint = _agent_task_fingerprint(
-        agent_id=profile.id, project_id=project_id, task_mode=task_mode,
-        messages=validated_messages, project_context=project_context,
-        design=current_design, site=current_site,
-    )
     working_context = {
         "identity_id": identity_id,
         "project_id": project_id,
@@ -4314,6 +4320,24 @@ def _run_internal_agent_runtime(*, profile, identity_id, project_id, grant_scope
     operations = []
     usage_totals = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
     has_usage = False
+    usage_complete = True
+    daily_reserved_tokens = 0
+    reservation_total_tokens = int(reservation.reserved_tokens)
+    usage_audited = False
+
+    def record_agent_usage(*, allow_reserved_estimate=False):
+        nonlocal usage_audited
+        if usage_audited:
+            return
+        if has_usage and (usage_complete or not allow_reserved_estimate):
+            details = usage_totals
+        elif allow_reserved_estimate:
+            details = {"total_tokens": reservation_total_tokens, "usage_estimated": True}
+        else:
+            return
+        audit_tool(identity_id, project_id, client_id, "internal_agent_usage", "usage", details)
+        usage_audited = True
+
     started = time.monotonic()
     executed_ids = set()
     tool_call_count = 0
@@ -4444,16 +4468,135 @@ def _run_internal_agent_runtime(*, profile, identity_id, project_id, grant_scope
     for _round in range(max_rounds):
         remaining = max_seconds - (time.monotonic() - started)
         if remaining <= 0:
-            ai_quota_manager.reconcile(reservation.request_id, status="failure")
+            ai_quota_manager.reconcile(
+                reservation.request_id, status="failure",
+                usage=usage_totals if has_usage else None,
+            )
+            record_agent_usage()
             return jsonify({"success": False, "error_code": "AI_AGENT_TIMEOUT", "error": "The agent task reached its execution time limit.", "operations": operations}), 504
         if task_was_cancelled() or not set_task_state("thinking", operations_state=operations):
             return cancellation_response()
+
+        estimate_messages = []
+        for runtime_message in runtime_messages:
+            if not isinstance(runtime_message, dict):
+                continue
+            content = runtime_message.get("content")
+            content = content if isinstance(content, str) else ""
+            tool_calls_for_estimate = runtime_message.get("tool_calls")
+            if isinstance(tool_calls_for_estimate, list) and tool_calls_for_estimate:
+                content += "\n" + json.dumps(tool_calls_for_estimate, ensure_ascii=False, separators=(",", ":"))
+            estimate_messages.append({
+                "role": str(runtime_message.get("role") or "user"),
+                "content": content,
+            })
+        round_input_tokens = estimate_input_tokens(estimate_messages, model=runtime_model_id).tokens
+        if tool_schemas:
+            tool_schema_tokens = estimate_input_tokens(
+                [{"role": "system", "content": json.dumps(tool_schemas, ensure_ascii=False, separators=(",", ":"))}],
+                model=runtime_model_id,
+            ).tokens
+            round_input_tokens += tool_schema_tokens
+        if (round_input_tokens > max_input_tokens
+                or round_input_tokens + 256 > max_total_tokens_per_request):
+            ai_quota_manager.reconcile(
+                reservation.request_id, status="failure",
+                usage=usage_totals if has_usage else None,
+            )
+            record_agent_usage()
+            return jsonify({
+                "success": False,
+                "error_code": "AI_AGENT_CONTEXT_TOO_LARGE",
+                "error": "The agent conversation and tool results grew beyond the selected model's input budget. Shorten the task or reduce the amount of returned project data.",
+                "operations": operations,
+            }), 413
+
+        available_request_output = max_total_tokens_per_request - round_input_tokens
+        available_daily_output = daily_token_remaining - daily_reserved_tokens - round_input_tokens
+        if available_daily_output < 256:
+            ai_quota_manager.reconcile(
+                reservation.request_id, status="failure",
+                usage=usage_totals if has_usage else None,
+            )
+            record_agent_usage()
+            return jsonify({
+                "success": False,
+                "error_code": "AI_AGENT_DAILY_LIMIT",
+                "error": "The agent's remaining daily token budget cannot cover another model round after its prompt is counted.",
+                "operations": operations,
+            }), 429
+
+        round_output_tokens = min(
+            int(max_output_tokens),
+            available_request_output,
+            available_daily_output,
+        )
+        if round_output_tokens < 256:
+            ai_quota_manager.reconcile(
+                reservation.request_id, status="failure",
+                usage=usage_totals if has_usage else None,
+            )
+            record_agent_usage()
+            return jsonify({
+                "success": False,
+                "error_code": "AI_AGENT_CONTEXT_TOO_LARGE",
+                "error": "There is not enough output room for another agent round. Shorten the conversation or reduce tool output.",
+                "operations": operations,
+            }), 413
+
+        # The route reserves the original context before entering this runtime.
+        # Before the first provider call, extend that reservation to the full
+        # runtime prompt + output cap (including tool schemas/history). Every
+        # subsequent call repeats its prompt, so reserve that round in full.
+        if _round == 0:
+            additional_tokens = max(
+                0,
+                round_input_tokens + round_output_tokens - reservation_total_tokens,
+            )
+        else:
+            additional_tokens = round_input_tokens + round_output_tokens
+        if additional_tokens > 0:
+            try:
+                reservation_total_tokens = ai_quota_manager.extend_reservation(
+                    reservation.request_id,
+                    additional_tokens,
+                    visitor_error_code="AI_ACCOUNT_DAILY_QUOTA_EXCEEDED",
+                )
+            except QuotaRejected as error:
+                try:
+                    ai_quota_manager.reconcile(
+                        reservation.request_id, status="failure",
+                        usage=usage_totals if has_usage else None,
+                    )
+                    record_agent_usage()
+                except QuotaStorageUnavailable:
+                    return _ai_quota_response("AI_QUOTA_TEMPORARY_FAILURE", 5, 503)
+                if error.error_code in {"AI_QUOTA_TEMPORARY_FAILURE", "AI_GLOBAL_DAILY_QUOTA_EXCEEDED"}:
+                    retry_after = (
+                        ai_quota_manager.retry_after_for_concurrency()
+                        if error.error_code == "AI_QUOTA_TEMPORARY_FAILURE"
+                        else error.retry_after
+                    )
+                    return _ai_quota_response(error.error_code, retry_after, 503)
+                return _ai_quota_response(error.error_code, error.retry_after, 429)
+            except QuotaStorageUnavailable:
+                try:
+                    ai_quota_manager.reconcile(
+                        reservation.request_id, status="failure",
+                        usage=usage_totals if has_usage else None,
+                    )
+                    record_agent_usage()
+                except QuotaStorageUnavailable:
+                    pass
+                return _ai_quota_response("AI_QUOTA_TEMPORARY_FAILURE", 5, 503)
+
+        daily_reserved_tokens += round_input_tokens + round_output_tokens
         request_payload = {
             "model": runtime_model_id,
             "messages": runtime_messages,
             "stream": False,
             "temperature": profile.temperature,
-            "max_tokens": max_output_tokens,
+            "max_tokens": round_output_tokens,
             "provider": {"sort": "throughput", "allow_fallbacks": True},
         }
         if tool_schemas:
@@ -4471,7 +4614,11 @@ def _run_internal_agent_runtime(*, profile, identity_id, project_id, grant_scope
                 last_model_result = json.loads(response.read(3 * 1024 * 1024).decode("utf-8"))
         except HTTPError as error:
             try:
-                ai_quota_manager.reconcile(reservation.request_id, status="failure")
+                ai_quota_manager.reconcile(
+                    reservation.request_id, status="failure",
+                    usage=usage_totals if has_usage else None,
+                )
+                record_agent_usage()
             except QuotaStorageUnavailable:
                 return _ai_quota_response("AI_QUOTA_TEMPORARY_FAILURE", 5, 503)
             status = 503 if error.code in {429, 500, 502, 503, 504} else 502
@@ -4484,7 +4631,11 @@ def _run_internal_agent_runtime(*, profile, identity_id, project_id, grant_scope
             }), status
         except (URLError, TimeoutError, OSError, json.JSONDecodeError):
             try:
-                ai_quota_manager.reconcile(reservation.request_id, status="failure")
+                ai_quota_manager.reconcile(
+                    reservation.request_id, status="failure",
+                    usage=usage_totals if has_usage else None,
+                )
+                record_agent_usage()
             except QuotaStorageUnavailable:
                 return _ai_quota_response("AI_QUOTA_TEMPORARY_FAILURE", 5, 503)
             return jsonify({"success": False, "error_code": "AI_AGENT_PROVIDER_ERROR", "error": "Could not connect to OpenRouter. Try again shortly.", "operations": operations}), 502
@@ -4494,11 +4645,20 @@ def _run_internal_agent_runtime(*, profile, identity_id, project_id, grant_scope
             has_usage = True
             for key in usage_totals:
                 usage_totals[key] += usage[key]
+        else:
+            # A successful provider response without a usage object makes the
+            # aggregate incomplete; final success will conservatively settle
+            # against the full multi-round reservation instead of undercharging.
+            usage_complete = False
         if task_was_cancelled():
             return cancellation_response()
         choices = last_model_result.get("choices") if isinstance(last_model_result, dict) else None
         if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
-            ai_quota_manager.reconcile(reservation.request_id, status="failure")
+            ai_quota_manager.reconcile(
+                reservation.request_id, status="failure",
+                usage=usage_totals if has_usage else None,
+            )
+            record_agent_usage()
             return jsonify({"success": False, "error_code": "AI_AGENT_INVALID_RESPONSE", "error": "OpenRouter returned no valid agent response.", "operations": operations}), 502
         choice = choices[0]
         final_message = choice.get("message") if isinstance(choice.get("message"), dict) else {}
@@ -4510,10 +4670,15 @@ def _run_internal_agent_runtime(*, profile, identity_id, project_id, grant_scope
         if task_was_cancelled() or not set_task_state("selecting_tools", operations_state=operations):
             return cancellation_response()
         if not isinstance(raw_calls, list):
-            ai_quota_manager.reconcile(reservation.request_id, status="failure")
+            ai_quota_manager.reconcile(
+                reservation.request_id, status="failure",
+                usage=usage_totals if has_usage else None,
+            )
+            record_agent_usage()
             return jsonify({"success": False, "error_code": "AI_AGENT_INVALID_TOOL_CALLS", "error": "The model returned an invalid tool-call list.", "operations": operations}), 502
         if tool_call_count + len(raw_calls) > max_calls:
             ai_quota_manager.reconcile(reservation.request_id, status="failure", usage=usage_totals if has_usage else None)
+            record_agent_usage()
             return jsonify({
                 "success": False,
                 "error_code": "AI_AGENT_TOOL_LIMIT_REACHED",
@@ -4530,6 +4695,7 @@ def _run_internal_agent_runtime(*, profile, identity_id, project_id, grant_scope
             raw_arguments = function.get("arguments") if isinstance(function, dict) else None
             if not isinstance(call_id, str) or not call_id or call_id in executed_ids or call_id in current_ids:
                 ai_quota_manager.reconcile(reservation.request_id, status="failure", usage=usage_totals if has_usage else None)
+                record_agent_usage()
                 return jsonify({"success": False, "error_code": "AI_AGENT_DUPLICATE_TOOL_CALL", "error": "The model returned a missing or duplicate tool-call ID.", "operations": operations}), 502
             current_ids.add(call_id)
             normalized_calls.append({
@@ -4576,6 +4742,7 @@ def _run_internal_agent_runtime(*, profile, identity_id, project_id, grant_scope
             pending_count = tool_call_count + len(pending_approvals)
             if pending_count > max_calls:
                 ai_quota_manager.reconcile(reservation.request_id, status="failure", usage=usage_totals if has_usage else None)
+                record_agent_usage()
                 return jsonify({"success": False, "error_code": "AI_AGENT_TOOL_LIMIT_REACHED", "error": "The agent reached its configured tool-call limit before approval."}), 409
             working_site = working_context.get("working_site")
             pending_fingerprint = _agent_task_fingerprint(
@@ -4612,11 +4779,13 @@ def _run_internal_agent_runtime(*, profile, identity_id, project_id, grant_scope
                 db.commit()
             set_task_state("waiting_approval", operations_state=operations)
             try:
-                ai_quota_manager.reconcile(reservation.request_id, status="success", usage=usage_totals if has_usage else None)
+                ai_quota_manager.reconcile(
+                    reservation.request_id, status="success",
+                    usage=usage_totals if has_usage and usage_complete else None,
+                )
             except QuotaStorageUnavailable:
                 return _ai_quota_response("AI_QUOTA_TEMPORARY_FAILURE", 5, 503)
-            if has_usage:
-                audit_tool(identity_id, project_id, client_id, "internal_agent_usage", "usage", usage_totals)
+            record_agent_usage(allow_reserved_estimate=True)
             return jsonify({
                 "success": True,
                 "mode": "approval_required",
@@ -4633,6 +4802,7 @@ def _run_internal_agent_runtime(*, profile, identity_id, project_id, grant_scope
 
     else:
         ai_quota_manager.reconcile(reservation.request_id, status="failure", usage=usage_totals if has_usage else None)
+        record_agent_usage()
         return jsonify({"success": False, "error_code": "AI_AGENT_TOOL_ROUND_LIMIT", "error": "The agent did not finish within its configured tool-call limit.", "operations": operations}), 409
 
     response_content = final_message.get("content") if isinstance(final_message, dict) else None
@@ -4640,13 +4810,16 @@ def _run_internal_agent_runtime(*, profile, identity_id, project_id, grant_scope
         response_content = "".join(part.get("text", "") for part in response_content if isinstance(part, dict) and isinstance(part.get("text"), str))
     if not isinstance(response_content, str) or not response_content.strip():
         ai_quota_manager.reconcile(reservation.request_id, status="failure", usage=usage_totals if has_usage else None)
+        record_agent_usage()
         return jsonify({"success": False, "error_code": "AI_AGENT_EMPTY_RESPONSE", "error": "The model returned no final response.", "operations": operations}), 502
     try:
-        ai_quota_manager.reconcile(reservation.request_id, status="success", usage=usage_totals if has_usage else None)
+        ai_quota_manager.reconcile(
+            reservation.request_id, status="success",
+            usage=usage_totals if has_usage and usage_complete else None,
+        )
     except QuotaStorageUnavailable:
         return _ai_quota_response("AI_QUOTA_TEMPORARY_FAILURE", 5, 503)
-    if has_usage:
-        audit_tool(identity_id, project_id, client_id, "internal_agent_usage", "usage", usage_totals)
+    record_agent_usage(allow_reserved_estimate=True)
 
     if mode == "chat":
         reply = response_content.strip()[:1800]
@@ -4680,6 +4853,7 @@ def _run_internal_agent_runtime(*, profile, identity_id, project_id, grant_scope
         site_files = None
     if site_files is None:
         ai_quota_manager.reconcile(reservation.request_id, status="failure", usage=usage_totals if has_usage else None)
+        record_agent_usage()
         return jsonify({"success": False, "error_code": "AI_AGENT_INVALID_WEBSITE_RESPONSE", "error": "The agent did not return a validated website draft.", "operations": operations}), 502
     if task_mode == "css" and current_site and not _css_only_preserves_existing_rules(current_site.get("css", ""), site_files.get("css", "")):
         return jsonify({"success": False, "error_code": "AI_CSS_EDIT_ADDED_RULES", "error": "CSS-only mode rejected new or duplicated CSS selectors. No website changes were accepted."}), 502
@@ -5249,17 +5423,18 @@ def start_project_ai_assistant():
 
     visitor_id = _ai_quota_identity(agent_identity_id if agent_profile is not None else None)
     if agent_profile is not None:
-        agent_policy = dict(agent_profile.execution_policy or {})
-        reserved_rounds = max(1, min(int(agent_policy.get("max_tool_calls", 6)), 8)) + 1
         available_output = context_limits.max_total_tokens_per_request - context.estimate.tokens
         agent_output_tokens = min(
             int(agent_profile.max_output_tokens),
             completion_token_limit,
-            max(0, available_output // reserved_rounds),
+            max(0, available_output),
         )
         if agent_output_tokens < 256:
-            return jsonify({"success": False, "error_code": "AI_AGENT_CONTEXT_TOO_LARGE", "error": "This conversation leaves too little token budget for the agent's tool loop. Shorten the conversation or lower the maximum tool-call count."}), 413
-        expected_tokens = context.estimate.tokens + agent_output_tokens * reserved_rounds
+            return jsonify({"success": False, "error_code": "AI_AGENT_CONTEXT_TOO_LARGE", "error": "This conversation leaves too little token budget for an agent response. Shorten the conversation or lower the agent output limit."}), 413
+        # Reserve the known prompt now. The Agent runtime reserves its actual
+        # per-round prompt (including tools) and output ceiling immediately
+        # before each provider request, after applying the Agent daily limit.
+        expected_tokens = context.estimate.tokens
     else:
         agent_output_tokens = completion_token_limit
         expected_tokens = estimate_request_reservation(
@@ -5329,6 +5504,8 @@ def start_project_ai_assistant():
             model=model,
             language=language,
             max_output_tokens=agent_output_tokens,
+            max_input_tokens=context_limits.max_input_tokens,
+            max_total_tokens_per_request=context_limits.max_total_tokens_per_request,
         )
 
     payload = {

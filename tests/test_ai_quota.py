@@ -10,6 +10,7 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
+from email.message import Message
 from pathlib import Path
 from types import SimpleNamespace
 from urllib.error import HTTPError
@@ -58,6 +59,19 @@ from models import (
     StartProjectDraftVersion,
 )
 from system_prompt import KNOWME_SYSTEM_PROMPT
+
+
+def _patch_attr(target, attribute_name: str, *args, **kwargs):
+    """Patch an attribute by name without IDE string-reference false positives."""
+    return patch.object(target, attribute_name, *args, **kwargs)
+
+
+def _retry_after_headers(value: str | None = None) -> Message:
+    """Build an urllib-compatible response header object for HTTPError tests."""
+    headers = Message()
+    if value is not None:
+        headers["Retry-After"] = value
+    return headers
 
 
 class _FakeResponse:
@@ -144,7 +158,7 @@ class AIQuotaTests(unittest.TestCase):
         if usage is not None:
             provider_payload["usage"] = usage
         client, csrf_token = self.make_client()
-        with patch.object(application, "urlopen", return_value=_FakeResponse(provider_payload)) as provider:
+        with _patch_attr(application, "urlopen", return_value=_FakeResponse(provider_payload)) as provider:
             response = client.post(
                 "/api/chat",
                 json={"messages": [{"role": "user", "content": "Hello"}]},
@@ -192,9 +206,9 @@ class AIQuotaTests(unittest.TestCase):
         if client is None or csrf_token is None:
             client, csrf_token = self.make_client()
         provider_patch = (
-            patch.object(application, "urlopen", side_effect=provider_error)
+            _patch_attr(application, "urlopen", side_effect=provider_error)
             if provider_error is not None
-            else patch.object(
+            else _patch_attr(
                 application,
                 "urlopen",
                 side_effect=[
@@ -690,8 +704,8 @@ class AIQuotaTests(unittest.TestCase):
             application.OPENROUTER_API_URL,
             429,
             "mock repair throttle",
-            hdrs={"Retry-After": "21"},
-            fp=BytesIO(b"private repair limit"),
+            hdrs=_retry_after_headers("21"),
+            fp=BytesIO(bytearray(b"private repair limit")),
         )
         initial_site = {
             "html": "<main><script>alert(1)</script></main>",
@@ -717,7 +731,7 @@ class AIQuotaTests(unittest.TestCase):
         self.assertEqual(self._bucket("global").request_count, 1)
 
     def test_failed_repair_keeps_existing_frontend_preview_and_chat_history(self):
-        source = (Path(application.__file__).parent / "static/js/start_project_3d.js").read_text(encoding="utf-8")
+        source = (Path(__file__).resolve().parents[1] / "static/js/start_project_3d.js").read_text(encoding="utf-8")
         send_start = source.index("async function sendChatMessage(message)")
         send_end = source.index('chatForm?.addEventListener("submit"', send_start)
         send_body = source[send_start:send_end]
@@ -787,7 +801,7 @@ class AIQuotaTests(unittest.TestCase):
             client.environ_base["REMOTE_ADDR"] = "198.51.100.77"
 
         usage = {"prompt_tokens": 10, "completion_tokens": 10, "total_tokens": 20}
-        with patch.object(
+        with _patch_attr(
             application, "urlopen", return_value=_FakeResponse(self._website_completion(usage=usage)),
         ) as provider:
             responses = []
@@ -836,7 +850,7 @@ class AIQuotaTests(unittest.TestCase):
         application.ai_quota_manager = self.make_manager(limits)
         client, csrf_token = self.make_client()
         completion = self._website_completion()
-        with patch.object(application, "urlopen", return_value=_FakeResponse(completion)) as provider:
+        with _patch_attr(application, "urlopen", return_value=_FakeResponse(completion)) as provider:
             responses = []
             for _index in range(13):
                 data = self._start_project_data(
@@ -866,9 +880,9 @@ class AIQuotaTests(unittest.TestCase):
         self.assertEqual(application._start_project_default_api_key_from_env({
             "OPENROUTER_API_KEY": " shared-key ",
         }), "shared-key")
-        with patch.object(application, "START_PROJECT_MUSE_API_KEY", "muse-test-key"), \
-                patch.object(application, "START_PROJECT_GEMMA_API_KEY", "gemma-test-key"), \
-                patch.object(application, "START_PROJECT_OPENROUTER_API_KEY", "shared-test-key"):
+        with _patch_attr(application, "START_PROJECT_MUSE_API_KEY", "muse-test-key"), \
+                _patch_attr(application, "START_PROJECT_GEMMA_API_KEY", "gemma-test-key"), \
+                _patch_attr(application, "START_PROJECT_OPENROUTER_API_KEY", "shared-test-key"):
             self.assertEqual(
                 application._start_project_api_key_for_model("meta/muse-ember-1.1:free"),
                 "muse-test-key",
@@ -943,8 +957,8 @@ class AIQuotaTests(unittest.TestCase):
             application.OPENROUTER_API_URL,
             429,
             "mock provider rate limit",
-            hdrs={"Retry-After": "17"},
-            fp=BytesIO(b"provider response must remain private"),
+            hdrs=_retry_after_headers("17"),
+            fp=BytesIO(bytearray(b"provider response must remain private")),
         )
         response, _provider, _client, _csrf = self._post_start_project(
             self._start_project_data("meta/muse-ember-1.1:free"),
@@ -974,8 +988,8 @@ class AIQuotaTests(unittest.TestCase):
                     application.OPENROUTER_API_URL,
                     provider_status,
                     "mock provider outage",
-                    hdrs={"Retry-After": "5"},
-                    fp=BytesIO(b"private outage body"),
+                    hdrs=_retry_after_headers("5"),
+                    fp=BytesIO(bytearray(b"private outage body")),
                 )
                 response, _provider, _client, _csrf = self._post_start_project(
                     self._start_project_data("google/gemma-4-26b-a4b-it:free"),
@@ -1049,7 +1063,7 @@ class AIQuotaTests(unittest.TestCase):
         request_id = str(uuid.uuid4())
         data = self._start_project_data("meta/muse-ember-1.1:free", request_id=request_id)
         usage = {"prompt_tokens": 20, "completion_tokens": 10, "total_tokens": 30}
-        with patch.object(
+        with _patch_attr(
             application, "urlopen", return_value=_FakeResponse(self._website_completion(usage=usage)),
         ) as provider:
             first = client.post(
@@ -1091,7 +1105,7 @@ class AIQuotaTests(unittest.TestCase):
             "css": "main { color: #123456; }",
             "js": "function attachButton(button) { button.addEventListener('click', function onClick() {}); }",
         }
-        with patch.object(application, "urlopen", side_effect=AssertionError("Draft restore must not call a provider")):
+        with _patch_attr(application, "urlopen", side_effect=AssertionError("Draft restore must not call a provider")):
             valid = client.post(
                 "/api/start-project/validate-draft",
                 json={"site": site},
@@ -1108,7 +1122,7 @@ class AIQuotaTests(unittest.TestCase):
         self.assertEqual(unsafe.get_json()["error_code"], "AI_SAVED_DRAFT_INVALID")
 
     def test_server_draft_save_restore_versions_and_delete(self):
-        session_patcher = patch.object(application, "SessionLocal", self.session_factory)
+        session_patcher = _patch_attr(application, "SessionLocal", self.session_factory)
         session_patcher.start()
         self.addCleanup(session_patcher.stop)
         client, csrf_token = self.make_client()
@@ -1122,7 +1136,7 @@ class AIQuotaTests(unittest.TestCase):
             "js": "function attachSite() { return true; }",
         }
         context = {"description": "A small design studio", "target_audience": "Local businesses"}
-        with patch.object(application, "urlopen", side_effect=AssertionError("Draft persistence must not call a provider")):
+        with _patch_attr(application, "urlopen", side_effect=AssertionError("Draft persistence must not call a provider")):
             created = client.post(
                 "/api/start-project/drafts",
                 json={"site": site_one, "project_context": context, "design": {"brand_name": "Studio"},
@@ -1194,7 +1208,7 @@ class AIQuotaTests(unittest.TestCase):
             self.assertIsNone(db.get(StartProjectDraft, first["draft_id"]))
 
     def test_server_draft_owner_isolation_csrf_and_invalid_bundle(self):
-        session_patcher = patch.object(application, "SessionLocal", self.session_factory)
+        session_patcher = _patch_attr(application, "SessionLocal", self.session_factory)
         session_patcher.start()
         self.addCleanup(session_patcher.stop)
         owner, csrf_token = self.make_client()
@@ -1243,7 +1257,7 @@ class AIQuotaTests(unittest.TestCase):
         self.assertEqual(owner.get("/api/start-project/drafts").get_json()["drafts"][0]["id"], draft_id)
 
     def test_server_draft_concurrent_revision_updates_conflict_without_overwrite(self):
-        session_patcher = patch.object(application, "SessionLocal", self.session_factory)
+        session_patcher = _patch_attr(application, "SessionLocal", self.session_factory)
         session_patcher.start()
         self.addCleanup(session_patcher.stop)
         first_client, first_csrf = self.make_client()
@@ -1289,10 +1303,10 @@ class AIQuotaTests(unittest.TestCase):
     def test_verified_account_can_resume_server_drafts_across_sessions(self):
         from integrations.models import AgentIdentity
 
-        session_patcher = patch.object(application, "SessionLocal", self.session_factory)
+        session_patcher = _patch_attr(application, "SessionLocal", self.session_factory)
         session_patcher.start()
         self.addCleanup(session_patcher.stop)
-        AgentIdentity.__table__.create(self.engine, checkfirst=True)
+        Base.metadata.create_all(self.engine, checkfirst=True)
         identity_id = str(uuid.uuid4())
         with self.session_factory() as db:
             db.add(AgentIdentity(
@@ -1328,7 +1342,7 @@ class AIQuotaTests(unittest.TestCase):
         self.assertEqual(disabled.get_json()["drafts"], [])
 
     def test_server_draft_retains_twelve_versions_and_idempotent_save_adds_none(self):
-        session_patcher = patch.object(application, "SessionLocal", self.session_factory)
+        session_patcher = _patch_attr(application, "SessionLocal", self.session_factory)
         session_patcher.start()
         self.addCleanup(session_patcher.stop)
         client, csrf_token = self.make_client()
@@ -1367,7 +1381,7 @@ class AIQuotaTests(unittest.TestCase):
         self.assertEqual([version.revision for version in versions], list(range(3, 15)))
 
     def test_server_draft_owner_limit_is_bounded(self):
-        session_patcher = patch.object(application, "SessionLocal", self.session_factory)
+        session_patcher = _patch_attr(application, "SessionLocal", self.session_factory)
         session_patcher.start()
         self.addCleanup(session_patcher.stop)
         client, csrf_token = self.make_client()
@@ -1387,7 +1401,7 @@ class AIQuotaTests(unittest.TestCase):
         self.assertEqual(rejected.get_json()["error_code"], "AI_DRAFT_LIMIT_REACHED")
 
     def test_server_draft_recovery_components_preserve_last_validated_site(self):
-        session_patcher = patch.object(application, "SessionLocal", self.session_factory)
+        session_patcher = _patch_attr(application, "SessionLocal", self.session_factory)
         session_patcher.start()
         self.addCleanup(session_patcher.stop)
         client, csrf_token = self.make_client()
@@ -1436,6 +1450,7 @@ class AIQuotaTests(unittest.TestCase):
         migration_engine = create_engine("sqlite://")
         connection = migration_engine.raw_connection()
         try:
+            # noinspection SqlNoDataSourceInspection
             connection.execute("PRAGMA foreign_keys=ON")
             connection.executescript("""
                 CREATE TABLE project_requests (id INTEGER PRIMARY KEY);
@@ -1465,6 +1480,7 @@ class AIQuotaTests(unittest.TestCase):
             agent_ownership_before = connection.execute(
                 "PRAGMA foreign_key_list(agent_website_drafts)"
             ).fetchall()
+            # noinspection SqlNoDataSourceInspection
             agent_row_before = connection.execute(
                 "SELECT * FROM agent_website_drafts WHERE id = ?", ("existing-agent-draft",)
             ).fetchone()
@@ -1599,7 +1615,7 @@ class AIQuotaTests(unittest.TestCase):
             "choices": [{"message": {"content": "A mocked KNOWME answer."}}],
             "usage": {"prompt_tokens": 25, "completion_tokens": 10, "total_tokens": 35},
         }
-        with patch.object(application, "urlopen", return_value=_FakeResponse(provider_payload)):
+        with _patch_attr(application, "urlopen", return_value=_FakeResponse(provider_payload)):
             response = client.post(
                 "/api/chat",
                 json={"messages": [{"role": "user", "content": "Hello"}]},
@@ -1708,7 +1724,7 @@ class AIQuotaTests(unittest.TestCase):
         application.ai_quota_manager = self.manager
         small_total = replace(application.AI_QUOTA_LIMITS, max_input_tokens=100)
         client, csrf_token = self.make_client()
-        with patch.object(application, "AI_QUOTA_LIMITS", small_total), patch.object(application, "urlopen") as provider:
+        with _patch_attr(application, "AI_QUOTA_LIMITS", small_total), _patch_attr(application, "urlopen") as provider:
             response = client.post(
                 "/api/chat",
                 json={"messages": [{"role": "user", "content": "hello"}]},
@@ -1734,7 +1750,7 @@ class AIQuotaTests(unittest.TestCase):
             ),
         )
         client, csrf_token = self.make_client()
-        with patch.object(application, "AI_QUOTA_LIMITS", tight_limits), patch.object(
+        with _patch_attr(application, "AI_QUOTA_LIMITS", tight_limits), _patch_attr(
             application, "urlopen"
         ) as provider:
             response = client.post(
@@ -1750,7 +1766,7 @@ class AIQuotaTests(unittest.TestCase):
         application.ai_quota_manager = self.manager
         client, csrf_token = self.make_client()
         body = json.dumps({"messages": [{"role": "user", "content": "x" * 200_000}]}).encode("utf-8")
-        with patch.object(application, "urlopen") as provider:
+        with _patch_attr(application, "urlopen") as provider:
             response = client.post(
                 "/api/chat",
                 data=body,
@@ -1797,7 +1813,7 @@ class AIQuotaTests(unittest.TestCase):
     def test_timeout_records_failed_attempt_and_releases_unknown_token_reservation(self):
         application.ai_quota_manager = self.manager
         client, csrf_token = self.make_client()
-        with patch.object(application, "urlopen", side_effect=TimeoutError("mock timeout")):
+        with _patch_attr(application, "urlopen", side_effect=TimeoutError("mock timeout")):
             response = client.post(
                 "/api/chat",
                 json={"messages": [{"role": "user", "content": "Hello"}]},
@@ -1821,9 +1837,9 @@ class AIQuotaTests(unittest.TestCase):
             500,
             "mock failure",
             hdrs=None,
-            fp=BytesIO(b"provider body must not reach the client or logs"),
+            fp=BytesIO(bytearray(b"provider body must not reach the client or logs")),
         )
-        with patch.object(application, "urlopen", side_effect=provider_error):
+        with _patch_attr(application, "urlopen", side_effect=provider_error):
             response = client.post(
                 "/api/chat",
                 json={"messages": [{"role": "user", "content": "Hello"}]},
@@ -1844,9 +1860,9 @@ class AIQuotaTests(unittest.TestCase):
             429,
             "provider throttled",
             hdrs=None,
-            fp=BytesIO(b"private provider response"),
+            fp=BytesIO(bytearray(b"private provider response")),
         )
-        with patch.object(application, "urlopen", side_effect=provider_error):
+        with _patch_attr(application, "urlopen", side_effect=provider_error):
             response = client.post(
                 "/api/chat",
                 json={"messages": [{"role": "user", "content": "Hello"}]},
@@ -1999,7 +2015,7 @@ class AIQuotaTests(unittest.TestCase):
         self.assertEqual(no_csrf.status_code, 400)
 
         verified_client, csrf_token = self.make_client()
-        with patch.object(application, "verify_turnstile", return_value=False), patch.object(application, "urlopen") as provider:
+        with _patch_attr(application, "verify_turnstile", return_value=False), _patch_attr(application, "urlopen") as provider:
             denied = verified_client.post(
                 "/api/chat",
                 json={"messages": [{"role": "user", "content": "Hello"}], "turnstile_token": "bad"},
@@ -2028,6 +2044,18 @@ class AIQuotaTests(unittest.TestCase):
         self.assertEqual(len(report["usage_by_visitor_hash"]), 1)
         self.assertEqual(len(report["usage_by_ip_hash"]), 1)
 
+    def test_usage_report_excludes_failed_released_reservations_from_unknown_estimate(self):
+        failed = self.manager.reserve("visitor-failed-report", "192.0.2.81", 300)
+        self.manager.reconcile(failed.request_id, "failure")
+        pending = self.manager.reserve("visitor-pending-report", "192.0.2.82", 75)
+
+        report = get_ai_usage_report(self.session_factory, self.manager.limits, self.now[0].date())
+
+        self.assertEqual(report["unknown_or_pending_token_estimate"], 75)
+        self.assertEqual(self._bucket("global").reserved_tokens, 75)
+        self.assertEqual(next(row for row in self._usage_rows() if row.request_id == pending.request_id).status, "reserved")
+        self.assertEqual(next(row for row in self._usage_rows() if row.request_id == failed.request_id).status, "failure")
+
     def test_retry_after_is_seconds_to_next_utc_midnight(self):
         now = datetime(2026, 11, 20, 23, 59, 30, tzinfo=timezone.utc)
         self.assertEqual(seconds_until_utc_reset(now), 30)
@@ -2040,7 +2068,7 @@ class AIQuotaTests(unittest.TestCase):
             "choices": [{"message": {"content": "A mocked answer."}}],
             "usage": {"prompt_tokens": 20, "completion_tokens": 5, "total_tokens": 25},
         })
-        with patch.object(application, "ai_quota_manager", fake_manager), patch.object(application, "urlopen", return_value=provider):
+        with _patch_attr(application, "ai_quota_manager", fake_manager), _patch_attr(application, "urlopen", return_value=provider):
             for _ in range(20):
                 allowed = client.post(
                     "/api/chat",
@@ -2078,7 +2106,7 @@ class AIQuotaTests(unittest.TestCase):
         socket_ip = client.environ_base["REMOTE_ADDR"]
         application.ai_quota_manager.reserve(visitor_id, socket_ip, 1)
 
-        with patch.object(application, "urlopen") as provider:
+        with _patch_attr(application, "urlopen") as provider:
             response = client.post(
                 "/api/chat",
                 json={"messages": [{"role": "user", "content": "Hello"}]},
@@ -2095,7 +2123,7 @@ class AIQuotaTests(unittest.TestCase):
         application.ai_quota_manager = Mock()
         application.ai_quota_manager.reserve.side_effect = QuotaStorageUnavailable("database")
         client, csrf_token = self.make_client()
-        with patch.object(application, "urlopen") as provider:
+        with _patch_attr(application, "urlopen") as provider:
             response = client.post(
                 "/api/chat",
                 json={"messages": [{"role": "user", "content": "Hello"}]},
@@ -2108,7 +2136,7 @@ class AIQuotaTests(unittest.TestCase):
 
     def test_frontend_system_role_is_rejected(self):
         client, csrf_token = self.make_client()
-        with patch.object(application, "urlopen") as provider:
+        with _patch_attr(application, "urlopen") as provider:
             response = client.post(
                 "/api/chat",
                 json={"messages": [
@@ -2156,7 +2184,7 @@ class AIQuotaTests(unittest.TestCase):
             "choices": [{"message": {"content": "A mocked KNOWME answer."}}],
             "usage": {"prompt_tokens": 100, "completion_tokens": 10, "total_tokens": 110},
         }
-        with patch.object(application, "AI_QUOTA_LIMITS", limits), patch.object(
+        with _patch_attr(application, "AI_QUOTA_LIMITS", limits), _patch_attr(
             application, "urlopen", return_value=_FakeResponse(provider_payload)
         ) as provider:
             response = client.post(
@@ -2269,12 +2297,21 @@ class AIQuotaTests(unittest.TestCase):
             "messages": [{"role": "user", "content": "Read my project brief."}],
             "project_context": {},
         }
+        observed_round_reservations = []
+        round_responses = [_FakeResponse(tool_response), _FakeResponse(final_response)]
+
+        def respond_with_reservation_observation(_request, timeout=None):
+            with self.session_factory() as db:
+                row = db.scalar(select(AIUsageRequest).where(AIUsageRequest.status == "reserved"))
+                observed_round_reservations.append(row.reserved_tokens)
+            return round_responses.pop(0)
+
         with patch.dict(os.environ, {"KNOWME_EXTERNAL_AGENTS_ENABLED": "true"}), \
-                patch.object(application, "SessionLocal", self.session_factory), \
-                patch.object(integration_routes, "SessionLocal", self.session_factory), \
-                patch.object(project_service, "SessionLocal", self.session_factory), \
-                patch.object(application, "_openrouter_model_supports_tools", return_value=True), \
-                patch.object(application, "urlopen", side_effect=[_FakeResponse(tool_response), _FakeResponse(final_response)]) as provider:
+                _patch_attr(application, "SessionLocal", self.session_factory), \
+                _patch_attr(integration_routes, "SessionLocal", self.session_factory), \
+                _patch_attr(project_service, "SessionLocal", self.session_factory), \
+                _patch_attr(application, "_openrouter_model_supports_tools", return_value=True), \
+                _patch_attr(application, "urlopen", side_effect=respond_with_reservation_observation) as provider:
             response = client.post(
                 "/api/start-project/assistant", json=data,
                 headers={"X-CSRFToken": csrf_token},
@@ -2285,17 +2322,91 @@ class AIQuotaTests(unittest.TestCase):
         self.assertEqual(payload["reply"], "This is your private portfolio project.")
         self.assertEqual(payload["operations"], [{"tool": "get_project", "status": "completed"}])
         self.assertEqual(provider.call_count, 2)
+        self.assertEqual(len(observed_round_reservations), 2)
+        self.assertGreater(observed_round_reservations[1], observed_round_reservations[0])
         first_request = json.loads(provider.call_args_list[0].args[0].data.decode("utf-8"))
         self.assertEqual(first_request["model"], model_id)
         self.assertEqual(first_request["tools"][0]["function"]["name"], "get_project")
         with self.session_factory() as db:
             from integrations.models import AgentJob, AgentToolAudit
+            usage_row = db.scalar(select(AIUsageRequest).where(
+                AIUsageRequest.visitor_hash == self.manager.hash_identity("visitor", f"account:{identity_id}"),
+            ))
+            self.assertEqual(usage_row.status, "success")
+            self.assertEqual(usage_row.prompt_tokens, 220)
+            self.assertEqual(usage_row.completion_tokens, 22)
+            self.assertEqual(usage_row.actual_total_tokens, 242)
             task = db.get(AgentJob, data["task_id"])
             audit = db.query(AgentToolAudit).filter_by(
                 identity_id=identity_id, client_id=f"internal:{profile_id}", tool_name="get_project",
             ).one()
             self.assertEqual(task.status, "completed")
             self.assertEqual(audit.status, "success")
+
+        failed_task = {**data, "task_id": str(uuid.uuid4())}
+        later_round_error = HTTPError(
+            application.OPENROUTER_API_URL, 429, "rate limited", _retry_after_headers(), None,
+        )
+        with patch.dict(os.environ, {"KNOWME_EXTERNAL_AGENTS_ENABLED": "true"}), \
+                _patch_attr(application, "SessionLocal", self.session_factory), \
+                _patch_attr(integration_routes, "SessionLocal", self.session_factory), \
+                _patch_attr(project_service, "SessionLocal", self.session_factory), \
+                _patch_attr(application, "_openrouter_model_supports_tools", return_value=True), \
+                _patch_attr(application, "urlopen", side_effect=[_FakeResponse(tool_response), later_round_error]):
+            failed_response = client.post(
+                "/api/start-project/assistant", json=failed_task,
+                headers={"X-CSRFToken": csrf_token},
+            )
+        self.assertEqual(failed_response.status_code, 503)
+        with self.session_factory() as db:
+            failed_usage = db.scalar(select(AIUsageRequest).where(
+                AIUsageRequest.visitor_hash == self.manager.hash_identity("visitor", f"account:{identity_id}"),
+                AIUsageRequest.status == "failure",
+            ))
+            self.assertIsNotNone(failed_usage)
+            self.assertEqual(failed_usage.actual_total_tokens, 110)
+            failed_agent_usages = db.query(AgentToolAudit).filter_by(
+                identity_id=identity_id, client_id=f"internal:{profile_id}",
+                tool_name="internal_agent_usage", status="usage",
+            ).all()
+            self.assertTrue(any(
+                row.details.get("total_tokens") == 110 for row in failed_agent_usages
+            ))
+            self.assertEqual(self._bucket("global").used_tokens, 352)
+
+        # When a successful provider response omits usage metadata, the quota
+        # bucket and the per-Agent daily limit must both use the same fallback.
+        unknown_usage_task = {**data, "task_id": str(uuid.uuid4())}
+        unknown_usage_response = {
+            "model": model_id,
+            "choices": [{"message": {"role": "assistant", "content": "Completed without usage metadata."}}],
+        }
+        with patch.dict(os.environ, {"KNOWME_EXTERNAL_AGENTS_ENABLED": "true"}), \
+                _patch_attr(application, "SessionLocal", self.session_factory), \
+                _patch_attr(integration_routes, "SessionLocal", self.session_factory), \
+                _patch_attr(project_service, "SessionLocal", self.session_factory), \
+                _patch_attr(application, "_openrouter_model_supports_tools", return_value=True), \
+                _patch_attr(application, "urlopen", return_value=_FakeResponse(unknown_usage_response)):
+            unknown_usage_response_result = client.post(
+                "/api/start-project/assistant", json=unknown_usage_task,
+                headers={"X-CSRFToken": csrf_token},
+            )
+        self.assertEqual(unknown_usage_response_result.status_code, 200, unknown_usage_response_result.get_data(as_text=True))
+        with self.session_factory() as db:
+            unknown_usage_row = db.scalar(select(AIUsageRequest).where(
+                AIUsageRequest.visitor_hash == self.manager.hash_identity("visitor", f"account:{identity_id}"),
+                AIUsageRequest.status == "success_usage_unknown",
+            ))
+            self.assertIsNotNone(unknown_usage_row)
+            fallback_audits = db.query(AgentToolAudit).filter_by(
+                identity_id=identity_id, client_id=f"internal:{profile_id}",
+                tool_name="internal_agent_usage", status="usage",
+            ).all()
+            self.assertTrue(any(
+                row.details.get("usage_estimated") is True
+                and row.details.get("total_tokens") == unknown_usage_row.reserved_tokens
+                for row in fallback_audits
+            ))
 
         # A reversible CSS edit is persisted only after an explicit browser
         # approval, and the original HTML and JavaScript survive unchanged.
@@ -2333,11 +2444,11 @@ class AIQuotaTests(unittest.TestCase):
             "messages": [{"role": "user", "content": "Change the card text color."}],
         }
         with patch.dict(os.environ, {"KNOWME_EXTERNAL_AGENTS_ENABLED": "true"}), \
-                patch.object(application, "SessionLocal", self.session_factory), \
-                patch.object(integration_routes, "SessionLocal", self.session_factory), \
-                patch.object(project_service, "SessionLocal", self.session_factory), \
-                patch.object(application, "_openrouter_model_supports_tools", return_value=True), \
-                patch.object(application, "urlopen", return_value=_FakeResponse(write_response)) as provider:
+                _patch_attr(application, "SessionLocal", self.session_factory), \
+                _patch_attr(integration_routes, "SessionLocal", self.session_factory), \
+                _patch_attr(project_service, "SessionLocal", self.session_factory), \
+                _patch_attr(application, "_openrouter_model_supports_tools", return_value=True), \
+                _patch_attr(application, "urlopen", return_value=_FakeResponse(write_response)) as provider:
             approval_response = client.post(
                 "/api/start-project/assistant", json=css_task,
                 headers={"X-CSRFToken": csrf_token},
@@ -2362,11 +2473,11 @@ class AIQuotaTests(unittest.TestCase):
             "approval_decision": "approve",
         }
         with patch.dict(os.environ, {"KNOWME_EXTERNAL_AGENTS_ENABLED": "true"}), \
-                patch.object(application, "SessionLocal", self.session_factory), \
-                patch.object(integration_routes, "SessionLocal", self.session_factory), \
-                patch.object(project_service, "SessionLocal", self.session_factory), \
-                patch.object(application, "_openrouter_model_supports_tools", return_value=True), \
-                patch.object(application, "urlopen", return_value=_FakeResponse(css_final_response)):
+                _patch_attr(application, "SessionLocal", self.session_factory), \
+                _patch_attr(integration_routes, "SessionLocal", self.session_factory), \
+                _patch_attr(project_service, "SessionLocal", self.session_factory), \
+                _patch_attr(application, "_openrouter_model_supports_tools", return_value=True), \
+                _patch_attr(application, "urlopen", return_value=_FakeResponse(css_final_response)):
             completed_css = client.post(
                 "/api/start-project/assistant", json=approved_task,
                 headers={"X-CSRFToken": csrf_token},
@@ -2380,6 +2491,12 @@ class AIQuotaTests(unittest.TestCase):
             self.assertEqual(persisted_draft.html, existing_site["html"])
             self.assertEqual(persisted_draft.js, existing_site["js"])
             self.assertEqual(persisted_draft.css, ".card { color: #222222; }")
+        with self.session_factory() as db:
+            get_project_audits_before_cancel = db.query(AgentToolAudit).filter_by(
+                identity_id=identity_id,
+                client_id=f"internal:{profile_id}",
+                tool_name="get_project",
+            ).count()
 
         # A cancellation arriving while OpenRouter is still responding must
         # prevent the returned tool call from executing.
@@ -2408,11 +2525,11 @@ class AIQuotaTests(unittest.TestCase):
 
         cancelled_request = {**data, "task_id": cancelled_task_id}
         with patch.dict(os.environ, {"KNOWME_EXTERNAL_AGENTS_ENABLED": "true"}), \
-                patch.object(application, "SessionLocal", self.session_factory), \
-                patch.object(integration_routes, "SessionLocal", self.session_factory), \
-                patch.object(project_service, "SessionLocal", self.session_factory), \
-                patch.object(application, "_openrouter_model_supports_tools", return_value=True), \
-                patch.object(application, "urlopen", side_effect=cancel_during_provider_call):
+                _patch_attr(application, "SessionLocal", self.session_factory), \
+                _patch_attr(integration_routes, "SessionLocal", self.session_factory), \
+                _patch_attr(project_service, "SessionLocal", self.session_factory), \
+                _patch_attr(application, "_openrouter_model_supports_tools", return_value=True), \
+                _patch_attr(application, "urlopen", side_effect=cancel_during_provider_call):
             cancelled_response = client.post(
                 "/api/start-project/assistant", json=cancelled_request,
                 headers={"X-CSRFToken": csrf_token},
@@ -2426,7 +2543,7 @@ class AIQuotaTests(unittest.TestCase):
             self.assertEqual(db.query(AgentToolAudit).filter_by(
                 identity_id=identity_id, client_id=f"internal:{profile_id}",
                 tool_name="get_project",
-            ).count(), 1)
+            ).count(), get_project_audits_before_cancel)
 
         # The configured per-agent concurrent task limit is enforced before
         # another model request is made.
@@ -2439,11 +2556,11 @@ class AIQuotaTests(unittest.TestCase):
             db.commit()
         concurrency_request = {**data, "task_id": str(uuid.uuid4())}
         with patch.dict(os.environ, {"KNOWME_EXTERNAL_AGENTS_ENABLED": "true"}), \
-                patch.object(application, "SessionLocal", self.session_factory), \
-                patch.object(integration_routes, "SessionLocal", self.session_factory), \
-                patch.object(project_service, "SessionLocal", self.session_factory), \
-                patch.object(application, "_openrouter_model_supports_tools", return_value=True), \
-                patch.object(application, "urlopen") as provider:
+                _patch_attr(application, "SessionLocal", self.session_factory), \
+                _patch_attr(integration_routes, "SessionLocal", self.session_factory), \
+                _patch_attr(project_service, "SessionLocal", self.session_factory), \
+                _patch_attr(application, "_openrouter_model_supports_tools", return_value=True), \
+                _patch_attr(application, "urlopen") as provider:
             limited_response = client.post(
                 "/api/start-project/assistant", json=concurrency_request,
                 headers={"X-CSRFToken": csrf_token},
@@ -2552,11 +2669,11 @@ class AIQuotaTests(unittest.TestCase):
 
         application.ai_quota_manager = self.manager
         with patch.dict(os.environ, {"KNOWME_EXTERNAL_AGENTS_ENABLED": "true"}), \
-                patch.object(application, "SessionLocal", self.session_factory), \
-                patch.object(integration_routes, "SessionLocal", self.session_factory), \
-                patch.object(project_service, "SessionLocal", self.session_factory), \
-                patch.object(application, "_openrouter_model_supports_tools", return_value=True), \
-                patch.object(application, "urlopen", side_effect=provider_response):
+                _patch_attr(application, "SessionLocal", self.session_factory), \
+                _patch_attr(integration_routes, "SessionLocal", self.session_factory), \
+                _patch_attr(project_service, "SessionLocal", self.session_factory), \
+                _patch_attr(application, "_openrouter_model_supports_tools", return_value=True), \
+                _patch_attr(application, "urlopen", side_effect=provider_response):
             with ThreadPoolExecutor(max_workers=2) as pool:
                 future_a = pool.submit(run_for_owner, *clients[0])
                 future_b = pool.submit(run_for_owner, *clients[1])
@@ -2595,7 +2712,7 @@ class ApplicationSecurityRegressionTests(unittest.TestCase):
         )
         Base.metadata.create_all(self.engine)
         self.session_factory = sessionmaker(bind=self.engine, expire_on_commit=False)
-        self.session_patcher = patch.object(application, "SessionLocal", self.session_factory)
+        self.session_patcher = _patch_attr(application, "SessionLocal", self.session_factory)
         self.session_patcher.start()
         self.addCleanup(self.engine.dispose)
         self.addCleanup(self.session_patcher.stop)
@@ -2672,7 +2789,7 @@ class ApplicationSecurityRegressionTests(unittest.TestCase):
                 login_page.get_data(as_text=True),
             )
             self.assertIsNotNone(match)
-            with patch.object(application, "check_password_hash", return_value=True):
+            with _patch_attr(application, "check_password_hash", return_value=True):
                 response = self.client.post(
                     "/admin/login",
                     data={
@@ -2731,7 +2848,7 @@ class ApplicationSecurityRegressionTests(unittest.TestCase):
 
     def test_oversized_contact_and_project_forms_return_static_413(self):
         oversized_value = "x" * (application.MAX_REQUEST_BODY_BYTES + 1024)
-        with patch.object(application.app.logger, "exception") as logged_exception:
+        with _patch_attr(application.app.logger, "exception") as logged_exception:
             for path in ("/contact", "/start-project"):
                 with self.subTest(path=path):
                     response = self.client.post(
@@ -3007,7 +3124,7 @@ class AdminContactMessagePaginationTests(unittest.TestCase):
         )
         Base.metadata.create_all(self.engine)
         self.session_factory = sessionmaker(bind=self.engine, expire_on_commit=False)
-        self.session_patcher = patch.object(application, "SessionLocal", self.session_factory)
+        self.session_patcher = _patch_attr(application, "SessionLocal", self.session_factory)
         self.session_patcher.start()
         self.addCleanup(self.engine.dispose)
         self.addCleanup(self.session_patcher.stop)
@@ -3019,7 +3136,7 @@ class AdminContactMessagePaginationTests(unittest.TestCase):
             login_page.get_data(as_text=True),
         )
         self.assertIsNotNone(match)
-        with patch.object(application, "check_password_hash", return_value=True):
+        with _patch_attr(application, "check_password_hash", return_value=True):
             response = self.client.post(
                 "/admin/login",
                 data={

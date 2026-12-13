@@ -931,6 +931,7 @@ def get_ai_usage_report(session_factory: Callable, limits: AIQuotaLimits | None 
                 .where(
                     AIUsageRequest.quota_date == quota_date,
                     AIUsageRequest.actual_total_tokens.is_(None),
+                    AIUsageRequest.status.in_(["reserved", "success_usage_unknown", "expired_unknown"]),
                 )
             )
             exhausted = session.execute(
